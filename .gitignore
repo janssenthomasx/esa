@@ -5,3 +5,4 @@ main
 *.sa.bc
 .sa_cache/
 actual.stdout
+*.o
