@@ -14,23 +14,39 @@ impl Translator {
         out: &mut Writer,
     ) -> Result<(), Refusal> {
         let clauses = self.module.get_func(key).unwrap().clone();
-        let mut recv_body: Option<Vec<Node>> = None;
-        let mut recv_pat: Option<Node> = None;
+        // G3: a server must have exactly one receive with exactly one
+        // clause. Taking rcs[0] silently dropped further clauses
+        // (r_recv2 probe: two-clause receive generated a round that
+        // only handled the first clause). Refuse loudly instead.
+        let mut recvs: Vec<&Vec<esa_ast::CaseClause>> = Vec::new();
         for cl in &clauses {
             for e in &cl.body {
                 if let Node::Receive { clauses: rcs } = e {
-                    recv_body = Some(rcs[0].body.clone());
-                    recv_pat = Some(rcs[0].pat.clone());
-                    break;
+                    recvs.push(rcs);
                 }
             }
-            if recv_body.is_some() {
-                break;
-            }
         }
-        let recv_body = recv_body.ok_or_else(|| {
-            Refusal::new("3002", "actor server without receive".to_string())
-        })?;
+        if recvs.is_empty() {
+            return Err(Refusal::new(
+                "3002",
+                "actor server without receive".to_string(),
+            ));
+        }
+        if recvs.len() > 1 {
+            return Err(Refusal::new(
+                "3002",
+                "multiple receives in actor server".to_string(),
+            ));
+        }
+        let rcs = recvs[0];
+        if rcs.len() != 1 {
+            return Err(Refusal::new(
+                "3002",
+                "multi-clause receive outside sim subset".to_string(),
+            ));
+        }
+        let recv_body = rcs[0].body.clone();
+        let recv_pat = Some(rcs[0].pat.clone());
         out.open(&format!("fn {}_round() -> i64", key.0));
         let mut env: VEnv = HashMap::new();
         if let Some(pat) = &recv_pat {

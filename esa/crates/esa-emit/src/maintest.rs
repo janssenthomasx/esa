@@ -88,7 +88,13 @@ impl Translator {
             None => return Ok(()),
         };
         let info = self.fn_info(&("main".to_string(), 0)).clone();
-        out.open(&format!("@test \"{} main values\"()", self.src_name));
+        // G3 (#24598): a main with no assertions must not emit an empty
+        // @test block ("无值不发"). Buffer the body first and emit the
+        // @test wrapper only if at least one assertion was written
+        // (counter moved past its 100 start). With assertions the output
+        // is byte-identical to before.
+        let mut body = Writer::new();
+        body.ind = 1;
         let mut env: VEnv = HashMap::new();
         let mut eval_env: Env = HashMap::new();
         let mut counter: i64 = 100;
@@ -100,8 +106,8 @@ impl Translator {
                     }
                 }
                 let atoms = info.atom_codes.clone();
-                let v = self.lower_expr(expr, &mut env, out, Some(&atoms), None)?;
-                self.bind_pattern(pat, &v, &mut env, out, Some(&atoms))?;
+                let v = self.lower_expr(expr, &mut env, &mut body, Some(&atoms), None)?;
+                self.bind_pattern(pat, &v, &mut env, &mut body, Some(&atoms))?;
                 if let Ok(sv) = self.ev.ev(expr, &mut eval_env.clone()) {
                     if let Ok(Some(b)) =
                         esa_eval::ev_match(pat, &sv, &mut eval_env.clone())
@@ -115,7 +121,7 @@ impl Translator {
             }
             if let Node::Call { module, name, args } = stmt {
                 if module.as_deref() == Some("io") && name == "format" {
-                    self.test_print_args(stmt, &mut env, out, &info, &eval_env, &mut counter)?;
+                    self.test_print_args(stmt, &mut env, &mut body, &info, &eval_env, &mut counter)?;
                     continue;
                 }
                 if module.is_none() {
@@ -123,9 +129,9 @@ impl Translator {
                     if let Some(finfo) = self.fns.iter().find(|(k, _)| k == &key).map(|(_, f)| f.clone()) {
                         if finfo.kind == "actor_client" {
                             let atoms = info.atom_codes.clone();
-                            let v = self.lower_expr(stmt, &mut env, out, Some(&atoms), None)?;
+                            let v = self.lower_expr(stmt, &mut env, &mut body, Some(&atoms), None)?;
                             counter += 1;
-                            out.w(&format!(
+                            body.w(&format!(
                                 "if {} != 0 {{ panic({}); }};",
                                 v.code.as_str(),
                                 counter
@@ -137,9 +143,9 @@ impl Translator {
                     match &sv {
                         Some(Value::Int(n)) => {
                             let atoms = info.atom_codes.clone();
-                            let v = self.lower_expr(stmt, &mut env, out, Some(&atoms), None)?;
+                            let v = self.lower_expr(stmt, &mut env, &mut body, Some(&atoms), None)?;
                             counter += 1;
-                            out.w(&format!(
+                            body.w(&format!(
                                 "if {} != {} {{ panic({}); }};",
                                 v.code.as_str(),
                                 n,
@@ -149,9 +155,9 @@ impl Translator {
                         }
                         Some(Value::Float(f)) => {
                             let atoms = info.atom_codes.clone();
-                            let v = self.lower_expr(stmt, &mut env, out, Some(&atoms), None)?;
+                            let v = self.lower_expr(stmt, &mut env, &mut body, Some(&atoms), None)?;
                             counter += 1;
-                            out.w(&format!(
+                            body.w(&format!(
                                 "if {} != {} {{ panic({}); }};",
                                 v.code.as_str(),
                                 float_lit(*f),
@@ -161,7 +167,7 @@ impl Translator {
                         }
                         Some(Value::Atom(a)) => {
                             let atoms = info.atom_codes.clone();
-                            let v = self.lower_expr(stmt, &mut env, out, Some(&atoms), None)?;
+                            let v = self.lower_expr(stmt, &mut env, &mut body, Some(&atoms), None)?;
                             let exp: Option<String> = {
                                 let finfo = self.fns.iter().find(|(k, _)| k == &key).map(|(_, f)| f.clone());
                                 if let Some(finfo) = finfo {
@@ -178,7 +184,7 @@ impl Translator {
                             };
                             if let Some(exp) = exp {
                                 counter += 1;
-                                out.w(&format!(
+                                body.w(&format!(
                                     "if {} != {} {{ panic({}); }};",
                                     v.code.as_str(),
                                     exp,
@@ -190,8 +196,8 @@ impl Translator {
                         _ => {}
                     }
                     let atoms = info.atom_codes.clone();
-                    let v = self.lower_expr(stmt, &mut env, out, Some(&atoms), None)?;
-                    out.w(&format!("{};", v.code.as_str()));
+                    let v = self.lower_expr(stmt, &mut env, &mut body, Some(&atoms), None)?;
+                    body.w(&format!("{};", v.code.as_str()));
                     continue;
                 }
             }
@@ -200,16 +206,21 @@ impl Translator {
             }
             if let Node::Try { .. } = stmt {
                 let atoms = info.atom_codes.clone();
-                self.lower_try(stmt, &mut env, out, Some(&atoms))?;
+                self.lower_try(stmt, &mut env, &mut body, Some(&atoms))?;
                 continue;
             }
             if let Node::Case { .. } = stmt {
-                self.lower_case_stmt(stmt, &mut env, out, &info, &HashMap::new())?;
+                self.lower_case_stmt(stmt, &mut env, &mut body, &info, &HashMap::new())?;
                 continue;
             }
         }
-        out.close_nosemi();
-        out.w("");
+        // Emit the @test wrapper only when the body holds assertions.
+        if counter > 100 {
+            out.open(&format!("@test \"{} main values\"()", self.src_name));
+            out.lines.extend(body.lines);
+            out.close_nosemi();
+            out.w("");
+        }
         Ok(())
     }
 

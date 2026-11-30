@@ -1,0 +1,12 @@
+-module(neg_actor_norecv).
+-export([main/0]).
+
+%% spawn 非 server 函数 + 发送：无 receive 侧，类型渲染失败 -> 4012。
+%% 注：4012 码本身是不透明的类型渲染失败，非专用 actor 码，
+%% 登记于此以防回归为静默错译。
+worker() ->
+    io:format("work~n", []).
+
+main() ->
+    W = spawn(fun() -> worker() end),
+    W ! go.

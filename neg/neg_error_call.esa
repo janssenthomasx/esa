@@ -1,0 +1,7 @@
+-module(neg_error_call).
+-export([main/0]).
+
+%% error/1 显式抛错超出子集 -> 4009。
+main() ->
+    error(badarg),
+    io:format("after~n", []).

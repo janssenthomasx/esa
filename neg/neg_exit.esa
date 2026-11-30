@@ -1,0 +1,12 @@
+-module(neg_exit).
+-export([main/0]).
+
+%% exit/1 进程退出超出子集 -> 4009。
+%% 注：exit(normal) 直接写在 main 里时，原生 erl -s 调用会挂起
+%% （init 等待 main 进程返回而不退出），故把 exit 放在 worker 里，
+%% main 只 spawn + 打印，golden 干净可复现。
+worker() -> exit(normal).
+
+main() ->
+    spawn(fun() -> worker() end),
+    io:format("spawned~n", []).

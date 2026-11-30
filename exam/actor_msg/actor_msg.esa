@@ -1,0 +1,23 @@
+-module(actor_msg).
+-export([main/0]).
+
+%% G3 actor 原语：变长消息 + 递归 client，每轮 receive 回复同步。
+%% 顺序：got/ack x3 + done（原生与模拟一致）。
+%% 注意：server 尾部自递归 srv() 使原生侧存活多轮；翻译器在
+%% round() 里跳过自递归调用（与 b_actor 的 pong_loop 相同），
+%% 每轮仍为一次顺序往返。
+srv() ->
+    receive
+        {tick, From} -> io:format("got~n", []), From ! ticked, srv()
+    end.
+
+client(_S, 0) -> ok;
+client(S, N) ->
+    S ! {tick, self()},
+    receive ticked -> io:format("ack~n", []) end,
+    client(S, N - 1).
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    client(S, 3),
+    io:format("done~n", []).

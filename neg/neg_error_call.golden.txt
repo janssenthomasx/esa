@@ -1,0 +1,1 @@
+{"init terminating in do_boot",{badarg,[{neg_error_call,main,0,[{file,"neg_error_call.erl"},{line,6}]},{init,start_em,1,[]},{init,do_boot,3,[]}]}}

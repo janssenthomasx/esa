@@ -27,3 +27,17 @@
   仅扩展名变。注意：erlc / compile:file 只认 `.erl` 扩展名，
   直接编 `.esa` 会报 Unknown extension；重制原生金样时先把
   `.esa` 复制为同模块名的临时 `.erl` 再编，`golden.txt` 本身不动。
+
+## G3（#24598，2026-11-30）
+
+- 新增 3 例，考试集 11 → 14：exc_mixed（C_hybrid 混合异常门）、
+  actor_two（双 server + 回复同步）、actor_msg（变长消息 + 递归
+  client，3 轮）。每例 `*.esa` + `golden.txt`（原生 erlc/erl，
+  两次运行逐字节一致）+ Python 基线 `esa/py-baseline/<例>.sla`。
+  验收与门 1 同款：esa-check exam 14/14 PASS（与基线逐字节一致，
+  @test 过，stdout 与 golden 一致）。
+- actor 例的顺序由回复同步保证：server 回复后 client 才打印
+  下一步；无回复的打印可能跑在 server 之前，不用。
+  actor_msg 的 server 尾部自递归 srv()（原生侧多轮存活必需；
+  翻译器在 round() 里跳过自递归调用，每轮仍为一次顺序往返）。
+- 负例 17 → 25，见 neg/EXPECTED.md「Gate 3 notes」。

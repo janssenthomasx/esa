@@ -1,0 +1,6 @@
+-module(neg_actor_self).
+-export([main/0]).
+
+%% 裸 self()（不在 send 目标位置）超出子集 -> 3002。
+main() ->
+    io:format("~p~n", [self()]).

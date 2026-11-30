@@ -1,0 +1,5 @@
+{ok,5}
+{error,zero_div}
+5
+0
+{caught,badarith}

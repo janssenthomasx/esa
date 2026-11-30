@@ -1,0 +1,27 @@
+-module(actor_two).
+-export([main/0]).
+
+%% G3 actor 原语：双 server + 回复同步（SEQ-SIM 顺序模拟，诊断 3001）。
+%% 回复同步保证原生金样顺序确定：a/a-ok/b/b-ok/done。
+srv_a() ->
+    receive
+        {ping, From} -> io:format("a~n", []), From ! a_done
+    end.
+
+srv_b() ->
+    receive
+        {ping, From} -> io:format("b~n", []), From ! b_done
+    end.
+
+client(Sa, Sb) ->
+    Sa ! {ping, self()},
+    receive a_done -> io:format("a-ok~n", []) end,
+    Sb ! {ping, self()},
+    receive b_done -> io:format("b-ok~n", []) end,
+    ok.
+
+main() ->
+    Sa = spawn(fun() -> srv_a() end),
+    Sb = spawn(fun() -> srv_b() end),
+    client(Sa, Sb),
+    io:format("done~n", []).

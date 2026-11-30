@@ -1,0 +1,17 @@
+-module(neg_actor_multi).
+-export([main/0]).
+
+%% 多 receive 超出顺序模拟子集 -> 3002。
+%% 旧版翻译器静默取首分支是错译（G3 已修），必须响亮拒绝。
+srv() ->
+    receive
+        a -> io:format("got-a~n", [])
+    end,
+    receive
+        b -> io:format("got-b~n", [])
+    end.
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    S ! a,
+    S ! b.

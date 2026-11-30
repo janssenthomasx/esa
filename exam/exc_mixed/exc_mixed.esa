@@ -1,0 +1,16 @@
+-module(exc_mixed).
+-export([main/0]).
+
+%% G3 C_hybrid 混合异常门：{ok}/{error} 元组映射 + try/catch 混合覆盖。
+div_safe(_, 0) -> {error, zero_div};
+div_safe(A, B) -> {ok, A div B}.
+
+safe_div(A, B) ->
+    try A div B catch error:badarith -> 0 end.
+
+main() ->
+    io:format("~p~n", [div_safe(10, 2)]),
+    io:format("~p~n", [div_safe(10, 0)]),
+    io:format("~p~n", [safe_div(10, 2)]),
+    io:format("~p~n", [safe_div(10, 0)]),
+    io:format("~p~n", [try 7 div 0 catch error:badarith -> {caught, badarith} end]).

@@ -1,0 +1,13 @@
+-module(neg_actor_link).
+-export([main/0]).
+
+%% link/1 进程链接超出子集 -> 4011（未知函数）。
+srv() ->
+    receive
+        a -> io:format("got-a~n", [])
+    end.
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    link(S),
+    io:format("linked~n", []).

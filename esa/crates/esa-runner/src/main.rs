@@ -49,6 +49,18 @@ fn cases() -> Vec<Case> {
             gen_dir: format!("{}/gen", TRIAL),
         },
         Case {
+            name: "actor_msg",
+            src: format!("{}/exam/actor_msg/actor_msg.esa", REPO),
+            golden: format!("{}/exam/actor_msg/golden.txt", REPO),
+            gen_dir: format!("{}/exam/actor_msg/gen", REPO),
+        },
+        Case {
+            name: "actor_two",
+            src: format!("{}/exam/actor_two/actor_two.esa", REPO),
+            golden: format!("{}/exam/actor_two/golden.txt", REPO),
+            gen_dir: format!("{}/exam/actor_two/gen", REPO),
+        },
+        Case {
             name: "binary2",
             src: format!("{}/exam/binary2/binary2.esa", REPO),
             golden: format!("{}/exam/binary2/golden.txt", REPO),
@@ -59,6 +71,12 @@ fn cases() -> Vec<Case> {
             src: format!("{}/exam/error_map/error_map.esa", REPO),
             golden: format!("{}/exam/error_map/golden.txt", REPO),
             gen_dir: format!("{}/exam/error_map/gen", REPO),
+        },
+        Case {
+            name: "exc_mixed",
+            src: format!("{}/exam/exc_mixed/exc_mixed.esa", REPO),
+            golden: format!("{}/exam/exc_mixed/golden.txt", REPO),
+            gen_dir: format!("{}/exam/exc_mixed/gen", REPO),
         },
         Case {
             name: "guard",

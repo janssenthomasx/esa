@@ -28,6 +28,15 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_map_get.esa -> ERLSA-4010
 - neg_string.esa -> ERLSA-4010
 
+- neg_actor_multi.esa -> ERLSA-3002
+- neg_actor_after.esa -> ERLSA-3002
+- neg_actor_self.esa -> ERLSA-3002
+- neg_actor_link.esa -> ERLSA-4011
+- neg_actor_norecv.esa -> ERLSA-4012
+- neg_exit.esa -> ERLSA-4009
+- neg_error_call.esa -> ERLSA-4009
+- neg_catch_throw.esa -> ERLSA-4006
+
 Batch 2 notes (2026-11-30):
 - neg_record_field: record field access `P#person.name` (constructor
   `-record(person, {name})` in the same module). The parser refuses any
@@ -44,3 +53,33 @@ Batch 2 notes (2026-11-30):
   Native golden: neg_string.golden.txt ("foobar").
 - Negative goldens (`neg/<name>.golden.txt`) record what Erlang itself
   prints for the construct, i.e. the behaviour the refusal cannot reach.
+
+Gate 3 notes (2026-11-30, #24598):
+- neg_actor_multi: two sequential `receive` blocks in one server.
+  Old translator silently kept only the first clause (wrong code);
+  fixed in esa-emit/src/actor.rs to refuse 3002 ("multiple receives
+  in actor server"). Native golden: got-a / got-b.
+- neg_actor_after: `receive ... after 1000 -> ...` -> parser 3002
+  ("receive after not supported"). Native golden: got-a.
+- neg_actor_self: bare `self()` outside a send target -> parser 3002
+  ("self() outside actor lowering"). Native golden: pid `<0.9.0>`,
+  the number varies per run; only the `<0.N.0>` shape is stable.
+- neg_actor_link: `link/1` -> 4011 ("unknown function link/1").
+  Native golden: linked.
+- neg_actor_norecv: spawn of a non-server fn + send -> 4012
+  ("cannot render type Unknown"). The 4012 code is an opaque
+  type-render failure, not a dedicated actor code; registered here
+  to guard against regressing to silent wrong code. Native golden: work.
+- neg_exit: `exit/1` -> parser 4009 ("exit/1 not supported"). The
+  exit call sits in a worker (exit(normal) directly in main makes
+  `erl -s` hang: init waits and never reaches `init stop`).
+  Native golden: spawned.
+- neg_error_call: `error/1` -> parser 4009 ("error/1 not supported").
+  Native golden is the `init terminating in do_boot` badarg report;
+  the file path in it is the /tmp temp copy used for the golden run.
+- neg_catch_throw: `try 1 + 2 catch throw:X -> ...` -> parser 4006
+  ("only catch error:badarith supported"). Only the error:badarith
+  catch class is supported; throw/exit classes are refused at parse
+  time. Note: writing `throw(boom)` inside the try body would be
+  refused 4009 first (throw/1 is refused globally by the parser);
+  that shape is already registered by neg_throw. Native golden: 3.

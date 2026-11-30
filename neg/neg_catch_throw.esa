@@ -1,0 +1,12 @@
+-module(neg_catch_throw).
+-export([main/0]).
+
+%% try/catch throw:X 异常类超出子集 -> 4006。
+%% 注：catch error:E（error 类）已由 try2 / exc_mixed 覆盖；
+%% 本例登记 throw 类。try 体用 1+2（非 div）使拒绝落在
+%% try 形状检查（"only try A div B catch error:badarith"）。
+%% 另注：try 体内写 throw(boom) 会先被解析器以 4009 拒绝
+%% （throw/1 全局拒），该形状已由 neg_throw 登记。
+main() ->
+    R = try 1 + 2 catch throw:X -> {caught, X} end,
+    io:format("~p~n", [R]).
