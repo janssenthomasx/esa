@@ -1,0 +1,8 @@
+[package]
+name = "esa-emit"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+esa-ast = { path = "../esa-ast" }
+esa-eval = { path = "../esa-eval" }

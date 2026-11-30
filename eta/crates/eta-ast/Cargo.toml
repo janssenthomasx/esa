@@ -1,6 +1,0 @@
-[package]
-name = "eta-ast"
-version.workspace = true
-edition.workspace = true
-
-[dependencies]

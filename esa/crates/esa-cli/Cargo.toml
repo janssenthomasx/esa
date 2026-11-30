@@ -1,0 +1,13 @@
+[package]
+name = "esa-cli"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "esa"
+path = "src/main.rs"
+
+[dependencies]
+esa-ast = { path = "../esa-ast" }
+esa-emit = { path = "../esa-emit" }
+esa-parser = { path = "../esa-parser" }

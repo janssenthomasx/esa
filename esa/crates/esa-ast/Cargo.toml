@@ -1,0 +1,6 @@
+[package]
+name = "esa-ast"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

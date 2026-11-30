@@ -1,0 +1,8 @@
+[package]
+name = "esa-parser"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+esa-ast = { path = "../esa-ast" }
+esa-lexer = { path = "../esa-lexer" }

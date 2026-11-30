@@ -1,7 +1,0 @@
-[package]
-name = "eta-eval"
-version.workspace = true
-edition.workspace = true
-
-[dependencies]
-eta-ast = { path = "../eta-ast" }

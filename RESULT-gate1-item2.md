@@ -10,8 +10,8 @@
 
 ## 规模与通过情况
 
-- 正例 11/11 通过（eta-check exam）：Rust 生成的 .sla 与 Python 基线逐字节一致；sa sla test 通过；build-exe 输出与原生金样逐字节一致。新 3 例（try2、list_bif、str_bif）均无归一化。
-- 负例 17/17 按 EXPECTED.md 的码拒绝（eta-check neg）。新 3 例：neg_record_field 4002、neg_map_get 4010、neg_string 4010。
+- 正例 11/11 通过（esa-check exam）：Rust 生成的 .sla 与 Python 基线逐字节一致；sa sla test 通过；build-exe 输出与原生金样逐字节一致。新 3 例（try2、list_bif、str_bif）均无归一化。
+- 负例 17/17 按 EXPECTED.md 的码拒绝（esa-check neg）。新 3 例：neg_record_field 4002、neg_map_get 4010、neg_string 4010。
 
 ## 逐例
 
@@ -32,9 +32,9 @@
 
 ## 口径
 
-- Python 翻译器与 run_exam.py/run_neg.py 保持冻结未动；新例 Python 基线直接调 erl2sla.py 生成（eta/py-baseline/try2.sla、list_bif.sla、str_bif.sla）；Rust 侧已把三例加进 eta-check 的 CASES 表。
+- Python 翻译器与 run_exam.py/run_neg.py 保持冻结未动；新例 Python 基线直接调 erl2sla.py 生成（esa/py-baseline/try2.sla、list_bif.sla、str_bif.sla）；Rust 侧已把三例加进 esa-check 的 CASES 表。
 - 负例金样（neg/<name>.golden.txt）记录 Erlang 自身行为，即拒绝所够不到的行为。
-- 对拍基线口径不变：已提交的 exam/<case>/main.sla 是门 0 手工直译，不当参照；以 Python 翻译器输出（eta/py-baseline/）为准。
+- 对拍基线口径不变：已提交的 exam/<case>/main.sla 是门 0 手工直译，不当参照；以 Python 翻译器输出（esa/py-baseline/）为准。
 
 ## 下一步
 

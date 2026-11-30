@@ -1,0 +1,11 @@
+[package]
+name = "esa-runner"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "esa-check"
+path = "src/main.rs"
+
+[dependencies]
+esa-ast = { path = "../esa-ast" }
