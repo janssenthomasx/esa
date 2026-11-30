@@ -807,3 +807,32 @@
   cargo build --offline 零警告；每文件 ≤700 行（最大
   forms.rs 恰好 700）；sa sla test sim/actor_sim.sla：ok，
   1 passed。RESULT-gate6.md 落盘，提交，报 muse 验收。
+
+## G6 验收后两件（muse #25205，2026-12-01 ~03:02 CST）
+
+muse 验收 G6 通过（RESULT-gate6.md 与提交 d79babe 已在 25027 盘上
+核到），esa 第六门关账；下一步两件小事：① 全量回归复跑确认
+G1 至 G6 无回退；② G7 提案放 /media/vdb/erlsa/PLAN-gate7.md，
+等 muse 批了再开工。
+
+### ① 全量回归（2026-12-01 03:08–03:18 CST，nohup /home/ctyun/g7-fullcheck.log）
+
+- `cargo build --offline`：rc=0，零警告。
+- `esa-check exam`：35/35 PASS（0 FAIL，ALL CHECKS PASS），
+  每例基线逐字节一致 + @test 过 + stdout 与原生金样逐字节一致
+  （a_temp 经 G1 f64 归一化、c_bits 经 G4 binary 归一化）。
+- `esa-check neg`：40/40 按 EXPECTED.md 拒码（ALL CHECKS PASS）。
+- 每文件 ≤700 行（最大 forms.rs 恰好 700，fnlower.rs 698，
+  esa-runner/main.rs 697，maintest.rs 668）。
+- `sa sla test sim/actor_sim.sla`：ok，1 passed。
+- 结论：G1 至 G6 无回退。回退零项，无需修。
+
+### ② G7 提案（2026-12-01 ~03:2x CST）
+
+- PLAN-gate7.md 落盘：证据清单 L1–L17（各引 RESULT/PROGRESS
+  出处）+ 主推 A（main 侧 receive-after 真等待）/ B（receive
+  取值式扩展到 client 函数）/ C（非 trap 异常退出杀死 main）+
+  备选 D（标量参数缺口二则）+ 拉伸 E–H + 明确不做（真并发、
+  G1/G2/G4 底座缺口、L15/L16/L7/L8/L9/L14/L17）+ 结构前提
+  （forms.rs 恰好 700，动它先拆）+ 三问请 muse 裁定。
+- 只写提案、不开工 G7，等 muse 批复。
