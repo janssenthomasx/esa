@@ -271,6 +271,69 @@ impl Translator {
         Ok(())
     }
 
+    /// Spawned mailbox servers in main/0, in spawn order: (pid var,
+    /// server fn name, pid code). Used by the G7 main-side wait loop
+    /// to drive one round per server per tick.
+    pub(crate) fn mb_server_list(&self) -> Vec<(String, String, i64)> {
+        let mut out = Vec::new();
+        for (pv, (srv, cargs)) in &self.spawn_map {
+            let key = (srv.clone(), cargs.len());
+            if self.is_mb_server(&key) {
+                out.push((pv.clone(), srv.clone(), self.pid_code(pv).unwrap_or(0)));
+            }
+        }
+        out
+    }
+
+    /// Emit the exit propagation for one round result `r` (a RoundOut
+    /// temp) of the server spawned as `pidvar`: an EXIT message to
+    /// main's mailbox for a trapping link, a loud panic for a
+    /// non-trapping abnormal exit, DOWN messages to monitors. The
+    /// emitted text is identical at every call site (lower_mb_send
+    /// and the G7 main-side wait loop), so it lives here once. G7
+    /// item C will change the non-trapping abnormal branch here.
+    pub(crate) fn emit_mb_exit_propagation(
+        &mut self,
+        r: &str,
+        pidvar: &str,
+        w: &mut Writer,
+    ) {
+        let pidcode = self.pid_code(pidvar).unwrap_or(0);
+        let linked = self.mb_links.iter().any(|t| t == pidvar);
+        let mons: Vec<(i64, String)> = self
+            .mb_mons
+            .iter()
+            .filter(|(t, _, _)| t == pidvar)
+            .map(|(t, _, id)| (*id, t.clone()))
+            .collect();
+        if linked || !mons.is_empty() {
+            w.open(&format!("if {}.exited", r));
+            if linked {
+                if self.mb_trap {
+                    let exit_tag = self.atom_code_global("EXIT");
+                    w.w(&format!(
+                        "mb_main = sim_send(mb_main, {}, {}, {}.reason, 0, 0);",
+                        exit_tag, pidcode, r
+                    ));
+                } else {
+                    let normal = self.atom_code_global("normal");
+                    w.open(&format!("if {}.reason != {}", r, normal));
+                    w.w(&format!("panic({});", crate::actor_mb::SIM_PANIC));
+                    w.close();
+                }
+            }
+            for (refid, _) in &mons {
+                let down_tag = self.atom_code_global("DOWN");
+                let proc_code = self.atom_code_global("process");
+                w.w(&format!(
+                    "mb_main = sim_send(mb_main, {}, {}, {}, {}, {}.reason);",
+                    down_tag, refid, proc_code, pidcode, r
+                ));
+            }
+            w.close();
+        }
+    }
+
     /// Lower a send to an mb-server from main/0: enqueue + run one
     /// round + exit propagation for main's links/monitors.
     pub fn lower_mb_send(
@@ -310,39 +373,13 @@ impl Translator {
         ));
         w.w(&format!("{} = {}.mb;", mbvar, r));
         w.w(&format!("mb_main = {}.caller;", r));
-        let linked = self.mb_links.iter().any(|t| t == pidvar);
-        let mons: Vec<(i64, String)> = self
-            .mb_mons
-            .iter()
-            .filter(|(t, _, _)| t == pidvar)
-            .map(|(t, _, id)| (*id, t.clone()))
-            .collect();
-        if linked || !mons.is_empty() {
-            w.open(&format!("if {}.exited", r));
-            if linked {
-                if self.mb_trap {
-                    let exit_tag = self.atom_code_global("EXIT");
-                    w.w(&format!(
-                        "mb_main = sim_send(mb_main, {}, {}, {}.reason, 0, 0);",
-                        exit_tag, pidcode, r
-                    ));
-                } else {
-                    let normal = self.atom_code_global("normal");
-                    w.open(&format!("if {}.reason != {}", r, normal));
-                    w.w(&format!("panic({});", crate::actor_mb::SIM_PANIC));
-                    w.close();
-                }
-            }
-            for (refid, _) in &mons {
-                let down_tag = self.atom_code_global("DOWN");
-                let proc_code = self.atom_code_global("process");
-                w.w(&format!(
-                    "mb_main = sim_send(mb_main, {}, {}, {}, {}, {}.reason);",
-                    down_tag, refid, proc_code, pidcode, r
-                ));
-            }
-            w.close();
-        }
+        // G7 item A: the server may have ended in this round; the
+        // main-side wait loop only drives servers still alive.
+        w.w(&format!(
+            "if {}.exited {{ alive_{} = false; }};",
+            r, pidvar
+        ));
+        self.emit_mb_exit_propagation(&r, pidvar, w);
         Ok(Val::new(
             Code::Str("0".to_string()),
             Ty::I64,
@@ -376,88 +413,52 @@ impl Translator {
         ))
     }
 
-    /// Lower a receive in main/0 when the module uses mailboxes:
-    /// inline scan of mb_main with clause dispatch, message removal,
-    /// and after handling. A no-match receive without `after` panics
-    /// (a real process would block; the sim cannot).
-    pub fn lower_mb_receive_main(
+    /// Lower a send to self() (G7 item A): enqueue into the sender's
+    /// own mailbox without running a round. The message is received
+    /// on the next round (server) or the next receive (main), like
+    /// Erlang — this is what lets a server reply "late", one round
+    /// after the message that triggered it. In a round the mailbox
+    /// is `mb`; in main/0 it is `mb_main`. Anywhere else (non-mb
+    /// module, scalar function) refuse 3002 as before.
+    pub fn lower_mb_self_send(
         &mut self,
-        clauses: &[esa_ast::CaseClause],
-        after: &Option<Box<esa_ast::ReceiveAfter>>,
+        node: &Node,
         env: &mut VEnv,
         w: &mut Writer,
-        info: &esa_ast::FnInfo,
-        dual: &HashMap<String, String>,
-    ) -> Result<(), Refusal> {
-        let (after_kind, after_body) = self.validate_after(after)?;
-        let iq = self.tmp();
-        let mq = self.tmp();
-        let fq = self.tmp();
-        let mut plans: Vec<(String, Vec<(String, String)>)> = Vec::new();
-        for cl in clauses {
-            let (cond, binds) =
-                self.recv_clause_match(&cl.pat, cl.guard.as_deref(), &mq, env)?;
-            plans.push((cond, binds));
+    ) -> Result<Val, Refusal> {
+        if !self.mb_uses {
+            return Err(Refusal::new(
+                "3002",
+                "send to unknown pid".to_string(),
+            ));
         }
-        w.w("// SEQ-SIM-MB: receive scan on mb_main (diagnostic 3001)");
-        w.w(&format!("let {} = mb_main.head;", iq));
-        w.w(&format!("let {} = false;", fq));
-        w.open(&format!("while {} < mb_main.tail", iq));
-        w.w(&format!("let {} = mb_main.q[{}];", mq, iq));
-        for (ci, cl) in clauses.iter().enumerate() {
-            let (cond, binds) = &plans[ci];
-            w.open(&format!("if {}", cond));
-            w.w(&format!("mb_main = sim_remove(mb_main, {});", iq));
-            let mut cenv = env.clone();
-            for (v, code) in binds {
-                cenv.insert(
-                    v.clone(),
-                    Val::new(Code::Str(code.clone()), Ty::I64, None),
-                );
-            }
-            for stmt in &cl.body {
-                if let Node::Call { module, name, .. } = stmt {
-                    if module.is_none() && name == "exit" {
-                        return Err(Refusal::new(
-                            "4009",
-                            "exit/1 only in actor server body".to_string(),
-                        ));
-                    }
-                }
-                self.lower_stmt(stmt, &mut cenv, w, info, dual)?;
-            }
-            w.w(&format!("{} = true;", fq));
-            w.w("break;");
-            w.close();
-        }
-        w.w(&format!("{} = {} + 1;", iq, iq));
-        w.close_nosemi();
-        w.open(&format!("if !{}", fq));
-        match after_kind {
-            crate::actor_mb::AfterKind::None | crate::actor_mb::AfterKind::Infinity => {
-                w.w("// SEQ-SIM-MB: receive with no matching message would block (diagnostic 3001)");
-                w.w(&format!("panic({});", crate::actor_mb::SIM_PANIC));
-            }
-            crate::actor_mb::AfterKind::Zero | crate::actor_mb::AfterKind::Ms(_) => {
-                let mut aenv = env.clone();
-                for stmt in &after_body {
-                    if let Node::Call { module, name, .. } = stmt {
-                        if module.is_none() && name == "exit" {
-                            return Err(Refusal::new(
-                                "4009",
-                                "exit/1 only in actor server body".to_string(),
-                            ));
-                        }
-                    }
-                    self.lower_stmt(stmt, &mut aenv, w, info, dual)?;
-                }
-            }
-        }
-        w.close();
-        // Clause bindings are scoped to their clause (Erlang rule),
-        // like case_clause: nothing is merged back into env.
-        Ok(())
+        let (mbvar, self_pid) = if self.mb_in_round {
+            ("mb", "self_pid")
+        } else if self.mb_in_main {
+            ("mb_main", "0")
+        } else {
+            return Err(Refusal::new(
+                "3002",
+                "send to unknown pid".to_string(),
+            ));
+        };
+        let msg = match node {
+            Node::Send { msg, .. } => (**msg).clone(),
+            _ => unreachable!(),
+        };
+        let (tag, slots) = self.lower_message(&msg, env, w, self_pid)?;
+        w.w("// SEQ-SIM-MB: self() ! msg -> enqueue into own mailbox, no round (diagnostic 3001)");
+        w.w(&format!(
+            "{} = sim_send({}, {}, {}, {}, {}, {});",
+            mbvar, mbvar, tag, slots[0], slots[1], slots[2], slots[3]
+        ));
+        Ok(Val::new(
+            Code::Str("0".to_string()),
+            Ty::I64,
+            Some(Value::Int(0)),
+        ))
     }
+
 
 }
 

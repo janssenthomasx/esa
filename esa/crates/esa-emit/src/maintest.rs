@@ -60,6 +60,10 @@ impl Translator {
                                     "let mb_{} = sim_mailbox_new();",
                                     pv
                                 ));
+                                // G7 item A: alive flag for the
+                                // main-side wait loop (cleared when a
+                                // round reports the server exited).
+                                w.w(&format!("let alive_{} = true;", pv));
                             }
                         }
                     }
@@ -77,6 +81,8 @@ impl Translator {
                         w,
                         info,
                         &HashMap::new(),
+                        "mb_main",
+                        true,
                     )?;
                     let atoms = info.atom_codes.clone();
                     self.bind_pattern(pat, &v, env, w, Some(&atoms))?;

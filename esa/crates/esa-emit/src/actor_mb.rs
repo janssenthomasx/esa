@@ -56,6 +56,16 @@ pub const MB_SLOTS: usize = 4;
 /// exit to main). Also the sim diagnostic code (3001).
 pub const SIM_PANIC: i64 = 3001;
 
+/// Bound on a main-side `after infinity` wait (G7 item A): main
+/// waits at most this many logical ticks for a matching message,
+/// then reports a loud deadlock diagnosis (3001) naming the rounds
+/// waited. True Erlang would block forever; the sim bounds the wait
+/// so a stuck test terminates. K = 100: far above the 1–2 ticks any
+/// constructed case needs for a late reply to arrive (measured in
+/// the G7 main-after-wait / main-after-inf cases, where the reply
+/// lands on tick 1).
+pub const MB_MAIN_INF_WAIT_TICKS: i64 = 100;
+
 /// The `after` tail of a receive, classified by the emitter.
 #[derive(Clone, PartialEq)]
 pub enum AfterKind {

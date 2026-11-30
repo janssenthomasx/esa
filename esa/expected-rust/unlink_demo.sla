@@ -72,6 +72,7 @@ fn main() -> i32 {
     let mb_main = sim_mailbox_new();
     false;
     let mb_W = sim_mailbox_new();
+    let alive_W = true;
     0;
     0;
     0;
@@ -80,6 +81,7 @@ fn main() -> i32 {
     let t3 = srv_round(mb_W, mb_main, 1);
     mb_W = t3.mb;
     mb_main = t3.caller;
+    if t3.exited { alive_W = false; };
     // SEQ-SIM-MB: receive scan on mb_main (diagnostic 3001)
     let t4 = mb_main.head;
     let t6 = false;

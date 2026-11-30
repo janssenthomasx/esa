@@ -71,11 +71,13 @@ fn srv_round(mb_in: SimMailbox, caller_in: SimMailbox, self_pid: i64) -> RoundOu
 fn main() -> i32 {
     let mb_main = sim_mailbox_new();
     let mb_W = sim_mailbox_new();
+    let alive_W = true;
     // SEQ-SIM-MB: W ! msg -> enqueue + srv_round() (diagnostic 3001)
     mb_W = sim_send(mb_W, 1, 0, 0, 0, 0);
     let t3 = srv_round(mb_W, mb_main, 1);
     mb_W = t3.mb;
     mb_main = t3.caller;
+    if t3.exited { alive_W = false; };
     if t3.exited {
         mb_main = sim_send(mb_main, 2, 1, 3, 1, t3.reason);
     };

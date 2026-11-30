@@ -1,0 +1,298 @@
+//! esa-check case list: the exam cases (name, source, golden,
+//! generated dir, baseline kind) and the repo path. Split out of
+//! main.rs (700-line file cap); the runner logic stays in main.rs.
+
+pub const REPO: &str = "/media/vdb/erlsa";
+pub const TRIAL: &str = "/media/vdb/beacon-erlang-trial";
+
+/// Where a case's byte-compare baseline comes from (G4).
+/// Python: the frozen translator's output (esa/py-baseline/<name>.sla).
+/// Rust: reviewed Rust expected output (esa/expected-rust/<name>.sla),
+/// for new-capability cases the frozen Python translator cannot
+/// express (it refuses them or mistranslates them the same way the
+/// old Rust code did). Independent verification still applies to both:
+/// evaluator + @test + build-exe stdout byte-identical to the native
+/// golden. Each Rust-baseline case records its divergence reason in
+/// its exam README and in RESULT-gate4.md.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Baseline {
+    Python,
+    Rust,
+}
+
+pub struct Case {
+    pub name: &'static str,
+    pub src: String,
+    pub golden: String,
+    pub gen_dir: String,
+    pub baseline: Baseline,
+}
+
+pub fn cases() -> Vec<Case> {
+    let mut v = vec![
+        Case {
+            name: "a_temp",
+            src: format!("{}/a_temp.erl", TRIAL),
+            golden: format!("{}/golden-a.txt", TRIAL),
+            gen_dir: format!("{}/gen", TRIAL),
+            baseline: Baseline::Python,
+        },
+        Case {
+            name: "b_actor",
+            src: format!("{}/b_actor.erl", TRIAL),
+            golden: format!("{}/golden-b.txt", TRIAL),
+            gen_dir: format!("{}/gen", TRIAL),
+            baseline: Baseline::Python,
+        },
+        Case {
+            name: "c_bits",
+            src: format!("{}/c_bits.erl", TRIAL),
+            golden: format!("{}/golden-c.txt", TRIAL),
+            gen_dir: format!("{}/gen", TRIAL),
+            baseline: Baseline::Python,
+        },
+        Case {
+            name: "actor_msg",
+            src: format!("{}/exam/actor_msg/actor_msg.esa", REPO),
+            golden: format!("{}/exam/actor_msg/golden.txt", REPO),
+            gen_dir: format!("{}/exam/actor_msg/gen", REPO),
+            baseline: Baseline::Python,
+        },
+        Case {
+            name: "actor_two",
+            src: format!("{}/exam/actor_two/actor_two.esa", REPO),
+            golden: format!("{}/exam/actor_two/golden.txt", REPO),
+            gen_dir: format!("{}/exam/actor_two/gen", REPO),
+            baseline: Baseline::Python,
+        },
+        Case {
+            name: "binary2",
+            src: format!("{}/exam/binary2/binary2.esa", REPO),
+            golden: format!("{}/exam/binary2/golden.txt", REPO),
+            gen_dir: format!("{}/exam/binary2/gen", REPO),
+            baseline: Baseline::Python,
+        },
+        Case {
+            name: "error_map",
+            src: format!("{}/exam/error_map/error_map.esa", REPO),
+            golden: format!("{}/exam/error_map/golden.txt", REPO),
+            gen_dir: format!("{}/exam/error_map/gen", REPO),
+            baseline: Baseline::Python,
+        },
+        Case {
+            name: "exc_mixed",
+            src: format!("{}/exam/exc_mixed/exc_mixed.esa", REPO),
+            golden: format!("{}/exam/exc_mixed/golden.txt", REPO),
+            gen_dir: format!("{}/exam/exc_mixed/gen", REPO),
+            baseline: Baseline::Python,
+        },
+        Case {
+            name: "guard",
+            src: format!("{}/exam/guard/guard_case.esa", REPO),
+            golden: format!("{}/exam/guard/golden.txt", REPO),
+            gen_dir: format!("{}/exam/guard/gen", REPO),
+            baseline: Baseline::Python,
+        },
+        Case {
+            name: "list_ops",
+            src: format!("{}/exam/list_ops/list_ops.esa", REPO),
+            golden: format!("{}/exam/list_ops/golden.txt", REPO),
+            gen_dir: format!("{}/exam/list_ops/gen", REPO),
+            baseline: Baseline::Python,
+        },
+        Case {
+            name: "list_bif",
+            src: format!("{}/exam/list_bif/list_bif.esa", REPO),
+            golden: format!("{}/exam/list_bif/golden.txt", REPO),
+            gen_dir: format!("{}/exam/list_bif/gen", REPO),
+            baseline: Baseline::Python,
+        },
+        Case {
+            name: "match_depth",
+            src: format!("{}/exam/match_depth/match_depth.esa", REPO),
+            golden: format!("{}/exam/match_depth/golden.txt", REPO),
+            gen_dir: format!("{}/exam/match_depth/gen", REPO),
+            baseline: Baseline::Python,
+        },
+        Case {
+            name: "str_bif",
+            src: format!("{}/exam/str_bif/str_bif.esa", REPO),
+            golden: format!("{}/exam/str_bif/golden.txt", REPO),
+            gen_dir: format!("{}/exam/str_bif/gen", REPO),
+            baseline: Baseline::Python,
+        },
+        Case {
+            name: "try2",
+            src: format!("{}/exam/try2/try2.esa", REPO),
+            golden: format!("{}/exam/try2/golden.txt", REPO),
+            gen_dir: format!("{}/exam/try2/gen", REPO),
+            baseline: Baseline::Python,
+        },
+        // G4: +8 (14 -> 22).
+        Case {
+            name: "tag_nested",
+            src: format!("{}/exam/tag_nested/tag_nested.esa", REPO),
+            golden: format!("{}/exam/tag_nested/golden.txt", REPO),
+            gen_dir: format!("{}/exam/tag_nested/gen", REPO),
+            // Rust: nested-tuple tag fix (item 1); the frozen Python
+            // translator has the same bug and emits the contradictory
+            // `inp.tag == 1 && inp.tag == 2` condition.
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "tag_two",
+            src: format!("{}/exam/tag_two/tag_two.esa", REPO),
+            golden: format!("{}/exam/tag_two/golden.txt", REPO),
+            gen_dir: format!("{}/exam/tag_two/gen", REPO),
+            // Rust: per-function clause_conds fix (item 1); Python
+            // shares the shared-slot bug, so its output drops f's
+            // LenEq/HeadEq conditions.
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "clauses_guard",
+            src: format!("{}/exam/clauses_guard/clauses_guard.esa", REPO),
+            golden: format!("{}/exam/clauses_guard/golden.txt", REPO),
+            gen_dir: format!("{}/exam/clauses_guard/gen", REPO),
+            // Rust: `=:=` guard (item 2); the frozen Python parser
+            // cannot parse `=:=` (same trailing-space quirk the Rust
+            // parser had before this gate's fix).
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "case_deep",
+            src: format!("{}/exam/case_deep/case_deep.esa", REPO),
+            golden: format!("{}/exam/case_deep/golden.txt", REPO),
+            gen_dir: format!("{}/exam/case_deep/gen", REPO),
+            // Rust: case deep tuple/list patterns (item 2); Python
+            // refuses them 4014.
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "fun_lists",
+            src: format!("{}/exam/fun_lists/fun_lists.esa", REPO),
+            golden: format!("{}/exam/fun_lists/golden.txt", REPO),
+            gen_dir: format!("{}/exam/fun_lists/gen", REPO),
+            // Rust: lists:map/2 + lists:filter/2 (item 3); Python
+            // refuses them 4010.
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "fun_capture",
+            src: format!("{}/exam/fun_capture/fun_capture.esa", REPO),
+            golden: format!("{}/exam/fun_capture/golden.txt", REPO),
+            gen_dir: format!("{}/exam/fun_capture/gen", REPO),
+            // Rust: `fun name/arity` capture (item 3); Python refuses
+            // the capture 4007 (and 4011 for the uncaptured function).
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "comp_basic",
+            src: format!("{}/exam/comp_basic/comp_basic.esa", REPO),
+            golden: format!("{}/exam/comp_basic/golden.txt", REPO),
+            gen_dir: format!("{}/exam/comp_basic/gen", REPO),
+            baseline: Baseline::Python,
+        },
+        Case {
+            name: "comp_sum",
+            src: format!("{}/exam/comp_sum/comp_sum.esa", REPO),
+            golden: format!("{}/exam/comp_sum/golden.txt", REPO),
+            gen_dir: format!("{}/exam/comp_sum/gen", REPO),
+            baseline: Baseline::Python,
+        },
+        // G5: +8 (22 -> 30). All Rust baselines: the frozen Python
+        // translator has no mailbox model (multi-clause receive,
+        // after, link/monitor/trap_exit are all refused there).
+        Case {
+            name: "sel_multi",
+            src: format!("{}/exam/sel_multi/sel_multi.esa", REPO),
+            golden: format!("{}/exam/sel_multi/golden.txt", REPO),
+            gen_dir: format!("{}/exam/sel_multi/gen", REPO),
+            // Rust: multi-clause selective receive (item 1).
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "sel_guard",
+            src: format!("{}/exam/sel_guard/sel_guard.esa", REPO),
+            golden: format!("{}/exam/sel_guard/golden.txt", REPO),
+            gen_dir: format!("{}/exam/sel_guard/gen", REPO),
+            // Rust: guard-split receive clauses (item 1).
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "sel_skip",
+            src: format!("{}/exam/sel_skip/sel_skip.esa", REPO),
+            golden: format!("{}/exam/sel_skip/golden.txt", REPO),
+            gen_dir: format!("{}/exam/sel_skip/gen", REPO),
+            // Rust: non-matching message stays queued, later message
+            // skips past it (item 1).
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "sel_after",
+            src: format!("{}/exam/sel_after/sel_after.esa", REPO),
+            golden: format!("{}/exam/sel_after/golden.txt", REPO),
+            gen_dir: format!("{}/exam/sel_after/gen", REPO),
+            // Rust: main-side after 0 + after 100 timeouts (item 1).
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "sel_after_inf",
+            src: format!("{}/exam/sel_after_inf/sel_after_inf.esa", REPO),
+            golden: format!("{}/exam/sel_after_inf/golden.txt", REPO),
+            gen_dir: format!("{}/exam/sel_after_inf/gen", REPO),
+            // Rust: after infinity with a matching message (item 1).
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "trap_exit",
+            src: format!("{}/exam/trap_exit/trap_exit.esa", REPO),
+            golden: format!("{}/exam/trap_exit/golden.txt", REPO),
+            gen_dir: format!("{}/exam/trap_exit/gen", REPO),
+            // Rust: link + trap_exit + normal exit (items 2-3).
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "mon_down",
+            src: format!("{}/exam/mon_down/mon_down.esa", REPO),
+            golden: format!("{}/exam/mon_down/golden.txt", REPO),
+            gen_dir: format!("{}/exam/mon_down/gen", REPO),
+            // Rust: monitor + DOWN on exit(boom) (item 2).
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "unlink_demo",
+            src: format!("{}/exam/unlink_demo/unlink_demo.esa", REPO),
+            golden: format!("{}/exam/unlink_demo/golden.txt", REPO),
+            gen_dir: format!("{}/exam/unlink_demo/gen", REPO),
+            // Rust: unlink + demonitor, no EXIT/DOWN (items 2-3).
+            baseline: Baseline::Rust,
+        },
+    ];
+    // G6: +5 (30 -> 35). All Rust baselines: the frozen Python
+    // translator has no mailbox model (multi-clause receive, after,
+    // receive-as-value, link/monitor/trap_exit are all refused there).
+    for n in ["after_wait_hit", "after_wait_timeout", "after_inf_wait", "after_inf_end", "fan_sum"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
+    // G7 item A: +2 (35 -> 37). Main-side receive-after true wait:
+    // the server replies late (self-send + next-round reply) and
+    // main waits after 5 / after infinity for it. Rust baselines:
+    // the frozen Python translator has no mailbox model.
+    for n in ["main_after_wait", "main_after_inf"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
+    v
+}

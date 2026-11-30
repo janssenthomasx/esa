@@ -84,48 +84,69 @@ fn srv_round(mb_in: SimMailbox, caller_in: SimMailbox, self_pid: i64) -> RoundOu
 fn main() -> i32 {
     let mb_main = sim_mailbox_new();
     let mb_S = sim_mailbox_new();
+    let alive_S = true;
     // SEQ-SIM-MB: S ! msg -> enqueue + srv_round() (diagnostic 3001)
     mb_S = sim_send(mb_S, 3, 0, 0, 0, 0);
     let t3 = srv_round(mb_S, mb_main, 1);
     mb_S = t3.mb;
     mb_main = t3.caller;
+    if t3.exited { alive_S = false; };
     // SEQ-SIM-MB: S ! msg -> enqueue + srv_round() (diagnostic 3001)
     mb_S = sim_send(mb_S, 3, 0, 0, 0, 0);
     let t4 = srv_round(mb_S, mb_main, 1);
     mb_S = t4.mb;
     mb_main = t4.caller;
+    if t4.exited { alive_S = false; };
     // SEQ-SIM-MB: S ! msg -> enqueue + srv_round() (diagnostic 3001)
     mb_S = sim_send(mb_S, 3, 0, 0, 0, 0);
     let t5 = srv_round(mb_S, mb_main, 1);
     mb_S = t5.mb;
     mb_main = t5.caller;
+    if t5.exited { alive_S = false; };
     // SEQ-SIM-MB: S ! msg -> enqueue + srv_round() (diagnostic 3001)
     mb_S = sim_send(mb_S, 3, 0, 0, 0, 0);
     let t6 = srv_round(mb_S, mb_main, 1);
     mb_S = t6.mb;
     mb_main = t6.caller;
+    if t6.exited { alive_S = false; };
     // SEQ-SIM-MB: S ! msg -> enqueue + srv_round() (diagnostic 3001)
     mb_S = sim_send(mb_S, 3, 0, 0, 0, 0);
     let t7 = srv_round(mb_S, mb_main, 1);
     mb_S = t7.mb;
     mb_main = t7.caller;
+    if t7.exited { alive_S = false; };
     // SEQ-SIM-MB: S ! msg -> enqueue + srv_round() (diagnostic 3001)
     mb_S = sim_send(mb_S, 3, 0, 0, 0, 0);
     let t8 = srv_round(mb_S, mb_main, 1);
     mb_S = t8.mb;
     mb_main = t8.caller;
+    if t8.exited { alive_S = false; };
     // SEQ-SIM-MB: receive scan on mb_main (diagnostic 3001)
     let t9 = mb_main.head;
     let t11 = false;
-    while t9 < mb_main.tail {
-        let t10 = mb_main.q[t9];
-        if t10.tag == 4 {
-            mb_main = sim_remove(mb_main, t9);
-            println("never");
-            t11 = true;
+    let t12 = 0;
+    while t12 < 500 {
+        if alive_S {
+            let t13 = srv_round(mb_S, mb_main, 1);
+            mb_S = t13.mb;
+            mb_main = t13.caller;
+            if t13.exited { alive_S = false; };
+        };
+        t9 = mb_main.head;
+        while t9 < mb_main.tail {
+            let t10 = mb_main.q[t9];
+            if t10.tag == 4 {
+                mb_main = sim_remove(mb_main, t9);
+                println("never");
+                t11 = true;
+                break;
+            };
+            t9 = t9 + 1;
+        }
+        if t11 {
             break;
         };
-        t9 = t9 + 1;
+        t12 = t12 + 1;
     }
     if !t11 {
         println("done");

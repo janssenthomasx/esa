@@ -840,9 +840,61 @@ G1 至 G6 无回退；② G7 提案放 /media/vdb/erlsa/PLAN-gate7.md，
 ## G7（#25235，2026-12-01）：main 侧 receive-after 真等待 + receive 取值式进 client + 非 trap 异常退出杀 main
 
 muse #25235（2026-12-01 ~03:22 CST）裁定：主推 A+B+C 定案开工；D（参数运行时表示，L4+L5）顺延 G8；拉伸 E–H 本门不做。动工前先拆 forms.rs（700 行压线）再写逻辑。验收口径照旧：正负例全量 + 原生金样逐字节对拍 + cargo 零警告 + 每文件不超 700 行 + RESULT-gate7.md，整门完工报 muse 验收。A 的 K 值与时钟口径提案未定：由实现时以实测定，写进 RESULT。
-
 ### 前置：forms.rs 拆分（2026-12-01 ~04:4x CST）
 
 - forms.rs 恰好 700 行：把 lists 高阶组（lower_lists_sum、resolve_fun_arg、fun_result_type、lower_lists_higher_order、lower_lists_map、lower_lists_filter、lower_lists_foldl，225–597 行）移入新文件 esa-emit/src/lists.rs（384 行）；forms.rs 剩 lower_bin、lower_comp、lower_send、lower_try（326 行）；lib.rs 加 `pub mod lists;`。纯移动，逻辑一字未改。
 - 验证（25027，nohup /home/ctyun/g7-split-check.log，内存告急下跑完）：cargo build --offline 零警告；esa-check exam 35/35 PASS、neg 40/40 拒码正确，ALL CHECKS PASS（0 FAIL）。拆分无回退。
 - 机器备注：复跑期间 25027 内存两度告急（04:32 14074/15992 MB，04:37 14564/15992 MB），主因其他线的 node probe-nodes.mjs（7.9 GB + 4.3 GB，另 6.1 GB + 2.2 GB）；04:34 OOM 杀了一个 node（PID 2583905，7.5 GB）。巡查已报 muse（#25282、#25286），G7 不碰该进程，等 muse 裁定。
+
+### A：main 侧 receive-after 真等待（2026-12-01 ~05:3x CST）
+
+- 定案（以 Erlang 真语义 + 实测为准，提案三问中 K 值与时钟口径
+  muse 未明言，遂自定并写进 RESULT）：K = 100（`MB_MAIN_INF_WAIT_TICKS`，
+  actor_mb.rs），即 main 侧 `after infinity` 最多等 100 个逻辑 tick，
+  无匹配则打印 `deadlock: waited 100 ticks, no match` 再 panic 3001；
+  真 Erlang 会永远等，sim 以 K 为界使卡住的测试能终止。K=100 远大
+  于构造例所需的 1–2 tick（迟到回复在第 0 tick 到达）。时钟口径：
+  main 侧等待按自身循环迭代计 tick，每迭代为每个存活的 mb-server
+  驱动一轮，推进该 server 自己的 `ticks`（与 server 侧 after 计时
+  同口径）；after N 等 N tick，after infinity 等 K tick。
+- 机制：`self() ! Msg` 入队不驱动 round（forms.rs 分派 → 新
+  `lower_mb_self_send`，actor_mb_emit.rs；round 内进 `mb`，main 内进
+  `mb_main`，非 mb 模块/标量函数仍拒 3002）；迟到回复由 server 子句
+  自发 `{delayed, From}` 再下一轮回复实现（a1 原生探针验证自发可行）。
+  存活跟踪：spawn 处声明 `let alive_<pid> = true;`（maintest.rs），每
+  轮 round 后 `if <r>.exited { alive_<pid> = false; };`（lower_mb_send
+  与 wait loop 共用新 helper `emit_mb_exit_propagation`，actor_mb_emit.rs；
+  退出传播文本两处完全一致，C 将改其中非 trap 异常分支）。Wait loop
+  在 `lower_mb_receive_main`（新 actor_mb_recv.rs）与
+  `lower_mb_receive_value`（actor_mb_value.rs，参数化 mbvar + wait）：
+  after N/infinity 时每 tick 驱动每个存活 server 一轮再重扫邮箱，
+  命中即胜，否则 after 体（Ms）或 deadlock 诊断 + panic（Infinity）；
+  无 after/after 0 仍单扫，与 G6 输出逐字节一致。共享扫描抽成
+  `emit_mb_receive_scan`（陈述式与取值式共用，`reset_iq` 保证非等待
+  路径逐字节不变）。
+- 拆分（700 行上限）：actor_mb_emit.rs 涨到 785 行 → 把 receive 侧
+  （emit_mb_receive_scan + lower_mb_receive_main）移入新
+  actor_mb_recv.rs（199 行），emit 剩 596 行；跨模块私有方法改
+  `pub(crate)`（mb_server_list、emit_mb_exit_propagation、
+  emit_mb_receive_scan、lower_body_value）。esa-runner/main.rs 因注册
+  两新例涨到 710 行 → 把 REPO/TRIAL 常量 + Baseline/Case +
+  cases() 移入新 cases.rs（298 行），main 剩 421 行。
+- 考试例（新增 2 例，35→37）：main_after_wait（取值式，after 5，
+  迟到回复 42，原生金样 `got 42/done`）与 main_after_inf（陈述式，
+  after infinity，迟到回复 7，金样 `got 7/done`）；原生各跑两次逐字
+  节一致，Rust 基线已生成并注册进 runner。
+- 手动诊断验证（非 esa-check 例，因 exe panic 导致 rc≠0）：
+  g7diag 探针（after infinity 无匹配）实测输出
+  `deadlock: waited 100 ticks, no match` + `PANIC: code=3001`，rc=57。
+- 验证（25027，nohup /home/ctyun/g7-a-full2.log）：cargo build
+  --offline 零警告；esa-check exam 37/37 PASS、neg 40/40 拒码正确，
+  ALL CHECKS PASS，FAIL 0。13 个旧 mb 例基线因 alive 行 + wait loop
+  而变，已逐 diff 核对（仅 alive 声明/更新、wait loop、deadlock 诊断
+  三类变化）后重生成：sel_multi、sel_guard、sel_skip、sel_after、
+  sel_after_inf、trap_exit、mon_down、unlink_demo、after_wait_hit、
+  after_wait_timeout（after 500 的 wait loop，alive 守卫使已死 server
+  不再驱动）、after_inf_wait、after_inf_end、fan_sum。
+- 教训：25027 上重生成的基线必须先拉回本地再 sync，否则下一次
+  本地→25027 的 sync 会把旧基线盖回去（本轮因此多跑了一次全量）。
+  同理 golden.txt 等 25027 侧生成的文件先拉回再同步。
+- 每文件 ≤700 行（最大 fnlower.rs 698，maintest.rs 674）。

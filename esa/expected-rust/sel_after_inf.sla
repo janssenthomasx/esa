@@ -79,26 +79,43 @@ fn srv_round(mb_in: SimMailbox, caller_in: SimMailbox, self_pid: i64) -> RoundOu
 fn main() -> i32 {
     let mb_main = sim_mailbox_new();
     let mb_S = sim_mailbox_new();
+    let alive_S = true;
     // SEQ-SIM-MB: S ! msg -> enqueue + srv_round() (diagnostic 3001)
     mb_S = sim_send(mb_S, 1, 0, 0, 0, 0);
     let t3 = srv_round(mb_S, mb_main, 1);
     mb_S = t3.mb;
     mb_main = t3.caller;
+    if t3.exited { alive_S = false; };
     // SEQ-SIM-MB: receive scan on mb_main (diagnostic 3001)
     let t4 = mb_main.head;
     let t6 = false;
-    while t4 < mb_main.tail {
-        let t5 = mb_main.q[t4];
-        if t5.tag == 3 {
-            mb_main = sim_remove(mb_main, t4);
-            println("pong");
-            t6 = true;
+    let t7 = 0;
+    while t7 < 100 {
+        if alive_S {
+            let t8 = srv_round(mb_S, mb_main, 1);
+            mb_S = t8.mb;
+            mb_main = t8.caller;
+            if t8.exited { alive_S = false; };
+        };
+        t4 = mb_main.head;
+        while t4 < mb_main.tail {
+            let t5 = mb_main.q[t4];
+            if t5.tag == 3 {
+                mb_main = sim_remove(mb_main, t4);
+                println("pong");
+                t6 = true;
+                break;
+            };
+            t4 = t4 + 1;
+        }
+        if t6 {
             break;
         };
-        t4 = t4 + 1;
+        t7 = t7 + 1;
     }
     if !t6 {
-        // SEQ-SIM-MB: receive with no matching message would block (diagnostic 3001)
+        // SEQ-SIM-MB: after infinity waited K ticks, no match (deadlock diagnosis, diagnostic 3001)
+        println("deadlock: waited 100 ticks, no match");
         panic(3001);
     };
     println("done");

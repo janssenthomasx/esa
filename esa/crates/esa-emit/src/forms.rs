@@ -234,6 +234,13 @@ impl Translator {
             Node::Send { to, .. } => to,
             _ => unreachable!(),
         };
+        // G7 item A: self() ! Msg enqueues into the sender's own
+        // mailbox without running a round (see lower_mb_self_send).
+        if let Node::Call { module, name, args } = &**to {
+            if module.is_none() && name == "self" && args.is_empty() {
+                return self.lower_mb_self_send(node, env, w);
+            }
+        }
         if let Node::Var(v) = &**to {
             // G5: reply send inside a round body (From ! Msg where
             // From was bound by the receive pattern) -> caller box.

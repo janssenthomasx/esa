@@ -79,11 +79,13 @@ fn srv_round(mb_in: SimMailbox, caller_in: SimMailbox, self_pid: i64) -> RoundOu
 fn main() -> i32 {
     let mb_main = sim_mailbox_new();
     let mb_S = sim_mailbox_new();
+    let alive_S = true;
     // SEQ-SIM-MB: S ! msg -> enqueue + srv_round() (diagnostic 3001)
     mb_S = sim_send(mb_S, 1, 0, 0, 0, 0);
     let t3 = srv_round(mb_S, mb_main, 1);
     mb_S = t3.mb;
     mb_main = t3.caller;
+    if t3.exited { alive_S = false; };
     // SEQ-SIM-MB: receive scan on mb_main (diagnostic 3001)
     let t4 = mb_main.head;
     let t6 = false;
@@ -120,15 +122,29 @@ fn main() -> i32 {
     // SEQ-SIM-MB: receive scan on mb_main (diagnostic 3001)
     let t10 = mb_main.head;
     let t12 = false;
-    while t10 < mb_main.tail {
-        let t11 = mb_main.q[t10];
-        if t11.tag == 3 {
-            mb_main = sim_remove(mb_main, t10);
-            println("pong3");
-            t12 = true;
+    let t13 = 0;
+    while t13 < 100 {
+        if alive_S {
+            let t14 = srv_round(mb_S, mb_main, 1);
+            mb_S = t14.mb;
+            mb_main = t14.caller;
+            if t14.exited { alive_S = false; };
+        };
+        t10 = mb_main.head;
+        while t10 < mb_main.tail {
+            let t11 = mb_main.q[t10];
+            if t11.tag == 3 {
+                mb_main = sim_remove(mb_main, t10);
+                println("pong3");
+                t12 = true;
+                break;
+            };
+            t10 = t10 + 1;
+        }
+        if t12 {
             break;
         };
-        t10 = t10 + 1;
+        t13 = t13 + 1;
     }
     if !t12 {
         println("timeout100");

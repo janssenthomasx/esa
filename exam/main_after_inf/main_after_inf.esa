@@ -1,0 +1,28 @@
+-module(main_after_inf).
+-export([main/0]).
+
+%% G7 item A: main-side receive-after true wait (statement form,
+%% after infinity). Same late-reply server as main_after_wait: the
+%% server self-sends {delayed} on {task}, then replies {res, 7} one
+%% round later; main waits after infinity for {res, V} and gets 7
+%% (G6: main-side after infinity with no match at once panicked).
+srv() ->
+    receive
+        {task, From} ->
+            self() ! {delayed, From},
+            srv();
+        {delayed, From} ->
+            From ! {res, 7},
+            srv()
+    end.
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    S ! {task, self()},
+    receive
+        {res, V} ->
+            io:format("got ~w~n", [V])
+    after infinity ->
+        io:format("never~n", [])
+    end,
+    io:format("done~n", []).

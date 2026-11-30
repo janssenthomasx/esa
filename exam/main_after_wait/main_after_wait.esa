@@ -1,0 +1,27 @@
+-module(main_after_wait).
+-export([main/0]).
+
+%% G7 item A: main-side receive-after true wait (value form).
+%% The server answers {task} with a self-send, then a late {res, 42}
+%% reply one round later; main waits after 5 for {res, V} and gets 42
+%% (G6: main-side after N was after 0, so this printed 0).
+srv() ->
+    receive
+        {task, From} ->
+            self() ! {delayed, From},
+            srv();
+        {delayed, From} ->
+            From ! {res, 42},
+            srv()
+    end.
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    S ! {task, self()},
+    V = receive
+        {res, X} -> X
+    after 5 ->
+        0
+    end,
+    io:format("got ~w~n", [V]),
+    io:format("done~n", []).
