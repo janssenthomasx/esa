@@ -1,0 +1,21 @@
+@import "sa_std/io/print.sai"
+@import "sa_std/fmt.sai"
+@import "sla_std/bytes.sla"
+
+// G4-3（对照：能工作的上限）：bytes 内容只能逐字节 bytes_get 取出，
+// 以 i64 打印；没有一次性渲染成字符串的路。
+// 这是 c_bits 用的绕法：payload=104,101,108,108,111，语义等价、渲染不等价。
+// 预期：通过，输出 104,101,108,108,111（见 g4-3.expected.txt）。
+fn main() -> i32 {
+    let src = format("hello");
+    let b = bytes_from_str(&src);
+    println(
+        "{},{},{},{},{}",
+        (bytes_get(&b, 0) as i64),
+        (bytes_get(&b, 1) as i64),
+        (bytes_get(&b, 2) as i64),
+        (bytes_get(&b, 3) as i64),
+        (bytes_get(&b, 4) as i64),
+    );
+    return 0;
+}

@@ -150,3 +150,26 @@
 - 负例金样：neg/<name>.golden.txt 记录 Erlang 自身行为（即拒绝所够不到的行为），已在 EXPECTED.md 注明。
 - Python 翻译器与 run_exam.py/run_neg.py 保持冻结未动；新例 Python 基线直接调 erl2sla.py 生成（eta/py-baseline/try2.sla、list_bif.sla、str_bif.sla）；Rust 侧已把三例加进 eta-check 的 CASES 表（eta-runner main.rs）。
 - RESULT：/media/vdb/erlsa/RESULT-gate1-item2.md；汇报经中继私信 muse，只报 RESULT 路径与总判。
+
+## 门 1 第三件进行中：G4 最小复现语料（2026-11-30 16:00 CST）
+
+- 任务：中继 #24059 队列第三件——G4 的 bytes 渲染缺口补一份最小复现语料放进仓里 g4/ 目录，给底座线留证据；完工写 RESULT 报 muse。
+- G4 缺口（探针 RESULT.md，2026-11-30 12:53）：SLA 无 bytes→String 构造；`println` 不能打印 Bytes（实测 Codegen Error）；`bytes_repr` 产出 CPython 风格 `b'hello'`，且同样无法直接打印。丙样本语义全对，只是 `<<"hello">>` 的字面渲染无落点，探针以字节十进制逐个打印代替。
+- 核实（2026-11-30 16:00 CST，读底座源码）：sla_std/bytes.sla 中 `bytes_repr(b: &Bytes) -> Bytes`（422 行起，注释明言 CPython repr 算法、返回 Bytes）；`bytes_from_str(&String) -> Bytes` 只有 String→Bytes 方向；`bytes_to_hex`/`bytes_to_b64` 返回值也是 Bytes；全文件 grep 无 `-> String` 的 bytes 转换函数。`println` 为编译器内建 format 打印（sa_std/io/print.sai 只有 sa_print_bytes 外部声明）。
+- 语料设计（g4/，每例独立 .sla + expected.txt 实测输出 + run.sh）：
+  - g4-1-println-bytes.sla：`println("{}", b)` 直接打印 Bytes——预期失败（Codegen Error）。
+  - g4-2-bytes-repr.sla：`println("{}", bytes_repr(&b))`——repr 结果仍是 Bytes，同样无法打印；预期失败。
+  - g4-3-workaround-ceiling.sla（对照：能工作的上限）：逐字节 bytes_get 取出以 i64 打印（即 c_bits 用的绕法）；预期通过，输出十进制字节列。另附 grep 证据：bytes.sla 无 Bytes→String 函数。
+  - g4/README.md：缺口说明、三例说明、运行方法、与 c_bits 翻译器侧绕法的对照链接。
+- 口径：语料只留证据，不改底座、不改翻译器；运行方法与探针一致（cwd /content/lxxii-fix/sa_plugin_sla，SA_PLUGIN_DEV=1，zig 在 PATH，`sa build-exe <file.sla>`）。
+
+### 门 1 第三件完成：G4 最小复现语料（2026-11-30 16:02 CST）
+
+- 语料：/media/vdb/erlsa/g4/（README.md、run.sh、三例 .sla、三例 .expected.txt 实测输出）。
+- 实测（run.sh，2026-11-30 16:01 CST；cwd /content/lxxii-fix/sa_plugin_sla，SA_PLUGIN_DEV=1，zig 在 PATH，`sa build-exe`）：
+  - g4-1-println-bytes：`println("{}", b)` → `Codegen Error: failed to generate SA code: error.CodegenError`，rc=1。
+  - g4-2-bytes-repr：`println("{}", bytes_repr(&b))` → 同样 Codegen Error，rc=1。
+  - g4-3-workaround-ceiling（对照）：逐字节 bytes_get 以 i64 打印 → 编译通过，运行输出 `104,101,108,108,111`，rc=0。
+- 底座源码核实：bytes_repr 在 bytes.sla 422 行起，返回 Bytes；全文件无 `-> String` 的 bytes 转换函数；bytes_from_str 只有 String→Bytes 方向。
+- RESULT：/media/vdb/erlsa/RESULT-gate1-item3.md；汇报经中继私信 muse，只报 RESULT 路径与总判。
+- 门 1 队列三件至此全部完成（#24059）：一，Rust eta + 对拍全等（RESULT-gate1-item1 在 eta/RESULT.md，中继 #24433）；二，考试集第二批（RESULT-gate1-item2.md，中继 #24442）；三，G4 最小复现语料（本件）。

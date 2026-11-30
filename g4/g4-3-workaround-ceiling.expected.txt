@@ -1,0 +1,6 @@
+$ /media/vdb/r3base-008e66ff/zig-out/bin/sa build-exe /media/vdb/erlsa/g4/g4-3-workaround-ceiling.sla -o /tmp/g4-3-workaround-ceiling
+Sla Compiler: Successfully compiled /media/vdb/erlsa/g4/g4-3-workaround-ceiling.sla to /media/vdb/erlsa/g4/g4-3-workaround-ceiling.sa.
+rc=0
+$ /tmp/g4-3-workaround-ceiling
+104,101,108,108,111
+rc=0

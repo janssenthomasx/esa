@@ -1,0 +1,13 @@
+@import "sa_std/io/print.sai"
+@import "sa_std/fmt.sai"
+@import "sla_std/bytes.sla"
+
+// G4-1: println 不能打印 Bytes。
+// 预期：打印出 hello（或等价渲染）。
+// 实际：Codegen Error（见 g4-1.expected.txt）。
+fn main() -> i32 {
+    let src = format("hello");
+    let b = bytes_from_str(&src);
+    println("{}", b);
+    return 0;
+}

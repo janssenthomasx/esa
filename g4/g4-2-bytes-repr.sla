@@ -1,0 +1,15 @@
+@import "sa_std/io/print.sai"
+@import "sa_std/fmt.sai"
+@import "sla_std/bytes.sla"
+
+// G4-2: bytes_repr 产出 CPython 风格 b'hello'，但返回值仍是 Bytes，
+// 同样无法直接打印；且没有 bytes->String 的构造，repr 结果无法落到 String。
+// 预期：打印出 b'hello'。
+// 实际：Codegen Error（见 g4-2.expected.txt）。
+fn main() -> i32 {
+    let src = format("hello");
+    let b = bytes_from_str(&src);
+    let r = bytes_repr(&b);
+    println("{}", r);
+    return 0;
+}
