@@ -1,0 +1,17 @@
+@import "sa_std/io/print.sai"
+@import "sa_std/fmt.sai"
+
+// G1 fail-before：与 main.erl 同值直译。
+// 预期：底座未修时 stdout 为固定 10 位小数，与 expected.stdout
+// （Erlang 金样，最短表示）逐字节不一致。
+fn main() -> i32 {
+    println("{}", 77.0);
+    println("{}", 98.6);
+    println("{}", 212.0);
+    println("{}", 0.1 + 0.2);
+    println("{}", 1.0 / 3.0);
+    println("{}", -0.5);
+    println("{}", 2.5);
+    println("{}", 0.25);
+    return 0;
+}

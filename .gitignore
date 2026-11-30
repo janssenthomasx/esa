@@ -1,0 +1,7 @@
+*.beam
+*.exe
+main
+*.sa
+*.sa.bc
+.sa_cache/
+actual.stdout
