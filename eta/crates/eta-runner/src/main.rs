@@ -73,10 +73,28 @@ fn cases() -> Vec<Case> {
             gen_dir: format!("{}/exam/list_ops/gen", REPO),
         },
         Case {
+            name: "list_bif",
+            src: format!("{}/exam/list_bif/list_bif.erl", REPO),
+            golden: format!("{}/exam/list_bif/golden.txt", REPO),
+            gen_dir: format!("{}/exam/list_bif/gen", REPO),
+        },
+        Case {
             name: "match_depth",
             src: format!("{}/exam/match_depth/match_depth.erl", REPO),
             golden: format!("{}/exam/match_depth/golden.txt", REPO),
             gen_dir: format!("{}/exam/match_depth/gen", REPO),
+        },
+        Case {
+            name: "str_bif",
+            src: format!("{}/exam/str_bif/str_bif.erl", REPO),
+            golden: format!("{}/exam/str_bif/golden.txt", REPO),
+            gen_dir: format!("{}/exam/str_bif/gen", REPO),
+        },
+        Case {
+            name: "try2",
+            src: format!("{}/exam/try2/try2.erl", REPO),
+            golden: format!("{}/exam/try2/golden.txt", REPO),
+            gen_dir: format!("{}/exam/try2/gen", REPO),
         },
     ]
 }

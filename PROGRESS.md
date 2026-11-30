@@ -117,3 +117,36 @@
 - 总计：9074 行（Rust 源码 + 清单）。Python 冻结版 4062 行 → Rust 9074 行（含 7 crate 的显式 AST/错误处理与 15 个 emit 模块文件）。
 - 提交：eta/ 已提交进 /media/vdb/erlsa（git，无远程），见 git log。
 - RESULT：/media/vdb/erlsa/eta/RESULT.md（门 1 第一件），总判见该文件；汇报经中继私信 muse，只报 RESULT 路径与总判。
+
+## 门 1 第二件进行中：考试集第二批（2026-11-30 15:45 CST）
+
+- 任务：中继 #24059 队列第二件——扩考试集第二批：records 与 maps、try/catch 错误映射、字符串与列表内建函数面，每例带原生金样；先落 PROGRESS 再逐例推进；完工写 RESULT 报 muse。
+- 设计依据（先查翻译器实际支持面，再定用例，不硬凑）：
+  - 翻译器支持的内建：is_integer/is_float/is_atom/is_list/is_tuple/is_binary、length/1、byte_size/1、binary_to_list/1、lists:sum/1、lists:foldl/3。string:*、lists:map/filter/reverse/member、hd/tl 均不支持。
+  - records/maps 一律拒绝：解析器见 `#` 即拒——`#{` → 4001，`#person{...}` 构造与 `#person.name` 字段访问 → 4002。`maps:get/2`、`string:len/1` 走远程调用 → 4010。
+  - error_map 已覆盖：字面除数 try（1 div 0）+ {ok,_}/{error,_} 元组 + case 查表。list_ops 已覆盖：字面列表上的推导/lists:sum/lists:foldl/length。
+- 第二批 6 例（3 正例 + 3 负例）：
+  - 正例 exam/try2：try/catch 参数除数——div_try(A, B) 带运行时零/非零两条路径（error_map 只有字面除数，静态可知；本例测运行时 `if bv != 0` 路径）。
+  - 正例 exam/list_bif：递归构造的列表上用 length/lists:sum/lists:foldl（list_ops 只用字面列表；本例组合 listrec 递归构造 + 内建函数）。
+  - 正例 exam/str_bif：字符串作字符列表——length("Hello")、lists:sum("ABC")、推导式大小写转换（string:* 本身不在子集内，本例测字符串经列表内建函数面的可译部分）。
+  - 负例 neg/neg_record_field → 4002：record 字段访问 `P#person.name`（neg_record 只覆盖了 `#person{...}` 构造）。
+  - 负例 neg/neg_map_get → 4010：maps:get/2 远程调用（neg_map 只覆盖了 `#{...}` 字面量）。
+  - 负例 neg/neg_string → 4010：string:len/1 远程调用（字符串内建函数面在子集外的登记）。
+  - 每例带原生金样：正例 golden.txt 由 erlc/erl 生成并参与 cmp；负例的 golden.txt 同样由 erlc/erl 生成，记录 Erlang 自身行为（即翻译器拒绝所够不到的行为），存 neg/<name>.golden.txt，EXPECTED.md 注明。
+- 口径：正例须 Rust eta 生成 .sla 与 Python 基线逐字节一致 + harness 全过；负例须按 EXPECTED.md 的码拒绝。Python 翻译器与 run_exam.py/run_neg.py 保持冻结不动；新例的 Python 基线直接调 erl2sla.py 生成，Rust 侧把新例加进 eta-check 的 CASES/负例表。
+
+### 门 1 第二件完成：考试集第二批（2026-11-30 15:57 CST）
+
+- 规模：考试集 8 例 → 11 例（+ try2、list_bif、str_bif）；负例集 14 例 → 17 例（+ neg_record_field、neg_map_get、neg_string）。
+- 正例结果（eta-check exam 全量复跑，2026-11-30 15:57 CST 前完成）：11/11 通过，Rust .sla 与 Python 基线逐字节一致，sa sla test 通过，build-exe 输出与原生金样逐字节一致（try2、list_bif、str_bif 均无归一化）。
+- 负例结果（eta-check neg）：17/17 按 EXPECTED.md 拒绝。
+- 逐例：
+  - try2：div_try(A, B) 参数除数，运行时零/非零两条路径；金样 3、0、3。Python 与 Rust 均一次通过。
+  - list_bif：首例覆盖 listrec 递归构造（double，[] 基例须在第 1 子句——子句顺序反了会被定为 struct 而报 4012，已修正）；再测 length/lists:foldl 作用在推导式结果上；金样 [2,4,6,8,10]、3、2。设计教训：listrec 调用的返回值是 out struct（vals+n），不是 list，所以 length/lists:sum 不能直接作用在其结果上（报 4012）；这是翻译器的结构限制，本例的内建函数改测推导式结果，不测 listrec 结果——已在用例注释中写明。
+  - str_bif：字符串作字符列表——length("Hello")=5、lists:sum("ABC")=198、推导式 [X+32 || X <- "ABC"]="abc"；金样逐字节一致。求值器把字符串当字符码列表，属列表内建函数面可译部分；string:* 本身仍在子集外。
+  - neg_record_field → 4002：record 字段访问 `P#person.name`（-record 定义 + 构造器在同一模块内）；解析器见任何 `#` 即以 4002 拒绝，第一个 `#` 在构造器里，字段访问形状与构造共用 4002（纯构造已由 neg_record 登记）。原生金样 "Ann"。
+  - neg_map_get → 4010：maps:from_list/1 + maps:get/2；第一个触发点是 maps:from_list。`#{...}` 字面量形状已由 neg_map 以 4001 登记。原生金样 1。
+  - neg_string → 4010：string:concat/2。string:len/1 已由 neg_remote 以 4010 登记，本例登记 string 模块的另一形状。原生金样 "foobar"。
+- 负例金样：neg/<name>.golden.txt 记录 Erlang 自身行为（即拒绝所够不到的行为），已在 EXPECTED.md 注明。
+- Python 翻译器与 run_exam.py/run_neg.py 保持冻结未动；新例 Python 基线直接调 erl2sla.py 生成（eta/py-baseline/try2.sla、list_bif.sla、str_bif.sla）；Rust 侧已把三例加进 eta-check 的 CASES 表（eta-runner main.rs）。
+- RESULT：/media/vdb/erlsa/RESULT-gate1-item2.md；汇报经中继私信 muse，只报 RESULT 路径与总判。
