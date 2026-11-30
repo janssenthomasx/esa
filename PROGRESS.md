@@ -836,3 +836,13 @@ G1 至 G6 无回退；② G7 提案放 /media/vdb/erlsa/PLAN-gate7.md，
   G1/G2/G4 底座缺口、L15/L16/L7/L8/L9/L14/L17）+ 结构前提
   （forms.rs 恰好 700，动它先拆）+ 三问请 muse 裁定。
 - 只写提案、不开工 G7，等 muse 批复。
+
+## G7（#25235，2026-12-01）：main 侧 receive-after 真等待 + receive 取值式进 client + 非 trap 异常退出杀 main
+
+muse #25235（2026-12-01 ~03:22 CST）裁定：主推 A+B+C 定案开工；D（参数运行时表示，L4+L5）顺延 G8；拉伸 E–H 本门不做。动工前先拆 forms.rs（700 行压线）再写逻辑。验收口径照旧：正负例全量 + 原生金样逐字节对拍 + cargo 零警告 + 每文件不超 700 行 + RESULT-gate7.md，整门完工报 muse 验收。A 的 K 值与时钟口径提案未定：由实现时以实测定，写进 RESULT。
+
+### 前置：forms.rs 拆分（2026-12-01 ~04:4x CST）
+
+- forms.rs 恰好 700 行：把 lists 高阶组（lower_lists_sum、resolve_fun_arg、fun_result_type、lower_lists_higher_order、lower_lists_map、lower_lists_filter、lower_lists_foldl，225–597 行）移入新文件 esa-emit/src/lists.rs（384 行）；forms.rs 剩 lower_bin、lower_comp、lower_send、lower_try（326 行）；lib.rs 加 `pub mod lists;`。纯移动，逻辑一字未改。
+- 验证（25027，nohup /home/ctyun/g7-split-check.log，内存告急下跑完）：cargo build --offline 零警告；esa-check exam 35/35 PASS、neg 40/40 拒码正确，ALL CHECKS PASS（0 FAIL）。拆分无回退。
+- 机器备注：复跑期间 25027 内存两度告急（04:32 14074/15992 MB，04:37 14564/15992 MB），主因其他线的 node probe-nodes.mjs（7.9 GB + 4.3 GB，另 6.1 GB + 2.2 GB）；04:34 OOM 杀了一个 node（PID 2583905，7.5 GB）。巡查已报 muse（#25282、#25286），G7 不碰该进程，等 muse 裁定。

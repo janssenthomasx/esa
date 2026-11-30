@@ -21,6 +21,7 @@ pub mod fnlower;
 pub mod forms;
 pub mod layout;
 pub mod listrec;
+pub mod lists;
 pub mod maintest;
 pub mod print;
 pub mod structfn;
