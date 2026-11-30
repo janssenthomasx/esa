@@ -1,0 +1,19 @@
+-module(sel_after).
+-export([main/0]).
+
+%% G5 main 侧 after：先一次命中（无 after，等回复到），再 after 0
+%% 与 after 100 两连超时（邮箱已空，超时必定发生，与时序无关）。
+%% （SEQ-SIM-MB，诊断 3001；sim 内 after N 等同 after 0。）
+srv() ->
+    receive
+        {ping, From} -> From ! pong, srv();
+        {other, From} -> From ! other, srv()
+    end.
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    S ! {ping, self()},
+    receive pong -> io:format("pong~n", []) end,
+    receive pong -> io:format("pong2~n", []) after 0 -> io:format("timeout0~n", []) end,
+    receive pong -> io:format("pong3~n", []) after 100 -> io:format("timeout100~n", []) end,
+    io:format("done~n", []).

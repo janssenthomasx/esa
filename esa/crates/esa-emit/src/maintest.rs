@@ -16,11 +16,20 @@ impl Translator {
             .ok_or_else(|| Refusal::new("4012", "no main/0".to_string()))?;
         let info = self.fn_info(&("main".to_string(), 0)).clone();
         out.open("fn main() -> i32");
+        // G5: mailbox state is tracked linearly through main/0; the
+        // @test pass (lower_tests) replays the same statements after
+        // a reset, so both passes assign the same ref ids.
+        self.reset_mb_main_state();
+        self.mb_in_main = true;
+        if self.mb_uses {
+            out.w("let mb_main = sim_mailbox_new();");
+        }
         let mut env: VEnv = HashMap::new();
         let mut eval_env: Env = HashMap::new();
         for stmt in &main[0].body {
             self.lower_main_stmt(stmt, &mut env, out, &info, &mut eval_env)?;
         }
+        self.mb_in_main = false;
         out.w("return 0;");
         out.close_nosemi();
         out.w("");
@@ -38,6 +47,22 @@ impl Translator {
         if let Node::Match { pat, expr } = stmt {
             if let Node::Call { module, name, .. } = &**expr {
                 if module.is_none() && name == "spawn" {
+                    // G5: a spawned mailbox server gets its mailbox
+                    // here (the spawn itself is lowered at the send
+                    // site, like G3).
+                    if let Node::Var(pv) = &**pat {
+                        if let Some((_, (srv, cargs))) =
+                            self.spawn_map.iter().find(|(n, _)| n == pv)
+                        {
+                            let key = (srv.clone(), cargs.len());
+                            if self.is_mb_server(&key) {
+                                w.w(&format!(
+                                    "let mb_{} = sim_mailbox_new();",
+                                    pv
+                                ));
+                            }
+                        }
+                    }
                     return Ok(());
                 }
             }
@@ -98,6 +123,10 @@ impl Translator {
         let mut env: VEnv = HashMap::new();
         let mut eval_env: Env = HashMap::new();
         let mut counter: i64 = 100;
+        // G5: replay main's statements with fresh mailbox state
+        // (same ref ids, same order as lower_main).
+        self.reset_mb_main_state();
+        self.mb_in_main = true;
         for stmt in &main[0].body {
             if let Node::Match { pat, expr } = stmt {
                 if let Node::Call { module, name, .. } = &**expr {
@@ -214,6 +243,7 @@ impl Translator {
                 continue;
             }
         }
+        self.mb_in_main = false;
         // Emit the @test wrapper only when the body holds assertions.
         if counter > 100 {
             out.open(&format!("@test \"{} main values\"()", self.src_name));

@@ -1,12 +1,17 @@
 -module(neg_exit).
 -export([main/0]).
 
-%% exit/1 进程退出超出子集 -> 4009。
-%% 注：exit(normal) 直接写在 main 里时，原生 erl -s 调用会挂起
-%% （init 等待 main 进程返回而不退出），故把 exit 放在 worker 里，
-%% main 只 spawn + 打印，golden 干净可复现。
-worker() -> exit(normal).
+%% exit/1 直接写在 main 里 -> 4009（只允许在 actor server 体内）。
+%% （Gate 3 旧形：exit 在 worker 里；G5 改作 exit 在 main 里。）
+%% 注意：原生 erl -s 调用 exit(normal) 会挂起（init 等待 main 进程
+%% 返回而不退出），故金样只记 exit 前的打印，见 EXPECTED.md。
+srv() ->
+    receive
+        {ping, From} -> From ! pong, srv();
+        {other, From} -> From ! other, srv()
+    end.
 
 main() ->
-    spawn(fun() -> worker() end),
-    io:format("spawned~n", []).
+    _S = spawn(fun() -> srv() end),
+    io:format("before-exit~n", []),
+    exit(normal).

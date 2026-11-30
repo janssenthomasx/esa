@@ -473,3 +473,166 @@
 - eval.rs 拆分：新增 map/filter 后 eval.rs 到 704 行，超 700 行硬上限；拆出 `esa-eval/src/lists.rs`（lists:* 求值 + apply_fun，129 行），eval.rs 现 620 行；拆分后全量复跑仍通过。
 - 全量复跑（2026-11-30 ~20:0x CST）：esa-check exam 22/22 PASS（6 例 Rust 基线 + 2 例 Python 基线 + 旧 14 例 Python 基线），neg 31/31 按码拒绝，ALL CHECKS PASS；cargo 零警告；最大文件 forms.rs 688 行。
 - RESULT：/media/vdb/erlsa/RESULT-gate4.md；汇报中继已发 muse。
+
+## G5（#24757，2026-11-30）：actor 语义补全门——选择性接收 + link/monitor + trap_exit
+
+- 任务：muse #24757（2026-11-30 19:52:56 CST）。G4 已验收通过。
+  三件：① 选择性接收正式实现（多子句 receive 按邮箱顺序扫描、
+  模式+守卫、after 0 / after N / after infinity 三形；此前 3002
+  拒绝的构造转正，不支持的子形继续响亮拒绝并给新码登记）；
+  ② 链接与监视子集（link/1、unlink/1、monitor/demonitor、DOWN
+  消息、exit 信号传播）；③ trap_exit 子集
+  （process_flag(trap_exit, true) + EXIT 消息接收）。
+  考试口径：正例 22 → 30、负例 31 → 38；RESULT 落
+  /media/vdb/erlsa/RESULT-gate5.md。
+
+### 设计（顺序模拟内的邮箱模型，mb-server）
+
+- 现状（G3）：send 是直接 `<srv>_round()` 调用，消息值不进
+  round；client 侧 receive 是单子句体直插；无邮箱、无 after、
+  无 link/monitor。G5 在保留旧形逐字节输出的前提下加一条
+  新形：mailbox server（mb-server）。
+- mb-server 判定（任一成立）：receive 子句 > 1；receive 带
+  after；体含 exit/1；是 link/1 或 monitor/2 的目标。旧形
+  server（单子句、无 after、无 exit、未被 link/monitor）
+  保持 G3/G4 输出逐字节不变。
+- 消息模型：tag + 4 个 i64 槽（MbMsg { tag, v0, v1, v2, v3 }）。
+  源消息只许 atom 或 `{Tag, V...}`（Tag 为 atom 字面量，V 为
+  i64 值：整数、整数变量、self()；atom 负载、嵌套元组、
+  >4 负载、变量消息一律 3003）。tag 码取全局
+  atom_code_global（全模块统一，main 与 server 两边一致）。
+  系统消息同形：EXIT = {tag:'EXIT', v0=pid 码, v1=reason 码}；
+  DOWN = {tag:'DOWN', v0=ref, v1=code(process), v2=pid 码,
+  v3=reason 码}。
+- 进程与 pid 码：main = 0；main 内 spawn 点按源码顺序 1, 2, …。
+  monitor 的 ref 按 monitor 调用点顺序 1, 2, …（静态编号，
+  翻译器登记 ref 变量 → 调用点）。
+- 邮箱（SimMailbox { q: [MbMsg; 16], head, tail }）由翻译器
+  随生成文件内联发射（struct + sim_mailbox_new/sim_send/
+  sim_remove + RoundOut），与 sim/actor_sim.sla 的参考实现
+  同文。send 到 mb-server = 入队 + 立即跑一轮
+  `srv_round(mb, caller, self_pid)`（round 返回 RoundOut
+  { mb, caller, exited, reason }）；round 内按 head→tail
+  扫描，每条消息按子句顺序试模式+守卫，首个命中执行、
+  出队（压缩），无命中则走 after（无 after 则空返，消息留队）。
+- 回复：round 体内 `From ! Msg`（From 为 receive 模式绑定的
+  pid 变量）发往 caller 邮箱；其他 round 体内 send（发往
+  另一 server、自发）拒 3002。round 体内 self() 只许出现在
+  发送消息里（其余位置 3002；打印 pid 码与金样 `<0.N.0>`
+  对不上，故不许作值用）。
+- 退出：子句体以自递归调用结尾 → 存活；否则体完即退出
+  （reason normal）；体含 exit(R)（须为子句末句，否则
+  3004）→ 以 R 码退出。round 报告 exited/reason；main 在
+  round 调用点后立即做 exit 传播：对 main 的每个 link，
+  若 main 正 trap 则入队 EXIT；若 main 未 trap 且 reason
+  非 normal 则 panic（响亮，sim 内 main 无法被杀死）；
+  对每个 monitor 入队 DOWN（与 trap 无关）。
+- link/monitor/process_flag 只许在 main/0 直线代码里
+  （case/try 分支内出现拒 3004；link 状态按 main 直线顺序
+  静态跟踪）。link/unlink/demonitor 不返回值绑定（绑定拒
+  3004）；monitor 返 ref（静态编号字面量）；process_flag
+  返旧 trap 值（静态 bool 字面量）。link 目标须为 spawn
+  pid 变量（否则 3004）；monitor 只许 process 类型（否则
+  3004）；demonitor 的 ref 须由本模块 monitor 返出（否则
+  3004）；exit/1 只许在 server 体内（main/client 内 4009，
+  旧 neg_exit 改作此形）。
+- after：after 0 / after N（N>0 字面量）——sim 内邮箱在
+  round 期间冻结、无新到达，故两者行为相同（无命中即走
+  after 体，文档明示）；after infinity——无命中时 panic
+  （真机是永久阻塞，sim 无法阻塞，响亮）；after 超时须为
+  整数值面量或 infinity atom（变量、负数、浮点拒 3003）。
+- receive 模式子集：atom 字面量、整数值面量、元组
+  {Tag, ...}（元素为字面量/未绑变量/已绑变量——已绑变量
+  作等值比较，如 Ref、W）；列表/二进制/嵌套模式拒 3003。
+  守卫：沿用 lower_guard（比较、andalso/orelse、is_integer/
+  is_float），环境由消息槽位绑定（X → m.v0 …）。
+- main 侧 receive：mb 形（多子句或带 after）在 main 内联
+  生成扫描分派（mb_main）；单子句无 after 保持 G3 直插
+  不变。client 函数内出现 mb 形 send/receive 拒 3003
+  （mailbox 只在 main 直线线程，client 线程化改动太大，
+  本门不做；G5 考试例一律 main 驱动）。
+- 新码：3003 = 选择性接收子形越界（消息形、after 值、
+  receive 模式、client 内 mb 形）；3004 = link/monitor/
+  trap 子形越界（未知 pid、非 process 监视、未监视
+  demonitor、非直线 link 族调用、exit 不在末句等）。
+  3002 保留旧义（多 receive、self 作值、round 体内非法
+  send 等）。
+- 考试例（+8，22 → 30，全 main 驱动、回复/EXIT 同步定序，
+  全部 Rust 基线）：
+  - sel_multi：{add}/{mul} 双子句分派（7 / 12）。
+  - sel_guard：{n, X} 守卫分流（small 3 / big 20）。
+  - sel_skip：{c, 9} 不命中留队，{a, 1} / {b, 2} 越过它命中。
+  - sel_after：main 侧 after 0 + after 100 两连超时。
+  - sel_after_inf：after infinity + 命中消息（子句走，after 体不走）。
+  - trap_exit：link + trap + 正常退出 → {'EXIT', W, normal}。
+  - mon_down：monitor + exit(boom) → {'DOWN', Ref, process, W, boom}。
+  - unlink_demo：unlink + demonitor → 无 EXIT/DOWN（after 0 确认）。
+- 负例（+7，31 → 38；另 3 例改作）：
+  - 改作 neg_actor_after：after 变量超时 → 3003。
+  - 改作 neg_actor_link：link 未知 pid → 3004。
+  - 改作 neg_exit：exit/1 在 main 内 → 4009。
+  - 新 neg_after_neg：after -1 → 3003。
+  - 新 neg_after_float：after 1.5 → 3003。
+  - 新 neg_recv_list：receive 列表模式 → 3003。
+  - 新 neg_recv_bin：receive 二进制模式 → 3003。
+  - 新 neg_demonitor_bare：demonitor 未监视的 ref → 3004。
+  - 新 neg_monitor_port：monitor(port, P) → 3004。
+  - 新 neg_link_nonpid：link(42) → 3004。
+- 已知限制（本门不做，记 RESULT）：client 函数内 mb 形
+  拒 3003；server 间直接 send 拒 3002；after N 在 sim 内
+  等同 after 0（无新到达）；after infinity 无命中时 panic
+  而非阻塞；非 trap + 异常退出到 main 时 panic 而非杀死
+  main；link/monitor 只在 main 直线代码内。
+- Stage 2 完成（2026-11-30 ~20:4x CST）：actor_mb.rs
+  （分析：collect_mb、分支放置检查、exit 扫描）+
+  actor_mb_msg.rs（消息 lowering、receive 模式匹配、回复
+  变量收集、子句退出状态）+ actor_mb_emit.rs（helpers 发
+  射、round 生成、mb send/reply、main 侧 receive 扫描、
+  link 族 lowering）三文件，各 ≤700 行（421/363/541）。
+  Hooks：print.rs lower()（collect_mb + helpers 发射）；
+  actor.rs（mb server 走 lower_mb_round）；fnlower.rs
+  Receive 臂（mb 形走扫描、非 main 内 mb 形拒 3003、
+  client 内 after 拒 3003）；forms.rs lower_send（reply
+  分支 + mb server 分支）；expr.rs lower_call（link 族 +
+  exit）；maintest.rs（lower_main/lower_tests 各自 reset +
+  mb_in_main，main 首发 mb_main、spawn 处发 mb_<pid>）。
+  补丁两处：① 分支内 receive / mb-send 在 collect 时拒
+  3004——否则 @test 体会引用未定义的 mb_main；② 非 main
+  非 mb-server 函数内的 exit/1 在 collect 时拒 4009——
+  否则类型 tracer 推不出返回类型，后面报 4012
+  "cannot render type Unknown"。cargo build --offline 零
+  警告；esa-check 基线：正例 22/22，负例仅 3 例失败且
+  均为计划改作（neg_actor_after、neg_actor_link 已转正，
+  neg_exit 现正报 4009）。
+- Stage 3 完成（2026-11-30 ~21:0x CST）：8 例考试集，
+  esa-check exam 8/8 PASS（基线逐字节一致、@test 过、
+  stdout 与金样逐字节一致）。金样均为原生 erlc/erl 两次
+  运行逐字节一致。另补 Stage 2 缺口：receive 模式里引用
+  spawn pid 变量（如 {'EXIT', W, normal} 中的 W）须认
+  pid_code（spawn 不绑定进 env），否则会被误当未绑定
+  变量；守卫的 genv 也预置 pid 码。8 例金样与 Rust 基线
+  已 md5 核对本地与 25027 一致（16/16）。
+- Stage 4 完成（2026-11-30 ~22:0x CST）：负例 31 → 38，
+  esa-check neg 38/38 全拒预期码。3 例改作：neg_actor_after
+  （变量超时 → 3003）、neg_actor_link（link 非 spawn 变量
+  → 3004，collect 时补 spawn pid 校验）、neg_exit（exit 在
+  main 内 → 4009）。7 例新增：neg_after_neg（after -1 →
+  3003；validate_after 补 UnOp 负字面量分支）、
+  neg_after_float（after 1.5 → 3003）、neg_recv_list /
+  neg_recv_bin（列表/二进制模式 → 3003）、
+  neg_demonitor_bare（demonitor 从未监视的 ref → 3004）、
+  neg_monitor_port（monitor(port, P) → 3004）、
+  neg_link_nonpid（link(42) → 3004）。实测纠正三处推测：
+  after -1 与 after 1.5 原生都是 timeout_value 崩溃（不是
+  当 0/截断）；link(42) 原生是 badarg 崩溃。金样：崩溃报告
+  原样存；挂起的三例只留程序输出（neg_exit 为 before-exit，
+  neg_recv_list/bin 为空文件，SIGTERM 报告已剔）；10 份金
+  样已 md5 核对本地与 25027 一致（10/10）。
+- Stage 5 完成（2026-11-30 ~22:3x CST）：收尾——sim/actor_sim.sla
+  改写为 v2 mailbox 骨架（helpers 文本与翻译器生成逐字节一致），
+  @test "sim mailbox v2" 通过；sim/README.md 改写为 v2 口径
+  （sample_pingpong 保留 v1 作历史参照）；全量 esa-check
+  **正例 30/30、负例 38/38、ALL CHECKS PASS**；cargo build
+  --offline 零警告；每文件 ≤700 行（最大 forms.rs 700 行）；
+  RESULT-gate5.md 落盘，总判「G5 通过」。验收口径改定（#24915）
+  下按小步自验即落地执行，整门报大节点验收。

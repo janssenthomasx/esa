@@ -1,0 +1,18 @@
+-module(sel_multi).
+-export([main/0]).
+
+%% G5 选择性接收：多子句 receive 按子句顺序分派（SEQ-SIM-MB，诊断 3001）。
+%% 回复同步保证原生金样顺序确定：7 / 12 / done。
+srv() ->
+    receive
+        {add, X, Y, From} -> From ! {res, X + Y}, srv();
+        {mul, X, Y, From} -> From ! {res, X * Y}, srv()
+    end.
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    S ! {add, 3, 4, self()},
+    receive {res, R1} -> io:format("~p~n", [R1]) end,
+    S ! {mul, 3, 4, self()},
+    receive {res, R2} -> io:format("~p~n", [R2]) end,
+    io:format("done~n", []).

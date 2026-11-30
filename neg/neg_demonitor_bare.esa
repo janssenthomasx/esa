@@ -1,0 +1,14 @@
+-module(neg_demonitor_bare).
+-export([main/0]).
+
+%% demonitor 一个从未被 monitor 过的 ref -> 3004。
+srv() ->
+    receive
+        {ping, From} -> From ! pong, srv();
+        {other, From} -> From ! other, srv()
+    end.
+
+main() ->
+    _W = spawn(fun() -> srv() end),
+    demonitor(99),
+    io:format("done~n", []).

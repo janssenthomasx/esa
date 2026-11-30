@@ -1,0 +1,22 @@
+-module(trap_exit).
+-export([main/0]).
+
+%% G5 trap_exit：link + trap，server 做完工作后正常退出（无自递归），
+%% main 收到 {'EXIT', W, normal}（SEQ-SIM-MB，诊断 3001）。
+%% work 子句回 done 后退出；boom 子句 exit(boom)（本例不走）。
+srv() ->
+    receive
+        {work, From} -> From ! done;
+        {boom, _From} -> exit(boom)
+    end.
+
+main() ->
+    process_flag(trap_exit, true),
+    W = spawn(fun() -> srv() end),
+    link(W),
+    W ! {work, self()},
+    receive done -> io:format("work-done~n", []) end,
+    receive {'EXIT', W, normal} -> io:format("exit-normal~n", []);
+            {'EXIT', W, _R} -> io:format("exit-other~n", [])
+    end,
+    io:format("done~n", []).

@@ -1,13 +1,16 @@
 -module(neg_actor_link).
 -export([main/0]).
 
-%% link/1 进程链接超出子集 -> 4011（未知函数）。
+%% link/1 目标不是 spawn 出的 pid 变量 -> 3004。
+%% （Gate 3 旧形：link(S)；G5 已转正，改作 link 未知 pid。）
 srv() ->
     receive
-        a -> io:format("got-a~n", [])
+        {ping, From} -> From ! pong, srv();
+        {other, From} -> From ! other, srv()
     end.
 
 main() ->
-    S = spawn(fun() -> srv() end),
-    link(S),
+    _S = spawn(fun() -> srv() end),
+    P = 42,
+    link(P),
     io:format("linked~n", []).

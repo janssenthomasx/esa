@@ -603,14 +603,26 @@ impl Translator {
         w: &mut Writer,
         atoms: Option<&[(String, i64)]>,
     ) -> Result<Val, Refusal> {
-        let _ = (env, atoms);
+        let _ = atoms;
         let to = match node {
             Node::Send { to, .. } => to,
             _ => unreachable!(),
         };
         if let Node::Var(v) = &**to {
-            if let Some((_, (srv, _))) = self.spawn_map.iter().find(|(n, _)| n == v) {
+            // G5: reply send inside a round body (From ! Msg where
+            // From was bound by the receive pattern) -> caller box.
+            if self.mb_in_round && self.mb_reply_vars.contains(v) {
+                return self.lower_mb_reply(node, env, w);
+            }
+            if let Some((_, (srv, cargs))) =
+                self.spawn_map.iter().find(|(n, _)| n == v)
+            {
                 let srv = srv.clone();
+                let key = (srv.clone(), cargs.len());
+                // G5: send to a mailbox server -> enqueue + round.
+                if self.is_mb_server(&key) {
+                    return self.lower_mb_send(node, env, w, v, &key);
+                }
                 w.w(&format!(
                     "// SEQ-SIM: {} ! msg -> direct {}_round() call (diagnostic 3001)",
                     v, srv

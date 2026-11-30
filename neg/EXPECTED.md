@@ -29,9 +29,9 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_string.esa -> ERLSA-4010
 
 - neg_actor_multi.esa -> ERLSA-3002
-- neg_actor_after.esa -> ERLSA-3002
+- neg_actor_after.esa -> ERLSA-3003
 - neg_actor_self.esa -> ERLSA-3002
-- neg_actor_link.esa -> ERLSA-4011
+- neg_actor_link.esa -> ERLSA-3004
 - neg_actor_norecv.esa -> ERLSA-4012
 - neg_exit.esa -> ERLSA-4009
 - neg_error_call.esa -> ERLSA-4009
@@ -43,6 +43,14 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_foldl_arity.esa -> ERLSA-4007
 - neg_case_list_tail.esa -> ERLSA-4012
 - neg_case_errbind.esa -> ERLSA-4014
+
+- neg_after_neg.esa -> ERLSA-3003
+- neg_after_float.esa -> ERLSA-3003
+- neg_recv_list.esa -> ERLSA-3003
+- neg_recv_bin.esa -> ERLSA-3003
+- neg_demonitor_bare.esa -> ERLSA-3004
+- neg_monitor_port.esa -> ERLSA-3004
+- neg_link_nonpid.esa -> ERLSA-3004
 
 Batch 2 notes (2026-11-30):
 - neg_record_field: record field access `P#person.name` (constructor
@@ -117,3 +125,51 @@ Gate 4 notes (2026-11-30, #24669):
   -> 4014 "error reason binding in case not supported". Binding it
   would hand out the numeric err code, not the atom; use
   `{error, _}` or `{error, Atom}` instead.
+
+Gate 5 notes (2026-11-30, #24757):
+- neg_actor_after REPURPOSED (3002 -> 3003): the old shape
+  (`receive ... after 1000 -> ...`, literal timeout) is now valid
+  G5 coverage (exam sel_after). The case now registers a variable
+  timeout (`after T`, T = 100) -> 3003 "receive after timeout must
+  be an int literal or infinity". Native golden: pong / done (the
+  reply arrives before the 100ms timeout).
+- neg_actor_link REPURPOSED (4011 -> 3004): the old shape
+  (`link(S)`, S a spawn pid) is now valid G5 coverage (exam
+  trap_exit). The case now registers linking a non-spawn variable
+  (`P = 42, link(P)`) -> 3004 "link/1 target must be a spawn pid
+  variable". Native golden: the badarg crash report (link/1 on a
+  non-pid raises badarg in Erlang too).
+- neg_exit REPURPOSED (same code 4009): the old shape (exit/1 in a
+  worker function) is now refused by the collect-time exit scan
+  instead of the parser. The case now registers exit/1 directly in
+  main/0 -> 4009 "exit/1 only in actor server body". Native
+  golden: before-exit (erl -s hangs at exit(normal): init waits
+  for main to return and never reaches `init stop`; the SIGTERM
+  shutdown report from the `timeout 5` kill is stripped, the golden
+  holds only the output printed before the exit call).
+- neg_after_neg: `after -1` (unary minus on a literal) -> 3003
+  "receive after timeout must be >= 0". Native golden: the
+  timeout_value crash report — a negative timeout is invalid in
+  Erlang too (it is not treated as 0).
+- neg_after_float: `after 1.5` -> 3003 "receive after timeout must
+  be an int literal or infinity". Native golden: the timeout_value
+  crash report — a float timeout is invalid in Erlang too.
+- neg_recv_list: receive with a list pattern (`[H | _]`) -> 3003
+  "receive pattern must be an atom, int or {Tag, ...} tuple".
+  Native golden: empty (the server replies pong, which is not a
+  list, so the receive blocks forever; run under `timeout 5`, the
+  SIGTERM shutdown report is stripped).
+- neg_recv_bin: receive with a binary pattern
+  (`<<X:8, _/binary>>`) -> 3003 (same message). Native golden:
+  empty (same blocking reason as neg_recv_list).
+- neg_demonitor_bare: `demonitor(99)` (a ref no monitor ever
+  produced) -> 3004 "demonitor of a ref this module never
+  monitored". Native golden: the badarg crash report (demonitor/1
+  on a non-reference raises badarg).
+- neg_monitor_port: `monitor(port, W)` -> 3004 "only
+  monitor(process, Pid) supported". Native golden: the badarg
+  crash report (a process cannot be monitored as a port). The pid
+  in the report varies per run; only the badarg shape is stable.
+- neg_link_nonpid: `link(42)` (an integer literal, not a pid
+  variable) -> 3004 "link/1 target must be a pid variable".
+  Native golden: the badarg crash report.

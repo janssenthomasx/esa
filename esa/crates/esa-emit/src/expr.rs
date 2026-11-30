@@ -570,6 +570,33 @@ impl Translator {
                 "spawn handled by actor lowering".to_string(),
             ));
         }
+        // G5: link/monitor/trap_exit/exit (main/0 straight-line
+        // only; collect_mb refuses every other placement, 3004).
+        // Inside a round body exit/1 is skipped by lower_mb_round
+        // (its status is the clause exit status), so reaching here
+        // in a round is a nested exit -> 3004 via clause_exit_status
+        // pre-scan; here it can only be main/0 -> 4009.
+        if module.is_none() {
+            match name.as_str() {
+                "link" | "unlink" | "monitor" | "demonitor" | "process_flag" => {
+                    return self.lower_link_family(name, args, env, w);
+                }
+                "exit" => {
+                    if self.mb_in_round {
+                        return Ok(Val::new(
+                            Code::Str("0".to_string()),
+                            Ty::I64,
+                            Some(Value::Int(0)),
+                        ));
+                    }
+                    return Err(Refusal::new(
+                        "4009",
+                        "exit/1 only in actor server body".to_string(),
+                    ));
+                }
+                _ => {}
+            }
+        }
         let key: FnKey = (name.clone(), args.len());
         if !self.has_fn(&key) {
             return Err(Refusal::new(

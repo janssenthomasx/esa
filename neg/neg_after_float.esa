@@ -1,0 +1,15 @@
+-module(neg_after_float).
+-export([main/0]).
+
+%% receive after 超时为浮点数 -> 3003。
+srv() ->
+    receive
+        {ping, From} -> From ! pong, srv();
+        {other, From} -> From ! other, srv()
+    end.
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    S ! {ping, self()},
+    receive pong -> io:format("pong~n", []) after 1.5 -> io:format("timeout~n", []) end,
+    io:format("done~n", []).

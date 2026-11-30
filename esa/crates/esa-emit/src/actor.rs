@@ -13,6 +13,11 @@ impl Translator {
         info: &FnInfo,
         out: &mut Writer,
     ) -> Result<(), Refusal> {
+        // G5: mailbox servers lower to <srv>_round(mb_in, caller_in,
+        // self_pid) -> RoundOut instead of the G3 () -> i64 round.
+        if self.is_mb_server(key) {
+            return self.lower_mb_round(key, info, out);
+        }
         let clauses = self.module.get_func(key).unwrap().clone();
         // G3: a server must have exactly one receive with exactly one
         // clause. Taking rcs[0] silently dropped further clauses
@@ -21,7 +26,7 @@ impl Translator {
         let mut recvs: Vec<&Vec<esa_ast::CaseClause>> = Vec::new();
         for cl in &clauses {
             for e in &cl.body {
-                if let Node::Receive { clauses: rcs } = e {
+                if let Node::Receive { clauses: rcs, .. } = e {
                     recvs.push(rcs);
                 }
             }

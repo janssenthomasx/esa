@@ -8,6 +8,9 @@ use esa_eval::eval::TraceEntry;
 use esa_eval::Evaluator;
 
 pub mod actor;
+pub mod actor_mb;
+pub mod actor_mb_emit;
+pub mod actor_mb_msg;
 pub mod binfn;
 pub mod bind;
 pub mod call;
@@ -45,6 +48,29 @@ pub struct Translator {
     /// sites (G4 item 3), so they get no param inference and no
     /// standalone emission.
     pub funref_only: Vec<FnKey>,
+    /// G5 mailbox state (actor semantic completion gate).
+    /// mb_servers: actor servers lowered with the mailbox model
+    /// (multi-clause receive, after, exit/1 in body, or link/monitor
+    /// target). pid_codes: spawn pid var -> pid code (main is 0;
+    /// spawn sites in main count 1, 2, ... in source order).
+    /// mb_links / mb_mons / mb_trap: main's currently active links,
+    /// monitors (ref var, target pid var, ref id) and trap flag,
+    /// tracked linearly while lowering main/0 (reset per pass).
+    /// mb_mon_next: next monitor ref id to assign (reset per pass).
+    /// mb_in_main / mb_in_round: lowering context flags.
+    /// mb_reply_vars: pid vars bound by the current receive pattern
+    /// that a round body sends replies to (per clause body).
+    /// mb_uses: the module uses any mailbox feature (emit helpers).
+    pub mb_servers: std::collections::HashSet<FnKey>,
+    pub pid_codes: Vec<(String, i64)>,
+    pub mb_links: Vec<String>,
+    pub mb_mons: Vec<(String, String, i64)>,
+    pub mb_trap: bool,
+    pub mb_mon_next: i64,
+    pub mb_in_main: bool,
+    pub mb_in_round: bool,
+    pub mb_reply_vars: std::collections::HashSet<String>,
+    pub mb_uses: bool,
 }
 
 impl Translator {
@@ -66,6 +92,16 @@ impl Translator {
             spawn_map: Vec::new(),
             tmp_n: 0,
             funref_only: Vec::new(),
+            mb_servers: std::collections::HashSet::new(),
+            pid_codes: Vec::new(),
+            mb_links: Vec::new(),
+            mb_mons: Vec::new(),
+            mb_trap: false,
+            mb_mon_next: 1,
+            mb_in_main: false,
+            mb_in_round: false,
+            mb_reply_vars: std::collections::HashSet::new(),
+            mb_uses: false,
         };
         tr.infer()?;
         Ok(tr)
@@ -543,7 +579,7 @@ pub fn node_children(node: &Node) -> Vec<Node> {
             v.extend(body.clone());
             v
         }
-        Node::Receive { clauses } => {
+        Node::Receive { clauses, after } => {
             let mut v = Vec::new();
             for cl in clauses {
                 v.push(cl.pat.clone());
@@ -551,6 +587,10 @@ pub fn node_children(node: &Node) -> Vec<Node> {
                     v.extend(g.clone());
                 }
                 v.extend(cl.body.clone());
+            }
+            if let Some(a) = after {
+                v.push(a.timeout.clone());
+                v.extend(a.body.clone());
             }
             v
         }

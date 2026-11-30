@@ -1,0 +1,25 @@
+-module(unlink_demo).
+-export([main/0]).
+
+%% G5 unlink + demonitor：取消链接与监视后 server 以 exit(boom)
+%% 退出，main 收不到 EXIT 也不收到 DOWN，after 0 确认
+%% （SEQ-SIM-MB，诊断 3001）。若 unlink/demonitor 未生效，
+%% 本例会打出 got-exit / got-down 而非 no-signal。
+srv() ->
+    receive
+        {boom, _From} -> exit(boom)
+    end.
+
+main() ->
+    process_flag(trap_exit, true),
+    W = spawn(fun() -> srv() end),
+    link(W),
+    Ref = monitor(process, W),
+    unlink(W),
+    demonitor(Ref),
+    W ! {boom, self()},
+    receive {'EXIT', W, _R} -> io:format("got-exit~n", []);
+            {'DOWN', Ref, process, W, _R} -> io:format("got-down~n", [])
+            after 0 -> io:format("no-signal~n", [])
+    end,
+    io:format("done~n", []).

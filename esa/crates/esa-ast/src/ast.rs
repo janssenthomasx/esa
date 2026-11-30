@@ -70,6 +70,12 @@ pub enum Node {
     },
     Receive {
         clauses: Vec<CaseClause>,
+        /// G5: optional `after Timeout -> Body` clause. None when the
+        /// source has no after. Timeout is the raw parsed node
+        /// (Int literal, `infinity` atom, or another shape the
+        /// emitter refuses with 3003). Boxed: Node and ReceiveAfter
+        /// are mutually recursive, so the field must be indirect.
+        after: Option<Box<ReceiveAfter>>,
     },
     Try {
         body: Vec<Node>,
@@ -121,6 +127,13 @@ impl Node {
 pub struct CaseClause {
     pub pat: Node,
     pub guard: Option<Vec<Node>>,
+    pub body: Vec<Node>,
+}
+
+/// G5: a `receive ... after Timeout -> Body end` tail.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReceiveAfter {
+    pub timeout: Node,
     pub body: Vec<Node>,
 }
 

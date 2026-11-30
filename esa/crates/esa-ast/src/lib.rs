@@ -5,7 +5,7 @@ pub mod ty;
 pub mod val;
 pub mod value;
 
-pub use ast::{BinSize, CaseClause, FnClause, FnKey, Module, Node};
+pub use ast::{BinSize, CaseClause, FnClause, FnKey, Module, Node, ReceiveAfter};
 pub use diag::Refusal;
 pub use ty::Ty;
 pub use val::{Code, Cond, Field, FnInfo, PathStep, Val, VarMapEntry};

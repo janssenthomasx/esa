@@ -1,0 +1,18 @@
+-module(mon_down).
+-export([main/0]).
+
+%% G5 monitor：server 以 exit(boom) 退出，main 收到
+%% {'DOWN', Ref, process, W, boom}（SEQ-SIM-MB，诊断 3001）。
+srv() ->
+    receive
+        {boom, _From} -> exit(boom)
+    end.
+
+main() ->
+    W = spawn(fun() -> srv() end),
+    Ref = monitor(process, W),
+    W ! {boom, self()},
+    receive {'DOWN', Ref, process, W, boom} -> io:format("down-boom~n", []);
+            {'DOWN', Ref, process, W, _R} -> io:format("down-other~n", [])
+    end,
+    io:format("done~n", []).

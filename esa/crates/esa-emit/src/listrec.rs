@@ -385,7 +385,7 @@ impl Translator {
                 params: sub_many(params)?,
                 body: sub_many(body)?,
             },
-            Node::Receive { clauses } => Node::Receive {
+            Node::Receive { clauses, after } => Node::Receive {
                 clauses: clauses
                     .iter()
                     .map(|c| {
@@ -399,6 +399,13 @@ impl Translator {
                         })
                     })
                     .collect::<Result<_, _>>()?,
+                after: match after {
+                    Some(a) => Some(Box::new(esa_ast::ReceiveAfter {
+                        timeout: sub(&a.timeout)?,
+                        body: sub_many(&a.body)?,
+                    })),
+                    None => None,
+                },
             },
             Node::Try { body, catch_body } => Node::Try {
                 body: sub_many(body)?,

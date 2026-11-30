@@ -219,6 +219,74 @@ fn cases() -> Vec<Case> {
             gen_dir: format!("{}/exam/comp_sum/gen", REPO),
             baseline: Baseline::Python,
         },
+        // G5: +8 (22 -> 30). All Rust baselines: the frozen Python
+        // translator has no mailbox model (multi-clause receive,
+        // after, link/monitor/trap_exit are all refused there).
+        Case {
+            name: "sel_multi",
+            src: format!("{}/exam/sel_multi/sel_multi.esa", REPO),
+            golden: format!("{}/exam/sel_multi/golden.txt", REPO),
+            gen_dir: format!("{}/exam/sel_multi/gen", REPO),
+            // Rust: multi-clause selective receive (item 1).
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "sel_guard",
+            src: format!("{}/exam/sel_guard/sel_guard.esa", REPO),
+            golden: format!("{}/exam/sel_guard/golden.txt", REPO),
+            gen_dir: format!("{}/exam/sel_guard/gen", REPO),
+            // Rust: guard-split receive clauses (item 1).
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "sel_skip",
+            src: format!("{}/exam/sel_skip/sel_skip.esa", REPO),
+            golden: format!("{}/exam/sel_skip/golden.txt", REPO),
+            gen_dir: format!("{}/exam/sel_skip/gen", REPO),
+            // Rust: non-matching message stays queued, later message
+            // skips past it (item 1).
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "sel_after",
+            src: format!("{}/exam/sel_after/sel_after.esa", REPO),
+            golden: format!("{}/exam/sel_after/golden.txt", REPO),
+            gen_dir: format!("{}/exam/sel_after/gen", REPO),
+            // Rust: main-side after 0 + after 100 timeouts (item 1).
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "sel_after_inf",
+            src: format!("{}/exam/sel_after_inf/sel_after_inf.esa", REPO),
+            golden: format!("{}/exam/sel_after_inf/golden.txt", REPO),
+            gen_dir: format!("{}/exam/sel_after_inf/gen", REPO),
+            // Rust: after infinity with a matching message (item 1).
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "trap_exit",
+            src: format!("{}/exam/trap_exit/trap_exit.esa", REPO),
+            golden: format!("{}/exam/trap_exit/golden.txt", REPO),
+            gen_dir: format!("{}/exam/trap_exit/gen", REPO),
+            // Rust: link + trap_exit + normal exit (items 2-3).
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "mon_down",
+            src: format!("{}/exam/mon_down/mon_down.esa", REPO),
+            golden: format!("{}/exam/mon_down/golden.txt", REPO),
+            gen_dir: format!("{}/exam/mon_down/gen", REPO),
+            // Rust: monitor + DOWN on exit(boom) (item 2).
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "unlink_demo",
+            src: format!("{}/exam/unlink_demo/unlink_demo.esa", REPO),
+            golden: format!("{}/exam/unlink_demo/golden.txt", REPO),
+            gen_dir: format!("{}/exam/unlink_demo/gen", REPO),
+            // Rust: unlink + demonitor, no EXIT/DOWN (items 2-3).
+            baseline: Baseline::Rust,
+        },
     ]
 }
 

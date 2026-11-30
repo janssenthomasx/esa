@@ -1,0 +1,17 @@
+-module(neg_recv_bin).
+-export([main/0]).
+
+%% receive 二进制模式超出子集 -> 3003。
+%% 注意：原生侧 pong 不是二进制，receive 永远等不到匹配的消息，
+%% 会永久阻塞；金样为空（timeout 5s 无输出），见 EXPECTED.md。
+srv() ->
+    receive
+        {ping, From} -> From ! pong, srv();
+        {other, From} -> From ! other, srv()
+    end.
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    S ! {ping, self()},
+    receive <<X:8, _/binary>> -> io:format("byte ~p~n", [X]) end,
+    io:format("done~n", []).

@@ -1,13 +1,17 @@
 -module(neg_actor_after).
 -export([main/0]).
 
-%% receive ... after 超时分支超出顺序模拟子集 -> 3002。
+%% receive after 超时为变量（非字面量）超出子集 -> 3003。
+%% （Gate 3 旧形：after 1000 字面量；G5 已转正，改作变量超时。）
 srv() ->
     receive
-        a -> io:format("got-a~n", [])
-    after 1000 -> io:format("timeout~n", [])
+        {ping, From} -> From ! pong, srv();
+        {other, From} -> From ! other, srv()
     end.
 
 main() ->
     S = spawn(fun() -> srv() end),
-    S ! a.
+    T = 100,
+    S ! {ping, self()},
+    receive pong -> io:format("pong~n", []) after T -> io:format("timeout~n", []) end,
+    io:format("done~n", []).

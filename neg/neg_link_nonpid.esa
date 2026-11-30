@@ -1,0 +1,14 @@
+-module(neg_link_nonpid).
+-export([main/0]).
+
+%% link/1 目标不是 pid（整数 42）超出子集 -> 3004。
+srv() ->
+    receive
+        {ping, From} -> From ! pong, srv();
+        {other, From} -> From ! other, srv()
+    end.
+
+main() ->
+    _S = spawn(fun() -> srv() end),
+    link(42),
+    io:format("linked~n", []).

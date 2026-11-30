@@ -1,0 +1,19 @@
+-module(sel_skip).
+-export([main/0]).
+
+%% G5 选择性接收：不命中消息留队，后到的命中消息越过它（SEQ-SIM-MB，诊断 3001）。
+%% {c, 9} 无子句命中，永久留队；{a, 1} / {b, 2} 依次命中并回复。
+srv() ->
+    receive
+        {a, X, From} -> From ! {ra, X}, srv();
+        {b, X, From} -> From ! {rb, X}, srv()
+    end.
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    S ! {a, 1, self()},
+    S ! {c, 9, self()},
+    S ! {b, 2, self()},
+    receive {ra, A} -> io:format("~p~n", [A]) end,
+    receive {rb, B} -> io:format("~p~n", [B]) end,
+    io:format("done~n", []).

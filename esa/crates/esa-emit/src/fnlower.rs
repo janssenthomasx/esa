@@ -465,7 +465,30 @@ impl Translator {
             self.lower_expr(stmt, env, w, Some(&atoms), None)?;
             return Ok(());
         }
-        if let Node::Receive { clauses } = stmt {
+        if let Node::Receive { clauses, after } = stmt {
+            if self.mb_uses {
+                if self.mb_in_main {
+                    self.lower_mb_receive_main(clauses, after, env, w, info, dual)?;
+                } else {
+                    return Err(Refusal::new(
+                        "3003",
+                        "receive in non-main function not supported when module uses mailboxes"
+                            .to_string(),
+                    ));
+                }
+                return Ok(());
+            }
+            if after.is_some() {
+                // A receive with `after` in a client/scalar function:
+                // the parser accepts it (Stage 1) but collect_mb only
+                // scans main/servers, so this module is not an mb
+                // module. Refuse loudly instead of silently dropping
+                // the after (3003).
+                return Err(Refusal::new(
+                    "3003",
+                    "receive with after outside mailbox subset".to_string(),
+                ));
+            }
             if clauses.len() != 1 {
                 return Err(Refusal::new(
                     "3002",

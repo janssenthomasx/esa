@@ -150,7 +150,11 @@ impl Parser {
                 });
             }
             if self.at_op("(") {
-                if matches!(name.as_str(), "throw" | "exit" | "error") {
+                // G5: `exit/1` passes through as a Call node; the
+                // emitter allows it only in actor server bodies and
+                // refuses it elsewhere with 4009. `throw` and `error`
+                // stay refused at parse time.
+                if matches!(name.as_str(), "throw" | "error") {
                     return Err(Refusal::new(
                         "4009",
                         format!("{}/1 not supported", name),
@@ -298,14 +302,20 @@ impl Parser {
             self.next();
             clauses.push(self.parse_clause_body()?);
         }
-        if self.at_atom("after") {
-            return Err(Refusal::new(
-                "3002",
-                "receive after not supported".to_string(),
-            ));
-        }
+        // G5: `receive ... after Timeout -> Body end`. The timeout
+        // shape is validated by the emitter (Int literal >= 0 or
+        // the `infinity` atom; anything else is refused 3003).
+        let after = if self.at_atom("after") {
+            self.next();
+            let timeout = self.parse_expr(0)?;
+            self.eat_op("->")?;
+            let body = self.parse_body(&["end"])?;
+            Some(Box::new(esa_ast::ReceiveAfter { timeout, body }))
+        } else {
+            None
+        };
         self.eat_atom("end")?;
-        Ok(Node::Receive { clauses })
+        Ok(Node::Receive { clauses, after })
     }
 
     pub fn parse_try(&mut self) -> Result<Node, Refusal> {

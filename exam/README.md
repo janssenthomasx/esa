@@ -75,3 +75,28 @@
   均拒 4012，原为 translator panic，现已响亮拒绝）；dual 参数
   的值槽类型由最后出现的类型守卫决定，float 值在 i64 槽里以 0
   传入（函数体不用该值时无害，见 describe/1）。
+
+## G5（#24757，2026-11-30）
+
+- 新增 8 例，考试集 22 → 30：sel_multi（多子句分派）、
+  sel_guard（守卫分流）、sel_skip（不命中留队、越过命中）、
+  sel_after（main 侧 after 0 + after 100 两连超时）、
+  sel_after_inf（after infinity + 命中消息）、trap_exit
+  （link + trap + 正常退出）、mon_down（monitor + DOWN）、
+  unlink_demo（unlink + demonitor，无信号）。每例 `*.esa` +
+  `golden.txt`（原生 erlc/erl，两次运行逐字节一致）+ Rust
+  基线（见下）。验收与前门同款：esa-check exam 30/30 PASS
+  （基线逐字节一致，@test 过，stdout 与 golden 一致）。
+- 基线来源（esa-check per-case）：8 例全部走已审阅的 Rust
+  期望输出（`esa/expected-rust/<例>.sla`），分叉原因：冻结
+  Python 翻译器没有邮箱模型，多子句 receive、after、
+  link/monitor/trap_exit 在它那里一律被拒，无法表达。
+- 顺序保证：全部 main 驱动、回复/EXIT 同步定序；只打印固定
+  字面量与整数（动态 atom / pid 在 SLA 里是数字，与原生
+  金样无法逐字节对上，故只做模式匹配、不打印）。
+- 已知限制（记 RESULT-gate5.md）：client 函数内 mb 形拒
+  3003；server 间直接 send 拒 3002；after N 在 sim 内等同
+  after 0；after infinity 无命中时 panic 而非阻塞；非 trap +
+  异常退出到 main 时 panic 而非杀死 main；link/monitor 只在
+  main 直线代码内；receive 子句内绑定不外泄（与 case 同款）。
+- 负例 31 → 38，见 neg/EXPECTED.md「Gate 5 notes」。

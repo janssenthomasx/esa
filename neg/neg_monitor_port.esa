@@ -1,0 +1,14 @@
+-module(neg_monitor_port).
+-export([main/0]).
+
+%% monitor 非 process 类型（port）超出子集 -> 3004。
+srv() ->
+    receive
+        {ping, From} -> From ! pong, srv();
+        {other, From} -> From ! other, srv()
+    end.
+
+main() ->
+    W = spawn(fun() -> srv() end),
+    monitor(port, W),
+    io:format("done~n", []).

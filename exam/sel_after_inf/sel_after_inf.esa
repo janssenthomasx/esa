@@ -1,0 +1,16 @@
+-module(sel_after_inf).
+-export([main/0]).
+
+%% G5 after infinity + 命中消息：子句走，after 体不走（SEQ-SIM-MB，诊断 3001）。
+%% after infinity 无命中时在 sim 内 panic（真进程会永久阻塞），本例不测那一支。
+srv() ->
+    receive
+        {ping, From} -> From ! pong, srv();
+        {other, From} -> From ! other, srv()
+    end.
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    S ! {ping, self()},
+    receive pong -> io:format("pong~n", []) after infinity -> io:format("never~n", []) end,
+    io:format("done~n", []).

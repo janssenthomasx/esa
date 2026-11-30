@@ -1,0 +1,18 @@
+-module(sel_guard).
+-export([main/0]).
+
+%% G5 选择性接收：同一模式两子句以守卫分流（SEQ-SIM-MB，诊断 3001）。
+%% X > 10 走 big 子句，X =< 10 走 small 子句；回复同步定序。
+srv() ->
+    receive
+        {n, X, From} when X > 10 -> From ! {big, X}, srv();
+        {n, X, From} when X =< 10 -> From ! {small, X}, srv()
+    end.
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    S ! {n, 20, self()},
+    receive {big, B} -> io:format("big ~p~n", [B]) end,
+    S ! {n, 3, self()},
+    receive {small, Sm} -> io:format("small ~p~n", [Sm]) end,
+    io:format("done~n", []).
