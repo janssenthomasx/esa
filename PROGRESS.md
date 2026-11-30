@@ -191,3 +191,4 @@
 - 冻结参照未动：translator/erl2sla.py、run_exam.py、run_neg.py 内容未变（其内 .erl 路径仍指旧名，属冻结代码，不改；对拍以 esa/py-baseline 为准）。
 - 实测限制（2026-11-30 16:26 CST，25027）：erlc 与 compile:file 只认 .erl 扩展名，直接编 .esa 报 Unknown extension（已实测）；重制原生金样时先把 .esa 复制为同模块名的临时 .erl 再编，已记入 exam/README.md；已存 golden.txt 不受影响。
 - 验证（2026-11-30 16:27-16:28 CST，25027）：cargo build --offline 零警告；esa-check exam 11/11 通过（Rust .sla 与重生成的 Python 基线逐字节一致）；esa-check neg 17/17 按 EXPECTED.md 的码拒绝；每文件仍 ≤700 行（最大 fnlower.rs 674 行）。
+- 提交：419c3f7（extensions: .erl -> .esa per user ruling #24456；47 个文件，156 行增、53 行删；27 个 .erl 全为 100% 改名、内容未变）。
