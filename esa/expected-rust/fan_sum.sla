@@ -30,6 +30,11 @@ struct RoundOut {
     reason: i64,
 }
 
+struct MbRet {
+    v: i64,
+    mb: SimMailbox,
+}
+
 fn sim_mailbox_new() -> SimMailbox {
     return SimMailbox { q: [MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }], head: 0, tail: 0, ticks: 0, wait_until: 0 };
 }

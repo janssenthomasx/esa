@@ -50,6 +50,9 @@ impl Translator {
         let p = self.panic();
         w.w(&format!("panic({});", p));
         let d = self.default_return_expr(info);
+        // G7 item B: the case fallback is a function return, so an
+        // mb-client wraps it in MbRet like every other return.
+        let d = self.mb_ret_wrap(info, &d);
         w.w(&format!("return {};", d));
         Ok(())
     }

@@ -211,6 +211,45 @@ impl Translator {
         };
         let static_v = self.ev.ev(&call_node, &mut Env::new()).ok();
         let ret = info.ret_type.clone();
+        // G7 item B: a call to an mb-client passes the caller's
+        // mailbox as an extra trailing argument (mb_caller_var is
+        // "mb_main" in main/0, "mb_caller" in an mb-client body).
+        // collect_mb refuses the call when there is no mailbox to
+        // pass, so mb_caller_var is Some here whenever the callee is
+        // an mb-client; None is a loud refusal, never a silent
+        // default.
+        //
+        // The client returns MbRet { v, mb } (the received value plus
+        // the updated mailbox). SimMailbox is passed by value, so the
+        // removal inside the client must be carried back: spill the
+        // call into a temp, write its .mb back into the caller's
+        // mailbox variable, and yield its .v as the call value.
+        // (Emitting the let + write-back here follows the Bytes
+        // pattern above: lower_expr may emit statements into w while
+        // building an argument, and the statements land before the
+        // enclosing expression uses the value.)
+        if self.mb_clients.contains(&info.key) {
+            let mbvar = match &self.mb_caller_var {
+                Some(mbvar) => mbvar.clone(),
+                None => {
+                    return Err(Refusal::new(
+                        "3002",
+                        "call to mailbox client from a function without a mailbox"
+                            .to_string(),
+                    ));
+                }
+            };
+            sla_args.push(mbvar.clone());
+            let code = format!("{}({})", name, sla_args.join(", "));
+            let tmp = self.tmp();
+            w.w(&format!("let {} = {};", tmp, code));
+            w.w(&format!("{} = {}.mb;", mbvar, tmp));
+            return Ok(Val::new(
+                Code::Str(format!("{}.v", tmp)),
+                ret.unwrap_or(Ty::Unknown),
+                static_v,
+            ));
+        }
         let code = format!("{}({})", name, sla_args.join(", "));
         Ok(Val::new(Code::Str(code), ret.unwrap_or(Ty::Unknown), static_v))
     }

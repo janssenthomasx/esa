@@ -1,8 +1,10 @@
 -module(neg_recv_value_client).
 -export([main/0]).
 
-%% client 函数内的 receive 取值式 -> 3002（G6：取值式只在
-%% main/0 的 mailbox 模块里支持，client 内仍拒绝）。
+%% client 函数内的 receive 取值式 -> 3002（G7 B：client 取值式
+%% 只在 mailbox 模块里支持；这里的 server 是单子句 G3 server
+%%（无 after、无 exit、未 link），模块没有 mailbox 模型，
+%% client 的 receive 取值式仍拒 3002）。
 srv() ->
     receive
         {ping, From} -> From ! {res, 42}, srv()

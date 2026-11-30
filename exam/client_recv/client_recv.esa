@@ -1,0 +1,38 @@
+-module(client_recv).
+-export([main/0]).
+
+%% G7 item B: receive-as-value in a client function. Main sends
+%% {task} to the server; the client collects the {res, V} reply with
+%% a receive-as-value and returns V to main. (The client cannot send
+%% to the server itself — only main drives rounds — so main sends and
+%% the client only receives, on the mailbox main passes in.)
+srv() ->
+    %% Two clauses, so this is an mb-server (G5 rule: multi-clause
+    %% receive); the {stop} clause is never used here.
+    receive
+        {task, From} ->
+            From ! {res, 21},
+            srv();
+        {stop, _} -> exit(normal)
+    end.
+
+ask() ->
+    %% after 5000 (not after 0): natively the server reply is
+    %% asynchronous, so the client must wait for it; the sim finds
+    %% it at once (the send drove a round synchronously), so both
+    %% agree. In a client after N is after 0 in the sim (G7 item B:
+    %% a client cannot drive rounds), which is fine here because the
+    %% reply is already in the mailbox.
+    V = receive
+        {res, X} -> X
+    after 5000 ->
+        0
+    end,
+    V.
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    S ! {task, self()},
+    R = ask(),
+    io:format("got ~w~n", [R]),
+    io:format("done~n", []).

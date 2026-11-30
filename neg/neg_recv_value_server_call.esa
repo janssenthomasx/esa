@@ -1,0 +1,29 @@
+-module(neg_recv_value_server_call).
+-export([main/0]).
+
+%% server 体内调用含 receive 取值式的 client -> 3002（G7 B：
+%% client 经 spawn→server 仍是 main 可达的，故确为 mb-client；
+%% 但 server 体内没有 mailbox 可传（server 不持 mb_caller），
+%% 从 server 体调 mb-client 响亮拒 3002）。
+srv() ->
+    receive
+        {ping, From} ->
+            V = client(),
+            From ! {res, V},
+            srv();
+        {stop, _} -> exit(normal)
+    end.
+
+client() ->
+    V = receive
+        {res, X} -> X
+    after 5000 ->
+        0
+    end,
+    V.
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    S ! {ping, self()},
+    receive {res, R} -> io:format("got ~p~n", [R]) end,
+    io:format("done~n", []).

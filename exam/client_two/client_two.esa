@@ -1,0 +1,43 @@
+-module(client_two).
+-export([main/0]).
+
+%% G7 item B: two client functions each collect one reply leg with a
+%% receive-as-value; main adds the legs. Main sends both tasks first
+%% (the server replies {res, 10} then {res, 20} in order); leg1
+%% takes the first reply, leg2 the second.
+srv() ->
+    %% Two clauses, so this is an mb-server (G5 rule: multi-clause
+    %% receive); the {stop} clause is never used here.
+    receive
+        {task, N, From} ->
+            From ! {res, N * 10},
+            srv();
+        {stop, _} -> exit(normal)
+    end.
+
+leg1() ->
+    %% after 5000: see client_recv — natively the reply is
+    %% asynchronous, so the client waits; the sim finds it at once.
+    V = receive
+        {res, X} -> X
+    after 5000 ->
+        0
+    end,
+    V.
+
+leg2() ->
+    V = receive
+        {res, X} -> X
+    after 5000 ->
+        0
+    end,
+    V.
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    S ! {task, 1, self()},
+    S ! {task, 2, self()},
+    A = leg1(),
+    B = leg2(),
+    io:format("sum ~w~n", [A + B]),
+    io:format("done~n", []).

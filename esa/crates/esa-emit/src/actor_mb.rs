@@ -44,8 +44,8 @@
 //! - new codes: 3003 selective-receive sub-form, 3004
 //!   link/monitor/trap sub-form. 3002 keeps its old meanings.
 use crate::{ node_children, Translator };
-use esa_ast::{ FnKey, Node, Refusal };
-use std::collections::HashSet;
+use esa_ast::{ FnKey, Node, Refusal, Ty };
+use std::collections::{HashMap, HashSet};
 
 /// Mailbox queue capacity (messages).
 pub const MB_CAP: i64 = 16;
@@ -203,36 +203,167 @@ impl Translator {
                 }
             }
         }
-        // G6: a receive-as-value (`V = receive ... end`) in a
-        // function that is neither main/0 nor an mb-server is
-        // outside the sim subset (the value form is main/0 only; a
-        // server body must be a single top-level receive statement).
-        // Refuse 3002 here: the type tracer cannot infer a type
-        // through receive, so without this the function fails later
-        // with a confusing 4012 "cannot render type Unknown"
-        // instead (same reason as the exit/1 scan above).
-        // Statement-form receives are NOT scanned: in G3 modules
-        // lower_stmt inlines a single-clause receive body in client
-        // functions (actor_two/actor_msg/b_actor depend on it), and
-        // in mb modules lower_stmt refuses them 3003 itself.
+        // G7 item B: receive-as-value in client functions. Compute
+        // mb_clients — the non-main, non-mb-server functions that
+        // take the caller's mailbox as an extra `mb_caller` parameter:
+        // the main-reachable functions that can reach a
+        // receive-as-value (directly, or through another mb-client).
+        // A function on the path passes its mb_caller along, so a
+        // pass-through function that only forwards the call is an
+        // mb-client too. Two shapes stay refused 3002 (G6 behaviour):
+        // a receive-as-value in a function main cannot reach with a
+        // mailbox (not main-reachable, or called only from a server),
+        // and a call to an mb-client from a function that is neither
+        // main nor an mb-client (it has no mailbox to pass — this
+        // includes an mb-server body calling an mb-client).
+        // Build the local-call graph (caller -> callees that are
+        // actual module functions; BIFs and unknown names are not).
+        let mut call_graph: HashMap<FnKey, HashSet<FnKey>> = HashMap::new();
         for (key, _) in self.module.funcs.clone() {
-            if key.0 == "main" || self.mb_servers.contains(&key) {
-                continue;
-            }
+            let mut callees: HashSet<FnKey> = HashSet::new();
             if let Some(clauses) = self.module.get_func(&key) {
                 for cl in clauses {
                     for e in &cl.body {
+                        collect_local_call_keys(e, &mut callees);
+                    }
+                }
+            }
+            callees.retain(|k| self.module.get_func(k).is_some());
+            call_graph.insert(key, callees);
+        }
+        // Functions reachable from main/0.
+        let main_key: FnKey = ("main".to_string(), 0);
+        let mut reachable: HashSet<FnKey> = HashSet::new();
+        let mut stack = vec![main_key.clone()];
+        while let Some(k) = stack.pop() {
+            if !reachable.insert(k.clone()) {
+                continue;
+            }
+            if let Some(callees) = call_graph.get(&k) {
+                for c in callees {
+                    stack.push(c.clone());
+                }
+            }
+        }
+        // Functions directly containing a receive-as-value.
+        let mut has_recv_value: HashSet<FnKey> = HashSet::new();
+        for (key, _) in self.module.funcs.clone() {
+            if let Some(clauses) = self.module.get_func(&key) {
+                'outer: for cl in clauses {
+                    for e in &cl.body {
                         if contains_recv_value(e) {
-                            return Err(Refusal::new(
-                                "3002",
-                                "receive outside actor lowering".to_string(),
-                            ));
+                            has_recv_value.insert(key.clone());
+                            break 'outer;
                         }
                     }
                 }
             }
         }
+        // Who can reach a receive-as-value (reverse BFS from the
+        // receive-value functions over the call graph).
+        let mut can_reach_recv: HashSet<FnKey> = HashSet::new();
+        let mut stack: Vec<FnKey> = has_recv_value.iter().cloned().collect();
+        while let Some(k) = stack.pop() {
+            if !can_reach_recv.insert(k.clone()) {
+                continue;
+            }
+            for (caller, callees) in &call_graph {
+                if callees.contains(&k) {
+                    stack.push(caller.clone());
+                }
+            }
+        }
+        let mut mb_clients: HashSet<FnKey> = HashSet::new();
+        for f in &reachable {
+            if f.0 == "main" || self.mb_servers.contains(f) {
+                continue;
+            }
+            if can_reach_recv.contains(f) {
+                mb_clients.insert(f.clone());
+            }
+        }
+        self.mb_clients = mb_clients;
+        for f in &has_recv_value {
+            if f.0 == "main" || self.mb_servers.contains(f) {
+                continue;
+            }
+            if !self.mb_clients.contains(f) {
+                return Err(Refusal::new(
+                    "3002",
+                    "receive-as-value in a function main cannot reach with a mailbox"
+                        .to_string(),
+                ));
+            }
+        }
+        for (caller, callees) in &call_graph {
+            if caller.0 == "main" || self.mb_clients.contains(caller) {
+                continue;
+            }
+            for callee in callees {
+                if self.mb_clients.contains(callee) {
+                    return Err(Refusal::new(
+                        "3002",
+                        "call to mailbox client from a function without a mailbox"
+                            .to_string(),
+                    ));
+                }
+            }
+        }
         self.mb_uses = uses || !self.mb_servers.is_empty();
+        // G7 item B: an mb-client needs the mailbox model (the
+        // SimMailbox helpers and mb_main). A module with an mb-client
+        // but no mb-server and no mb form in main/0 has no mailbox
+        // model — the server is a G3 server whose replies never enter
+        // a mailbox — so refuse 3002 instead of emitting a .sla that
+        // references an undefined SimMailbox.
+        if !self.mb_clients.is_empty() && !self.mb_uses {
+            return Err(Refusal::new(
+                "3002",
+                "mailbox client without a mailbox server in the module".to_string(),
+            ));
+        }
+        // G7 item B: an mb-client returns MbRet { v, mb }, which only
+        // threads an i64 value. A struct/listrec/binctor/binmatch
+        // function returns a struct, not the received i64, so a
+        // receive-as-value inside one cannot be threaded — refuse
+        // 3002 instead of emitting a .sla whose return type is wrong.
+        // The same holds for a scalar client whose return is a tuple
+        // (out_scheme res/tagged/plain): its return is a struct, not
+        // the bare i64 MbRet carries.
+        for key in self.mb_clients.clone() {
+            let info = self.fn_info(&key).clone();
+            if info.kind != "scalar" && info.kind != "actor_client" {
+                return Err(Refusal::new(
+                    "3002",
+                    format!(
+                        "mailbox client {} has kind {} (only scalar / actor_client supported)",
+                        key.0, info.kind
+                    ),
+                ));
+            }
+            if info.kind == "scalar" {
+                let scheme = info.out_scheme.clone().unwrap_or_else(|| "scalar".to_string());
+                // At collect_mb time the trace may still be Unknown:
+                // the evaluator refuses actor constructs, so a client
+                // whose return IS the received value traces as Unknown
+                // (print.rs fixes it to i64 after collect_mb). Allow
+                // Unknown/None here; a definite non-i64 return is
+                // refused.
+                let ret_ok = matches!(
+                    info.ret_type,
+                    None | Some(Ty::I64) | Some(Ty::Unknown)
+                );
+                if scheme != "scalar" || !ret_ok {
+                    return Err(Refusal::new(
+                        "3002",
+                        format!(
+                            "mailbox client {} returns {} (only a bare i64 return is supported)",
+                            key.0, scheme
+                        ),
+                    ));
+                }
+            }
+        }
         // Second pass (only when the module uses mailboxes): a
         // receive or an mb-server send inside a branch (case/try/fun/
         // comp body) would be re-lowered by lower_tests into the
@@ -539,4 +670,18 @@ pub fn contains_call(node: &Node, fname: &str) -> bool {
         }
     }
     node_children(node).iter().any(|c| contains_call(c, fname))
+}
+
+/// Collect the local (module-None) call targets in the node tree
+/// into `out` as (name, arity) keys. G7 item B: the mb-client
+/// call-graph pass in collect_mb.
+pub fn collect_local_call_keys(node: &Node, out: &mut HashSet<FnKey>) {
+    if let Node::Call { module, name, args } = node {
+        if module.is_none() {
+            out.insert((name.clone(), args.len()));
+        }
+    }
+    for c in node_children(node) {
+        collect_local_call_keys(&c, out);
+    }
 }

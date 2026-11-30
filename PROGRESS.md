@@ -898,3 +898,79 @@ muse #25235（2026-12-01 ~03:22 CST）裁定：主推 A+B+C 定案开工；D（�
   本地→25027 的 sync 会把旧基线盖回去（本轮因此多跑了一次全量）。
   同理 golden.txt 等 25027 侧生成的文件先拉回再同步。
 - 每文件 ≤700 行（最大 fnlower.rs 698，maintest.rs 674）。
+
+### B：receive 取值式扩展到 client 函数（2026-12-01 ~05:5x–07:xx CST）
+
+- 设计：`mb_clients` = main 可达且能抵达 receive 取值式的函数
+  （直接含，或经另一 mb-client 间接抵达），排除 main 与 mb-server；
+  只转发调用的 pass-through 函数也是 mb-client（它接受并转发 mb
+  参数）。client 只能在传入的 mailbox 上 RECEIVE，不能向 mb-server
+  发消息（只有 main 驱动 round，lower_mb_send 仍只限 main），故考试
+  例里 main 发消息、client 只收。client 内 after N ≡ after 0
+  （wait=false：client 不能驱动 round，main 在 client 调用里时不会有
+  新消息到达），after infinity 无匹配时按 G6 方式 panic 3001。
+  mb-client 的判定在 collect_mb（actor_mb.rs）：建本地调用图
+  （新 helper `collect_local_call_keys`，经 `node_children` 走节点树；
+  注意 spawn 的 fun 体内调用也计入——main 经 spawn→server 可达
+  server 体内调用的 client），main 可达集 + 反向可达 receive 取值式
+  集求交。含 receive 取值式却不在 mb_clients 里的函数（main 完全不
+  可达）仍拒 3002；从既非 main 又非 mb-client 的函数（含 mb-server
+  体）调 mb-client 拒 3002（无 mailbox 可传）；模块有 mb-client 却无
+  mailbox 模型（无 mb-server 且 main 无 mb 形态）拒 3002（否则会生成
+  引用未定义 SimMailbox 的坏 .sla）；mb-client 只能是 scalar 或
+  actor_client 且返回须是裸 i64（struct/listrec/binctor/binmatch 或
+  tuple 返回的函数含 receive 取值式拒 3002——MbRet 只运载 i64）。
+- 关键修法 MbRet（按值传递的教训）：初版 client 按值收 `mb_caller`
+  并只返回 i64，实测 client_two 得 `sum 20`（leg1 在副本里删了
+  {res,10}，leg2 又读到同一条）。sim 是值语义（sim_send/sim_remove
+  传值、改本地副本、返回后调用方写回），故 client 改为返回
+  `MbRet { v: i64, mb: SimMailbox }`（仿 RoundOut，struct 定义进
+  emit_mb_helpers 与 sim/actor_sim.sla，保持逐字节一致）：函数签名
+  改 `-> MbRet`，每次 return 包成 `MbRet { v: <i64 码>, mb: mb_caller }`
+  （helper `mb_ret_wrap`，凭 `info.key` 判 mb-client；落点：
+  lower_return 两路、lower_case_return fallback、lower_actor_client_body
+  两处提前返回、lower_scalar_fn / lower_actor_client_fn 的 catch-all
+  fallback）；调用点（lower_local_call）把调用落 temp、写回
+  `<mbvar> = <tmp>.mb`、以 `<tmp>.v` 为调用值（在 lower_expr 里发
+  语句沿用 Bytes 的既定模式）。修后 client_two 得 `sum 30`。
+  FnInfo 的 ret_type 仍记 i64（Erlang 值类型；签名覆盖只在发射处），
+  print.rs 的 fix-up（trace 为 Unknown 的 scalar mb-client 置 i64）
+  仍必要——infer 在 new()、collect_mb 在 lower()，fix-up 须在
+  collect_mb 之后；collect_mb 的返回形状检查须容 Unknown/None
+  （trace 因 actor 构造失败而为 Unknown，fix-up 后才成 i64）。
+- 考试例形状的教训：初版 srv 单子句、无 after、无 exit、未 link，
+  按 G5 规则是 G3 server 而非 mb-server，mb_uses=false，生成 .sla
+  引用未定义的 SimMailbox（build-exe 报 NotAStruct）。按 fan_sum
+  模式给 srv 加第二子句 `{stop, _} -> exit(normal)`，使之成为
+  mb-server。原生时序修正：初版 client 用 `after 0`，原生打印
+  `got 0` / `sum 0`——原生 `after 0` 是非阻塞检查，server 的异步
+  回复尚未到达；改 `after 5000`（原生 client 等到回复，sim 因发送已
+  同步驱动一轮而立刻命中，两边一致），注释已说明。
+- 考试例（新增 2 例，37→39）：client_recv（main 发 {task}，client
+  `ask()` 收 {res, 21} 返回，main 打印 `got 21/done`）与 client_two
+  （main 发 {task,1}/{task,2}，leg1()/leg2() 各收一腿 {res,10}/
+  {res,20}，main 打印 `sum 30/done`）；原生各跑两次逐字节一致，
+  Rust 基线已生成并注册进 runner。生成 .sla 已核：`fn ask(mb_caller:
+  SimMailbox) -> MbRet`，receive 扫 `mb_caller`，main 调 `ask(mb_main)`。
+- 负例：neg_recv_value_client 仍拒 3002，但理由改为 B 的“无 mailbox
+  模型”（其 server 是单子句 G3 server），注释与 EXPECTED.md 已更新；
+  新增 neg_recv_value_server_call（server 体内调 mb-client，拒 3002
+  “call to mailbox client from a function without a mailbox”），负例
+  40→41。neg_recv_value_server（3002）不变。
+- 基线重生成：MbRet struct 加入 emit_mb_helpers 后，15 个旧 mb 例基
+  线（13 个 G5/G6 + 2 个 A）全部失效（diff 仅 MbRet struct 5 行），
+  已重生成并经 git diff 复核（15 文件各 +5 行，全是 MbRet，无他改）
+  后拉回本地。
+- 拆分（700 行上限）：fnlower.rs 698 行 → 把 lower_stmt/lower_return/
+  ret_code/lower_return_value/build_return_struct 移入新 stmt.rs
+  （268 行），fnlower 剩 464 行；修了一个遗留警告（移动后 fnlower
+  未用的 `Value` import）。拆分验证：esa-check 37/37 + 40/40 全过，
+  无回退。B 的 lower_main/lower_tests 改动使 maintest.rs 涨到 702 行
+  超限 → 再拆：把 assert_value/test_print_args/test_print_arg/
+  collect_pat_vars/collect_ref_vars 移入新 testassert.rs（369 行），
+  maintest 剩 344 行；自由函数改 `pub(crate)` 并由 maintest.rs
+  import，删 maintest 未用的 Code/Ty/Val 导入。
+- 验证（25027）：cargo build --offline 零警告；esa-check exam 39/39
+  PASS、neg 41/41 拒码正确，ALL CHECKS PASS，FAIL 0（nohup
+  /home/ctyun/g7-b-full3.log）。每文件 ≤700 行（最大 actor_mb.rs 687，
+  lib.rs 683，actor_mb_emit.rs 611）。

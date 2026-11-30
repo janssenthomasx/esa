@@ -39,6 +39,16 @@ impl Translator {
         out.w("reason: i64,");
         out.close_nosemi();
         out.w("");
+        // G7 item B: an mb-client returns MbRet { v, mb } — the
+        // received i64 value plus the updated caller mailbox
+        // (SimMailbox is passed by value, so the removal inside the
+        // client must be carried back in the return value; the caller
+        // writes .mb back into its own mailbox variable).
+        out.open("struct MbRet");
+        out.w("v: i64,");
+        out.w("mb: SimMailbox,");
+        out.close_nosemi();
+        out.w("");
         out.open("fn sim_mailbox_new() -> SimMailbox");
         let zero = "MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }";
         let qs: Vec<&str> = (0..16).map(|_| zero).collect();
@@ -432,10 +442,15 @@ impl Translator {
                 "send to unknown pid".to_string(),
             ));
         }
+        // G7 item B: in an mb-client function the sender's mailbox
+        // is the caller's mb (mb_caller_var); in a round it is `mb`,
+        // in main/0 it is `mb_main`.
         let (mbvar, self_pid) = if self.mb_in_round {
-            ("mb", "self_pid")
+            ("mb".to_string(), "self_pid".to_string())
         } else if self.mb_in_main {
-            ("mb_main", "0")
+            ("mb_main".to_string(), "0".to_string())
+        } else if let Some(v) = &self.mb_caller_var {
+            (v.clone(), "0".to_string())
         } else {
             return Err(Refusal::new(
                 "3002",
@@ -446,7 +461,7 @@ impl Translator {
             Node::Send { msg, .. } => (**msg).clone(),
             _ => unreachable!(),
         };
-        let (tag, slots) = self.lower_message(&msg, env, w, self_pid)?;
+        let (tag, slots) = self.lower_message(&msg, env, w, &self_pid)?;
         w.w("// SEQ-SIM-MB: self() ! msg -> enqueue into own mailbox, no round (diagnostic 3001)");
         w.w(&format!(
             "{} = sim_send({}, {}, {}, {}, {}, {});",

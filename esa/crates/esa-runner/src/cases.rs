@@ -294,5 +294,19 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G7 item B: +2 (37 -> 39). Receive-as-value in client
+    // functions: the client collects the server reply from the
+    // caller's mailbox (MbRet threads the updated mailbox back) and
+    // returns it; main prints it. Rust baselines: the frozen Python
+    // translator has no mailbox model.
+    for n in ["client_recv", "client_two"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

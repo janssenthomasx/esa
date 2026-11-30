@@ -105,7 +105,20 @@ impl Translator {
             let t = info.param_types.get(j).cloned().unwrap_or(Ty::I64);
             params.push(format!("{}: {}", nm, sla_type(&t)?));
         }
-        out.open(&format!("fn {}({}) -> i64", key.0, params.join(", ")));
+        // G7 item B: an mb-client takes the caller's mailbox as an
+        // extra trailing parameter (mb_caller_var is set by lower_fn).
+        if self.mb_clients.contains(key) {
+            params.push("mb_caller: SimMailbox".to_string());
+        }
+        // G7 item B: an mb-client returns MbRet { v, mb } (the
+        // received value plus the updated caller mailbox), not the
+        // plain i64 the Erlang trace reports.
+        let ret = if self.mb_clients.contains(key) {
+            "MbRet"
+        } else {
+            "i64"
+        };
+        out.open(&format!("fn {}({}) -> {}", key.0, params.join(", "), ret));
         for (ci, cl) in clauses.iter().enumerate() {
             let (mut env, dual) = self.scalar_clause_env(key, info, cl, &names);
             for j in &pid_idx {
@@ -134,6 +147,9 @@ impl Translator {
             let p = self.panic();
             out.w(&format!("panic({});", p));
             let d = self.default_return_expr(info);
+            // G7 item B: the catch-all fallback is a function return,
+            // so an mb-client wraps it in MbRet.
+            let d = self.mb_ret_wrap(info, &d);
             out.w(&format!("return {};", d));
         }
         out.close_nosemi();
@@ -176,7 +192,9 @@ impl Translator {
         let last = &body[body.len() - 1];
         if let Node::Atom(a) = last {
             if a == "ok" {
-                w.w("return 0;");
+                // G7 item B: an mb-client wraps its return in MbRet.
+                let code = self.mb_ret_wrap(info, "0");
+                w.w(&format!("return {};", code));
                 return Ok(());
             }
         }
@@ -184,7 +202,9 @@ impl Translator {
             if module.is_none() && self.has_fn(&(name.clone(), args.len())) {
                 let atoms = info.atom_codes.clone();
                 let v = self.lower_expr(last, env, w, Some(&atoms), None)?;
-                w.w(&format!("return {};", v.code.as_str()));
+                // G7 item B: an mb-client wraps its return in MbRet.
+                let code = self.mb_ret_wrap(info, v.code.as_str());
+                w.w(&format!("return {};", code));
                 return Ok(());
             }
         }

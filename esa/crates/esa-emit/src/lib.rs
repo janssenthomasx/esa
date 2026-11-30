@@ -25,7 +25,9 @@ pub mod listrec;
 pub mod lists;
 pub mod maintest;
 pub mod print;
+pub mod stmt;
 pub mod structfn;
+pub mod testassert;
 pub mod writer;
 
 pub use writer::Writer;
@@ -64,7 +66,18 @@ pub struct Translator {
     /// mb_reply_vars: pid vars bound by the current receive pattern
     /// that a round body sends replies to (per clause body).
     /// mb_uses: the module uses any mailbox feature (emit helpers).
+    /// mb_clients (G7 item B): non-main, non-mb-server functions
+    /// that take the caller's mailbox as an extra `mb_caller:
+    /// SimMailbox` parameter — the main-reachable functions that can
+    /// reach a receive-as-value (directly or through another
+    /// mb-client), so a receive-as-value can live in a client
+    /// function. mb_caller_var: the mailbox variable in scope while
+    /// lowering main/0 ("mb_main") or an mb-client body ("mb_caller"),
+    /// None elsewhere; lower_local_call appends it when the callee
+    /// is an mb-client.
     pub mb_servers: std::collections::HashSet<FnKey>,
+    pub mb_clients: std::collections::HashSet<FnKey>,
+    pub mb_caller_var: Option<String>,
     pub pid_codes: Vec<(String, i64)>,
     pub mb_links: Vec<String>,
     pub mb_mons: Vec<(String, String, i64)>,
@@ -96,6 +109,8 @@ impl Translator {
             tmp_n: 0,
             funref_only: Vec::new(),
             mb_servers: std::collections::HashSet::new(),
+            mb_clients: std::collections::HashSet::new(),
+            mb_caller_var: None,
             pid_codes: Vec::new(),
             mb_links: Vec::new(),
             mb_mons: Vec::new(),

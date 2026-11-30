@@ -54,6 +54,7 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 
 - neg_recv_value_client.esa -> ERLSA-3002
 - neg_recv_value_server.esa -> ERLSA-3002
+- neg_recv_value_server_call.esa -> ERLSA-3002
 
 Batch 2 notes (2026-11-30):
 - neg_record_field: record field access `P#person.name` (constructor
@@ -183,6 +184,17 @@ Gate 6 notes (2026-12-01, #25113):
   (lower_expr). Receive-as-value is only supported in main/0 of a
   mailbox module. Native golden: got 42 / done (the server replies
   {res, 42}; the construct is valid Erlang, just outside the sim).
+  G7 item B update (2026-12-01): B lifts the client restriction when
+  the module HAS a mailbox model, but this case's server is a
+  single-clause G3 server, so the module still has no mailbox model
+  and the refusal stands (now "mailbox client without a mailbox
+  server in the module").
+- neg_recv_value_server_call (G7 item B, 2026-12-01): a client
+  containing a receive-as-value, called from a server body -> 3002
+  ("call to mailbox client from a function without a mailbox"). The
+  client IS an mb-client (it is main-reachable through the spawn ->
+  server path), but a server body holds no mailbox to pass, so the
+  call itself is refused.
 - neg_recv_value_server: `V = receive ... end` as a server body ->
   3002. The server body must be a single receive statement; a Match
   whose RHS is a receive is not one (lower_expr refuses the receive
