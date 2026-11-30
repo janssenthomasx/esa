@@ -62,7 +62,7 @@ impl Translator {
         ci: usize,
         cl: &FnClause,
     ) -> Result<Vec<String>, Refusal> {
-        let conds_list = self.clause_conds.get(ci).cloned().unwrap_or_default();
+        let conds_list = info.clause_conds.get(ci).cloned().unwrap_or_default();
         let mut conds: Vec<String> = Vec::new();
         for c in &conds_list {
             match c {

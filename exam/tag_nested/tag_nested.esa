@@ -1,0 +1,13 @@
+-module(tag_nested).
+-export([main/0]).
+
+%% G4 item 1: nested tuple-pattern function parameters. The nested
+%% tuple's first atom must NOT become the input struct's discriminant
+%% tag (G3 known-unrepaired item: pre-fix it generated
+%% `inp.tag == 1 && inp.tag == 2` and @test panicked 500).
+tag({ok, {a, V}}) -> V;
+tag({error, _}) -> 0.
+
+main() ->
+    io:format("~p~n", [tag({ok, {a, 5}})]),
+    io:format("~p~n", [tag({error, 0})]).

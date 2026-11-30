@@ -1,0 +1,7 @@
+-module(comp_basic).
+-export([main/0]).
+
+%% G4 item 4: list comprehensions, map-style and filtered.
+main() ->
+    io:format("~p~n", [[X * 2 || X <- [1, 2, 3]]]),
+    io:format("~p~n", [[X || X <- [1, 2, 3, 4], X rem 2 == 0]]).

@@ -1,0 +1,15 @@
+-module(neg_case_errbind).
+-export([main/0]).
+
+%% G4: case {error, R} binding the reason variable (4014). Binding
+%% it would hand out the numeric err code, not the atom, so the
+%% shape is refused; use `{error, _}` or `{error, Atom}` instead.
+div_safe(_, 0) -> {error, zero_div};
+div_safe(A, B) -> {ok, A div B}.
+
+main() ->
+    R = div_safe(10, 0),
+    case R of
+        {ok, V} -> io:format("~p~n", [V]);
+        {error, Why} -> io:format("~p~n", [Why])
+    end.

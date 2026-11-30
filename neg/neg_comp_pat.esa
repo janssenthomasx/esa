@@ -1,0 +1,11 @@
+-module(neg_comp_pat).
+-export([main/0]).
+
+%% G4: comprehension with a tuple-pattern generator. Only a plain
+%% var generator pattern is supported (4005). Distinct from
+%% neg_comp2 (multi-generator comprehension). The source is a plain
+%% list on purpose: a tuple list literal would fail earlier with
+%% 4012 ("tuple literal without a target struct") and hide the 4005.
+main() ->
+    R = [X || {A, X} <- [1, 2, 3]],
+    io:format("~p~n", [R]).

@@ -1,0 +1,8 @@
+-module(neg_map_nonfun).
+-export([main/0]).
+
+%% G4: lists:map/2 with a non-fun first argument (4007). A fun
+%% bound to a variable and passed the same way is refused the same
+%% code (see PROGRESS G4: p10 probe).
+main() ->
+    io:format("~p~n", [lists:map(42, [1, 2, 3])]).

@@ -1,0 +1,9 @@
+[FAIL] t_tag8.esa main values
+----
+test result: FAILED. 0 passed; 1 failed; 0 skipped
+error: test t_tag8.esa main values exited with code 116
+  test location: /media/vdb/erlsa/g4-tagfix/fail_before/t_tag8.test.sa:67:1
+  code path: /media/vdb/erlsa/g4-tagfix/fail_before/t_tag8.test.sa::_saasm_test_16
+  panic: code=500
+PANIC: code=500
+note[SA-PLUGIN]: 'sa sla test' is deprecated: language frontends are dispatched by file extension, so run the host verb directly (e.g. 'sa test <file.sla>'). The 'sa sla' form keeps working during the transition.

@@ -1,0 +1,17 @@
+-module(tag_two).
+-export([main/0]).
+
+%% G4 item 1: two struct functions in one module. Before the fix the
+%% shared `clause_conds` slot made the first-lowered function use the
+%% second function's conditions (f lost its LenEq/HeadEq checks).
+f({a, [1, H]}) -> H;
+f({b, [2, K]}) -> K.
+
+g({c, Y}) -> Y + 100;
+g({d, _}) -> 0.
+
+main() ->
+    io:format("~p~n", [f({a, [1, 7]})]),
+    io:format("~p~n", [f({b, [2, 9]})]),
+    io:format("~p~n", [g({c, 3})]),
+    io:format("~p~n", [g({d, 0})]).

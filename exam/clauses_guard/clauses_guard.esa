@@ -1,0 +1,29 @@
+-module(clauses_guard).
+-export([main/0]).
+
+%% G4 item 2: multi-clause function heads + when-guard subset.
+%% Covered here beyond guard_case: two-parameter comparison guards,
+%% `andalso` compound guards, `=:=` exact-equality guards, and
+%% is_float as the first clause (dual-param order).
+bigger(A, B) when A >= B -> A;
+bigger(_, B) -> B.
+
+in_range(X) when X > 0 andalso X < 10 -> yes;
+in_range(_) -> no.
+
+is_zero(X) when X =:= 0 -> true;
+is_zero(_) -> false.
+
+describe(X) when is_float(X) -> float;
+describe(X) when is_integer(X) -> int;
+describe(_) -> other.
+
+main() ->
+    io:format("~p~n", [bigger(3, 7)]),
+    io:format("~p~n", [bigger(9, 2)]),
+    io:format("~p~n", [in_range(5)]),
+    io:format("~p~n", [in_range(50)]),
+    io:format("~p~n", [is_zero(0)]),
+    io:format("~p~n", [is_zero(4)]),
+    io:format("~p~n", [describe(2.5)]),
+    io:format("~p~n", [describe(3)]).

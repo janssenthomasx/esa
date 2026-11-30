@@ -19,11 +19,11 @@ const SLA_KEYWORDS: &[&str] = &[
 impl Translator {
     pub fn lower_fn(&mut self, key: &FnKey, out: &mut Writer) -> Result<(), Refusal> {
         let info = self.fn_info(key).clone();
-        // EXPECTED.md: a tuple/list/binary pattern inside a case must be
-        // refused as 4014. Python reaches sla_type() on the fn signature
-        // first and reports 4012 for this shape (its known neg_pattern
-        // limitation); the Rust port checks the case patterns before
-        // rendering the signature so the refusal is 4014.
+        // EXPECTED.md: a binary pattern inside a case must be refused
+        // as 4014. (Tuple/list case patterns are supported since G4 and
+        // handled in case_clause; Python reports 4012 for the old
+        // neg_pattern shape — its known limitation — while the Rust
+        // port refuses binary patterns as 4014 here.)
         if let Some(clauses) = self.module.get_func(key) {
             for cl in clauses {
                 for stmt in &cl.body {
@@ -47,31 +47,22 @@ impl Translator {
     }
 
     /// Recursively check every case expression in a statement tree for
-    /// tuple/list/binary patterns (4014, mirroring `_case_clause`).
-
+    /// binary patterns (4014, mirroring `_case_clause`). Tuple and list
+    /// patterns are NOT refused here since G4: `case_clause` supports
+    /// them on struct/list scrutinees and refuses the shapes it cannot
+    /// encode itself.
     pub(crate) fn check_case_patterns(node: &Node) -> Result<(), Refusal> {
         if let Node::Case { clauses, .. } = node {
             for cl in clauses {
                 match &cl.pat {
-                    Node::Tuple(_) => {
-                        return Err(Refusal::new(
-                            "4014",
-                            "tuple pattern in case not supported".to_string(),
-                        ))
-                    }
-                    Node::List { .. } => {
-                        return Err(Refusal::new(
-                            "4014",
-                            "list pattern in case not supported".to_string(),
-                        ))
-                    }
                     Node::Bin { .. } => {
                         return Err(Refusal::new(
                             "4014",
                             "binary pattern in case not supported".to_string(),
                         ))
                     }
-                    Node::Var(_) | Node::Atom(_) | Node::Int(_) | Node::Float(_) => {}
+                    Node::Var(_) | Node::Atom(_) | Node::Int(_) | Node::Float(_)
+                    | Node::Tuple(_) | Node::List { .. } => {}
                     _ => {
                         return Err(Refusal::new(
                             "4014",
@@ -328,7 +319,17 @@ impl Translator {
             if module.is_none() && (name == "is_integer" || name == "is_float") {
                 if let Node::Var(a) = &args[0] {
                     if let Some(d) = dual.get(a) {
-                        return Ok(d.clone());
+                        // The dual flag `is_<param>` means "the value is
+                        // an integer": is_integer reads it directly,
+                        // is_float reads its negation. (G4: describe/1
+                        // has is_float as its first clause and
+                        // is_integer as its second; without the negation
+                        // both lowered to `if is_x` and the float clause
+                        // was unreachable, so @test panicked 107.)
+                        if name == "is_integer" {
+                            return Ok(d.clone());
+                        }
+                        return Ok(format!("(!{})", d));
                     }
                     if let Some(v) = env.get(a) {
                         if name == "is_integer" {

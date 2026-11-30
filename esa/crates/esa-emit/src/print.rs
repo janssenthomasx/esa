@@ -37,6 +37,11 @@ impl Translator {
             if key.0 == "main" {
                 continue;
             }
+            // G4 item 3: a function referenced only via `fun name/arity`
+            // is inlined at its capture sites, never emitted standalone.
+            if self.funref_only.contains(key) {
+                continue;
+            }
             self.lower_fn(key, &mut out)?;
         }
         self.lower_print_helpers(&mut out);

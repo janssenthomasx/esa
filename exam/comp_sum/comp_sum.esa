@@ -1,0 +1,8 @@
+-module(comp_sum).
+-export([main/0]).
+
+%% G4 item 4: comprehension feeding lists:sum (map-style with
+%% squares, and a filtered comprehension).
+main() ->
+    io:format("~p~n", [lists:sum([X * X || X <- [1, 2, 3]])]),
+    io:format("~p~n", [lists:sum([X || X <- [1, 2, 3, 4, 5], X > 2])]).

@@ -108,7 +108,7 @@ impl Translator {
                 ));
             }
         }
-        self.clause_conds = clause_conds;
+        self.fn_info_mut(key).clause_conds = clause_conds;
         self.in_fields
             .retain(|(k, _)| k != key);
         self.in_fields.push((key.clone(), fields.clone()));
@@ -167,7 +167,15 @@ impl Translator {
             Node::Tuple(items) => {
                 let mut conds = Vec::new();
                 for (i, item) in items.iter().enumerate() {
-                    if i == 0 {
+                    // Only the TOP-LEVEL tuple's first atom is the input
+                    // struct discriminant (Cond::Tag). A nested tuple's
+                    // first atom is an ordinary field value: fall through
+                    // to the recursion so it registers a field (e.g.
+                    // f1_f0) plus a Cond::AtomEq on it. Treating it as a
+                    // tag used to emit contradictory conditions such as
+                    // `inp.tag == 1 && inp.tag == 2` (G4 item 1: nested
+                    // tuple-pattern function params, e.g. tag({ok,{a,V}})).
+                    if i == 0 && path.is_empty() {
                         if let Node::Atom(a) = item {
                             if !tag_atoms.contains(a) {
                                 tag_atoms.push(a.clone());

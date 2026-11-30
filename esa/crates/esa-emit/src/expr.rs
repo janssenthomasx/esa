@@ -469,6 +469,12 @@ impl Translator {
         if module.as_deref() == Some("lists") && name == "foldl" {
             return self.lower_lists_foldl(node, env, w, atoms);
         }
+        if module.as_deref() == Some("lists") && name == "map" {
+            return self.lower_lists_map(node, env, w, atoms);
+        }
+        if module.as_deref() == Some("lists") && name == "filter" {
+            return self.lower_lists_filter(node, env, w, atoms);
+        }
         if module.is_some() {
             return Err(Refusal::new(
                 "4010",

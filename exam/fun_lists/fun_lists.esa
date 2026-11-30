@@ -1,0 +1,9 @@
+-module(fun_lists).
+-export([main/0]).
+
+%% G4 item 3: lists higher-order subset with inline funs.
+%% (Named-function capture is fun_capture.)
+main() ->
+    io:format("~p~n", [lists:map(fun(X) -> X * 2 end, [1, 2, 3])]),
+    io:format("~p~n", [lists:filter(fun(X) -> X rem 2 == 0 end, [1, 2, 3, 4])]),
+    io:format("~p~n", [lists:foldl(fun(X, A) -> X + A end, 0, [1, 2, 3])]).

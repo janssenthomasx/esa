@@ -1,0 +1,10 @@
+-module(neg_funref_multi).
+-export([main/0]).
+
+%% G4: `fun f/1` capture of a multi-clause function (4007). Only a
+%% single-clause named function can be inlined at a capture site.
+f(0) -> 0;
+f(X) -> X * 2.
+
+main() ->
+    io:format("~p~n", [lists:map(fun f/1, [1, 2])]).

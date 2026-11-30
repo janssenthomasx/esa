@@ -1,0 +1,11 @@
+-module(neg_case_list_tail).
+-export([main/0]).
+
+%% G4: case list pattern with a bound tail that is used (4012).
+%% There is no sub-list value to hand out; `[H | _]` is fine.
+main() ->
+    L = [1, 2, 3],
+    case L of
+        [H | T] -> io:format("~p~n", [T]);
+        [] -> io:format("~p~n", [0])
+    end.

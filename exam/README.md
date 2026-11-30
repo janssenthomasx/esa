@@ -41,3 +41,37 @@
   actor_msg 的 server 尾部自递归 srv()（原生侧多轮存活必需；
   翻译器在 round() 里跳过自递归调用，每轮仍为一次顺序往返）。
 - 负例 17 → 25，见 neg/EXPECTED.md「Gate 3 notes」。
+
+## G4（#24669，2026-11-30）
+
+- 新增 8 例，考试集 14 → 22：tag_nested（嵌套元组模式参数）、
+  tag_two（同模块双 struct 函数）、clauses_guard（多子句 + when
+  守卫子集）、case_deep（case 深层元组/列表模式）、fun_lists
+  （map/filter/foldl 内联 fun）、fun_capture（`fun name/arity`
+  捕获）、comp_basic（推导式 + 过滤）、comp_sum（推导式 +
+  lists:sum）。每例 `*.esa` + `golden.txt`（原生 erlc/erl）+
+  基线（见下）。验收与前门同款：esa-check exam 22/22 PASS
+  （基线逐字节一致，@test 过，stdout 与 golden 一致）。
+- 基线来源（esa-check per-case）：comp_basic、comp_sum 走冻结
+  Python 基线（`esa/py-baseline/<例>.sla`，与 Rust 输出逐字节
+  一致）；其余 6 例走已审阅的 Rust 期望输出
+  （`esa/expected-rust/<例>.sla`），分叉原因：
+  - tag_nested：Python 有同一嵌套 tag bug，出
+    `inp.tag == 1 && inp.tag == 2`（tag 3）；Rust 已修。
+  - tag_two：Python 有同一共享 clause_conds 槽 bug，f 的
+    LenEq/HeadEq 条件丢失；Rust 已修。
+  - clauses_guard：含 `=:=` 守卫；Python 解析器不能解析
+    `=:=`（尾空格 quirk，Rust 本门已修），且 is_float 首子句
+    的 dual 取反也是 Rust 本门所修。
+  - case_deep：Python 对 case 深层模式拒 4014；Rust 已实现。
+  - fun_lists：Python 对 lists:map/filter 拒 4010；Rust 已实现。
+  - fun_capture：Python 对捕获拒 4007（且 double/1 无 trace
+    而 4011）；Rust 已实现。
+- 负例 25 → 31，见 neg/EXPECTED.md「Gate 4 notes」；neg_pattern
+  改作 case 二进制模式（仍 4014），旧形状转为正例 case_deep。
+- 已知未修（记 RESULT-gate4.md）：Var 参数 + case-on-tuple
+  （unwrap(X)）拒 4012（参数无 struct 编码）；列表型标量函数
+  参数无数组表示（head2(L) 的 case / sum_list(L) 的 lists:sum
+  均拒 4012，原为 translator panic，现已响亮拒绝）；dual 参数
+  的值槽类型由最后出现的类型守卫决定，float 值在 i64 槽里以 0
+  传入（函数体不用该值时无害，见 describe/1）。

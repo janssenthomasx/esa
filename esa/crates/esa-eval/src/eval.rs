@@ -19,7 +19,7 @@ impl From<Refusal> for EvalErr {
 
 pub type EvalResult<T> = Result<T, EvalErr>;
 
-fn refusal<T>(code: &str, msg: String) -> EvalResult<T> {
+pub(crate) fn refusal<T>(code: &str, msg: String) -> EvalResult<T> {
     Err(EvalErr::Ref(Refusal::new(code, msg)))
 }
 
@@ -152,8 +152,34 @@ impl Evaluator {
                 body.clone(),
                 env.clone(),
             )),
-            Node::FunRef { .. } => {
-                refusal("4007", "fun reference in constant evaluation".to_string())
+            Node::FunRef { name, arity } => {
+                // G4 item 3: a `fun name/arity` capture resolves to the
+                // named function's single clause, so higher-order calls
+                // (map/filter/foldl) and the trace can evaluate it.
+                // Capturing a multi-clause function is refused 4007:
+                // inlining would need a dispatch the emitter cannot
+                // build for a bare fun value.
+                let key: FnKey = (name.clone(), *arity as usize);
+                let clauses = match self.module.get_func(&key) {
+                    Some(c) => c.clone(),
+                    None => {
+                        return refusal(
+                            "4007",
+                            format!("fun reference to unknown function {}/{}", name, arity),
+                        )
+                    }
+                };
+                if clauses.len() != 1 {
+                    return refusal(
+                        "4007",
+                        "fun capture of multi-clause function not supported".to_string(),
+                    );
+                }
+                Ok(Value::Fun(
+                    clauses[0].args.clone(),
+                    clauses[0].body.clone(),
+                    env.clone(),
+                ))
             }
             Node::Try { body, catch_body } => match self.ev_body(body, env) {
                 Ok(v) => Ok(v),
@@ -554,44 +580,10 @@ impl Evaluator {
             return refusal("4012", "function_clause in constant evaluation".to_string());
         }
         let module = module.unwrap();
-        if module == "lists" && name == "sum" && arg_vals.len() == 1 {
-            match &arg_vals[0] {
-                Value::List(items) => {
-                    let mut acc = Value::Int(0);
-                    for x in items {
-                        acc = num_add(&acc, &ev_num(x)?)?;
-                    }
-                    return Ok(acc);
-                }
-                _ => return refusal("4012", "lists:sum/1 on non-list".to_string()),
-            }
-        }
-        if module == "lists" && name == "foldl" && arg_vals.len() == 3 {
-            let (fun, acc0, lst) = (&arg_vals[0], &arg_vals[1], &arg_vals[2]);
-            let lst = match lst {
-                Value::List(v) => v.clone(),
-                _ => return refusal("4012", "lists:foldl/3 on non-list".to_string()),
-            };
-            let (params, body, fenv) = match fun {
-                Value::Fun(p, b, e) => (p.clone(), b.clone(), e.clone()),
-                _ => return refusal("4007", "foldl with non-fun".to_string()),
-            };
-            let mut acc = acc0.clone();
-            for x in lst {
-                let mut fenv2 = fenv.clone();
-                let mut b: Env = Env::new();
-                for (p, v) in params.iter().zip([x, acc.clone()].iter()) {
-                    match ev_match(p, v, &fenv2)? {
-                        Some(bb) => b.extend(bb),
-                        None => {
-                            return refusal("4012", "foldl fun match failed".to_string())
-                        }
-                    }
-                }
-                fenv2.extend(b);
-                acc = self.ev_body(&body, &mut fenv2)?;
-            }
-            return Ok(acc);
+        // lists:* remote calls live in lists.rs (G4 split: eval.rs
+        // would otherwise exceed the 700-line cap).
+        if let Some(r) = self.ev_lists_call(&module, &name, &arg_vals) {
+            return r;
         }
         if module == "io" && name == "format" {
             return Ok(atom("ok"));
@@ -603,7 +595,7 @@ impl Evaluator {
     }
 }
 
-fn num_add(a: &Value, b: &Value) -> EvalResult<Value> {
+pub(crate) fn num_add(a: &Value, b: &Value) -> EvalResult<Value> {
     let (a, b) = (ev_num(a)?, ev_num(b)?);
     Ok(match (a, b) {
         (Value::Int(x), Value::Int(y)) => Value::Int(x + y),

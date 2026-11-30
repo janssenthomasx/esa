@@ -120,6 +120,13 @@ pub struct FnInfo {
     pub tag_atoms: Vec<String>,
     pub other_tag: i64,
     pub clause_varmaps: Vec<Vec<(String, VarMapEntry)>>,
+    /// Per-clause match conditions, one Vec<Cond> per clause, in
+    /// clause order. Stored per function: the old shared
+    /// Translator.clause_conds slot was overwritten by each
+    /// derive_input_layout call, so a module with two struct
+    /// functions lowered the first with the second's conditions
+    /// (G4 item 1: silent wrong code, e.g. missing LenEq/HeadEq).
+    pub clause_conds: Vec<Vec<Cond>>,
     pub in_fields: Vec<Field>,
 }
 
@@ -141,6 +148,7 @@ impl FnInfo {
             tag_atoms: Vec::new(),
             other_tag: 1,
             clause_varmaps: Vec::new(),
+            clause_conds: Vec::new(),
             in_fields: Vec::new(),
         }
     }

@@ -30,6 +30,19 @@ impl Translator {
                     if matches!(v.ty, Ty::Struct(_)) {
                         sla_args.push(v.code.as_str().to_string());
                     } else {
+                        // Non-literal, non-struct argument (e.g. a
+                        // scalar like 42, or a variable): encode as the
+                        // "other" tag with zeroed fields. The other tag
+                        // (tag_atoms.len() + 1) never equals a real
+                        // clause tag, so dispatch can only reach a
+                        // catch-all clause or the trailing panic — this
+                        // is how match_depth's classify(42) reaches its
+                        // catch-all. Known limit (G4, recorded not
+                        // fixed): a clause whose conditions do not
+                        // mention the tag (e.g. a [] clause with
+                        // LenEq(n, 0)) can spuriously match the zeroed
+                        // fields; such shapes must be refused, not
+                        // silently encoded, if they ever arise.
                         let flist = self.struct_fields(info.in_struct.as_ref().unwrap())?;
                         let mut inits = vec![format!("tag: {}", info.other_tag)];
                         for (fname, ftype) in flist.iter().skip(1) {

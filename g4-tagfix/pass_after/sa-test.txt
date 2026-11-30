@@ -1,0 +1,4 @@
+[PASS] t_tag8.esa main values
+----
+test result: ok. 1 passed; 0 failed; 0 skipped
+note[SA-PLUGIN]: 'sa sla test' is deprecated: language frontends are dispatched by file extension, so run the host verb directly (e.g. 'sa test <file.sla>'). The 'sa sla' form keeps working during the transition.

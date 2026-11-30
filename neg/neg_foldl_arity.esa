@@ -1,0 +1,7 @@
+-module(neg_foldl_arity).
+-export([main/0]).
+
+%% G4: lists:foldl/3 with a 1-arity fun (4007); foldl needs a
+%% 2-arity fun (element, accumulator).
+main() ->
+    io:format("~p~n", [lists:foldl(fun(X) -> X end, 0, [1, 2])]).

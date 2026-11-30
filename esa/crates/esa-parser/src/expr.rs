@@ -4,16 +4,20 @@ use esa_ast::{Node, Refusal};
 use esa_lexer::TokKind;
 
 fn binprec(op: &str) -> Option<i64> {
-    // NOTE: Python's map has the key '=:= ' (trailing space), which no
-    // token ever equals; '=:= ' as an operator is therefore unreachable.
-    // The map below reproduces that quirk exactly.
+    // NOTE (G4): Python's map has the key '=:= ' (trailing space),
+    // which no token ever equals, so '=:= ' as an operator was
+    // unreachable and `=:=` failed to parse anywhere ("expected
+    // \"->\", got '=:='"). The evaluator and emitter already handle
+    // "=:=" correctly, so the Rust parser now accepts it (precedence
+    // 6, like the other comparisons); the stale '=:= ' entry is kept
+    // harmlessly. Python (frozen) still cannot parse `=:=`.
     Some(match op {
         "!" => 1,
         "orelse" => 2,
         "andalso" => 3,
         "or" => 4,
         "and" => 5,
-        "==" | "/=" | "=<" | "<" | ">" | ">=" | "=/=" => 6,
+        "==" | "/=" | "=<" | "<" | ">" | ">=" | "=/=" | "=:=" => 6,
         "++" | "--" => 7,
         "+" | "-" => 8,
         "*" | "/" | "div" | "rem" => 9,

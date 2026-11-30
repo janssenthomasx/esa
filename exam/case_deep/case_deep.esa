@@ -1,0 +1,29 @@
+-module(case_deep).
+-export([main/0]).
+
+%% G4 item 2: case with deep tuple/list patterns.
+%% - Res scrutinee from a call result ({ok, V} / {error, Atom}).
+%% - Tagged-struct scrutinee from a producer call ({a, V} / {b, V}).
+%% - List scrutinee with a guarded head/tail clause.
+tag({a, V}) -> {a, V};
+tag({b, V}) -> {b, V}.
+
+div_safe(_, 0) -> {error, zero_div};
+div_safe(A, B) -> {ok, A div B}.
+
+main() ->
+    T = tag({a, 5}),
+    case T of
+        {a, V} -> io:format("~p~n", [V]);
+        {b, W} -> io:format("~p~n", [W])
+    end,
+    R0 = div_safe(10, 0),
+    case R0 of
+        {ok, U} -> io:format("~p~n", [U]);
+        {error, zero_div} -> io:format("~p~n", [0])
+    end,
+    L = [1, 2, 3],
+    case L of
+        [A, B | _] when A > 0 -> io:format("~p~n", [A + B]);
+        [] -> io:format("~p~n", [0])
+    end.

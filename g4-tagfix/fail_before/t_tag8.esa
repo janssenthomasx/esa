@@ -1,0 +1,9 @@
+-module(t_tag8).
+-export([main/0]).
+
+tag({ok, {a, V}}) -> V;
+tag({error, _}) -> 0.
+
+main() ->
+    io:format("~p~n", [tag({ok, {a, 5}})]),
+    io:format("~p~n", [tag({error, 0})]).

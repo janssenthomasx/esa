@@ -1,7 +1,13 @@
 -module(neg_pattern).
 -export([main/0]).
-get() -> {a, 1}.
-f(X) ->
-    case X of {a, Y} -> Y; _ -> 0 end.
+
+%% G4: repurposed. The old shape (case with a tuple pattern on a
+%% var, `case X of {a, Y} -> Y`) is now POSITIVE coverage (exam
+%% case_deep). This case now registers the shape that is still
+%% refused: a binary pattern in a case clause (4014).
 main() ->
-    io:format("~p~n", [f(get())]).
+    B = <<1, 2, 3>>,
+    case B of
+        <<X:8, _/binary>> -> io:format("~p~n", [X]);
+        _ -> io:format("~p~n", [0])
+    end.

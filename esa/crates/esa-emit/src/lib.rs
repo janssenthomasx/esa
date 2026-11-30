@@ -2,7 +2,7 @@
 //! Mirrors Python Translator in translator/erl2sla.py.
 use esa_ast::value::Env;
 use esa_ast::{
-    Code, Cond, Field, FnInfo, FnKey, Module, Node, Refusal, Ty, Val, Value,
+    Code, Field, FnInfo, FnKey, Module, Node, Refusal, Ty, Val, Value,
 };
 use esa_eval::eval::TraceEntry;
 use esa_eval::Evaluator;
@@ -37,11 +37,14 @@ pub struct Translator {
     pub res_next_err: i64,
     pub trace: Vec<(FnKey, TraceEntry)>,
     pub in_fields: Vec<(FnKey, Vec<Field>)>,
-    /// Shared slot: overwritten by each _derive_input_layout call.
-    pub clause_conds: Vec<Vec<Cond>>,
     pub global_atoms: Vec<(String, i64)>,
     pub spawn_map: Vec<(String, (String, Vec<Node>))>,
     pub tmp_n: usize,
+    /// Functions referenced only via `fun name/arity` (no direct call
+    /// sites, hence no trace): their bodies are inlined at the capture
+    /// sites (G4 item 3), so they get no param inference and no
+    /// standalone emission.
+    pub funref_only: Vec<FnKey>,
 }
 
 impl Translator {
@@ -59,10 +62,10 @@ impl Translator {
             res_next_err: 1,
             trace: Vec::new(),
             in_fields: Vec::new(),
-            clause_conds: Vec::new(),
             global_atoms: Vec::new(),
             spawn_map: Vec::new(),
             tmp_n: 0,
+            funref_only: Vec::new(),
         };
         tr.infer()?;
         Ok(tr)
@@ -290,6 +293,30 @@ impl Translator {
             let _ = ev.ev_body(&clauses[0].body, &mut env);
             self.trace = ev.trace;
         }
+        // G4 item 3: functions referenced only via `fun name/arity`
+        // have no direct call sites, hence no trace entry. Mark them
+        // so infer_fn_types skips them and lower() does not emit them
+        // standalone; their bodies are inlined at the capture sites.
+        // (A function that is BOTH directly called and captured keeps
+        // its trace and is inferred/emitted normally.)
+        let mut funrefs: Vec<FnKey> = Vec::new();
+        for (_, clauses) in &self.module.funcs {
+            for cl in clauses {
+                for arg in &cl.args {
+                    collect_funrefs(arg, &mut funrefs);
+                }
+                for stmt in &cl.body {
+                    collect_funrefs(stmt, &mut funrefs);
+                }
+            }
+        }
+        for key in funrefs {
+            if self.trace_get(&key).is_none() && self.has_fn(&key) {
+                if !self.funref_only.contains(&key) {
+                    self.funref_only.push(key);
+                }
+            }
+        }
         let keys: Vec<FnKey> = self.fns.iter().map(|(k, _)| k.clone()).collect();
         for key in &keys {
             if key.0 == "main" {
@@ -301,6 +328,13 @@ impl Translator {
     }
 
     fn infer_fn_types(&mut self, key: &FnKey) -> Result<(), Refusal> {
+        // G4 item 3: a function referenced only via `fun name/arity`
+        // has no trace to infer param types from, and it is never
+        // emitted standalone (its body is inlined at the capture
+        // sites), so there is nothing to infer.
+        if self.funref_only.contains(key) {
+            return Ok(());
+        }
         let clauses = self.module.get_func(key).unwrap().clone();
         let tr = self.trace_get(key).cloned();
         let tr_args: Vec<Ty> = tr.as_ref().map(|t| t.args.clone()).unwrap_or_default();
@@ -579,4 +613,14 @@ fn is_simple_code_parts(code: &str, allow_index: bool) -> bool {
         }
     }
     i == b.len()
+}
+
+/// Collect every `fun name/arity` reference in a node tree (G4 item 3).
+pub fn collect_funrefs(node: &Node, out: &mut Vec<FnKey>) {
+    if let Node::FunRef { name, arity } = node {
+        out.push((name.clone(), *arity as usize));
+    }
+    for child in node_children(node) {
+        collect_funrefs(&child, out);
+    }
 }

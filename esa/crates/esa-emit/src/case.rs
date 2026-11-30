@@ -2,7 +2,7 @@
 //! _lower_case_stmt/_case_clause).
 use crate::expr::VEnv;
 use crate::{ Translator, Writer };
-use esa_ast::{ CaseClause, FnInfo, Node, Refusal, Ty, Val };
+use esa_ast::{ CaseClause, Code, FnInfo, Node, Refusal, Ty, Val, Value };
 use esa_ast::ty::{ float_lit };
 use std::collections::{ HashMap };
 
@@ -20,7 +20,20 @@ impl Translator {
             _ => unreachable!(),
         };
         let atoms = info.atom_codes.clone();
-        let scr = self.lower_expr(expr, env, w, Some(&atoms), None)?;
+        let mut scr = self.lower_expr(expr, env, w, Some(&atoms), None)?;
+        // Tuple patterns read struct fields off the scrutinee (e.g.
+        // `scr.ok`, `scr.tag`), which needs a plain value, not a call
+        // expression: spill call results into a temp once (also avoids
+        // re-evaluating the call per clause). Plain variables and
+        // literals are already simple paths. List scrutinees keep their
+        // (array, length) pair code and need no spill.
+        if matches!(scr.ty, Ty::Res | Ty::Struct(_))
+            && !crate::is_simple_path(scr.code.as_str())
+        {
+            let tmp = self.tmp();
+            w.w(&format!("let {} = {};", tmp, scr.code.as_str()));
+            scr = Val::new(Code::Str(tmp), scr.ty, scr.statik);
+        }
         for cl in clauses {
             let (conds, mut env2) = self.case_clause(cl, &scr, env, info, dual)?;
             w.open(&format!(
@@ -54,7 +67,17 @@ impl Translator {
             _ => unreachable!(),
         };
         let atoms = info.atom_codes.clone();
-        let scr = self.lower_expr(expr, env, w, Some(&atoms), None)?;
+        let mut scr = self.lower_expr(expr, env, w, Some(&atoms), None)?;
+        // See lower_case_return: spill struct scrutinees so field
+        // access has a plain value to read off. List scrutinees keep
+        // their (array, length) pair code and need no spill.
+        if matches!(scr.ty, Ty::Res | Ty::Struct(_))
+            && !crate::is_simple_path(scr.code.as_str())
+        {
+            let tmp = self.tmp();
+            w.w(&format!("let {} = {};", tmp, scr.code.as_str()));
+            scr = Val::new(Code::Str(tmp), scr.ty, scr.statik);
+        }
         for cl in clauses {
             let (conds, mut env2) = self.case_clause(cl, &scr, env, info, dual)?;
             w.open(&format!(
@@ -105,17 +128,11 @@ impl Translator {
             Node::Float(f) => {
                 conds.push(format!("{} == {}", scr.code.as_str(), float_lit(*f)))
             }
-            Node::Tuple(_) => {
-                return Err(Refusal::new(
-                    "4014",
-                    "tuple pattern in case not supported".to_string(),
-                ));
+            Node::Tuple(items) => {
+                self.case_tuple_pattern(items, &scr, &mut conds, &mut env2, info)?;
             }
-            Node::List { .. } => {
-                return Err(Refusal::new(
-                    "4014",
-                    "list pattern in case not supported".to_string(),
-                ));
+            Node::List { items, tail } => {
+                self.case_list_pattern(items, tail, &scr, &mut conds, &mut env2, info)?;
             }
             Node::Bin { .. } => {
                 return Err(Refusal::new(
@@ -138,4 +155,284 @@ impl Translator {
         Ok((conds, env2))
     }
 
+    /// Tuple pattern in a case clause (G4 item 2: case deep patterns).
+    ///
+    /// The scrutinee must be a struct value:
+    /// - `Res` (`{ok, v, err}`): `{ok, P}` checks `.ok`, `{error, P}`
+    ///   checks `!.ok`. `P` binds `.v` for `ok`; for `error` only `_`
+    ///   or an atom reason is allowed (binding the reason would hand out
+    ///   the numeric err code instead of the atom — refused 4014).
+    /// - tagged struct (`{tag, v}`): `{Atom, P}` checks `.tag` against
+    ///   the producer function's atom code; `P` binds `.v`.
+    /// - plain struct (`{f0, f1, ...}`): element-wise Var binding or
+    ///   literal checks against `f0`, `f1`, ... .
+    /// A nested tuple/list in element position is refused 4014: the
+    /// struct fields are scalars and cannot hold a nested value.
+    fn case_tuple_pattern(
+        &mut self,
+        items: &[Node],
+        scr: &Val,
+        conds: &mut Vec<String>,
+        env2: &mut VEnv,
+        info: &FnInfo,
+    ) -> Result<(), Refusal> {
+        let base = scr.code.as_str().to_string();
+        let statik_tuple: Option<Vec<Value>> = match &scr.statik {
+            Some(Value::Tuple(v)) => Some(v.clone()),
+            _ => None,
+        };
+        let statik_at = |i: usize| -> Option<Value> {
+            statik_tuple.as_ref().and_then(|v| v.get(i).cloned())
+        };
+        if scr.ty == Ty::Res {
+            if items.len() != 2 {
+                return Err(Refusal::new(
+                    "4014",
+                    "Res case pattern must have 2 elements".to_string(),
+                ));
+            }
+            let first = match &items[0] {
+                Node::Atom(a) => a.clone(),
+                _ => {
+                    return Err(Refusal::new(
+                        "4014",
+                        "Res case pattern must start with ok/error".to_string(),
+                    ))
+                }
+            };
+            if first != "ok" && first != "error" {
+                return Err(Refusal::new(
+                    "4014",
+                    "Res case pattern must start with ok/error".to_string(),
+                ));
+            }
+            if first == "ok" {
+                conds.push(format!("{}.ok == true", base));
+                self.case_value_pattern(&items[1], &format!("{}.v", base), Ty::I64, statik_at(1), conds, env2)?;
+            } else {
+                conds.push(format!("{}.ok == false", base));
+                match &items[1] {
+                    Node::Var(v) if v == "_" => {}
+                    Node::Var(_) => {
+                        return Err(Refusal::new(
+                            "4014",
+                            "error reason binding in case not supported".to_string(),
+                        ))
+                    }
+                    Node::Atom(reason) => {
+                        let code = self.res_err_code(reason);
+                        conds.push(format!("{}.err == {}", base, code));
+                    }
+                    _ => {
+                        return Err(Refusal::new(
+                            "4014",
+                            "unsupported error reason pattern in case".to_string(),
+                        ))
+                    }
+                }
+            }
+            return Ok(());
+        }
+        if let Ty::Struct(sname) = &scr.ty {
+            let fields = self.struct_fields(sname)?;
+            if fields.len() == 2 && fields[0].0 == "tag" {
+                // Tagged struct {tag, v}.
+                if items.len() != 2 {
+                    return Err(Refusal::new(
+                        "4014",
+                        "tagged case pattern must have 2 elements".to_string(),
+                    ));
+                }
+                match &items[0] {
+                    Node::Var(v) if v == "_" => {}
+                    Node::Atom(a) => {
+                        let code = self.tagged_atom_code(sname, a, info)?;
+                        conds.push(format!("{}.tag == {}", base, code));
+                    }
+                    _ => {
+                        return Err(Refusal::new(
+                            "4014",
+                            "tagged case pattern must start with an atom or _".to_string(),
+                        ))
+                    }
+                }
+                self.case_value_pattern(&items[1], &format!("{}.v", base), Ty::I64, statik_at(1), conds, env2)?;
+                return Ok(());
+            }
+            // Plain struct {f0, f1, ...}: element-wise patterns.
+            if items.len() != fields.len() {
+                return Err(Refusal::new(
+                    "4014",
+                    "tuple pattern arity differs from struct".to_string(),
+                ));
+            }
+            for (i, pat) in items.iter().enumerate() {
+                let (fname, ftype) = fields[i].clone();
+                let fcode = format!("{}.{}", base, fname);
+                self.case_value_pattern(pat, &fcode, ftype, statik_at(i), conds, env2)?;
+            }
+            return Ok(());
+        }
+        Err(Refusal::new(
+            "4014",
+            "tuple pattern on non-struct value".to_string(),
+        ))
+    }
+
+    /// Atom code of a tag in a tagged struct: look the producer
+    /// function up by its out struct (its atom_codes hold the tag
+    /// numbering); fall back to the current function's own codes.
+    fn tagged_atom_code(
+        &self,
+        sname: &str,
+        atom: &str,
+        info: &FnInfo,
+    ) -> Result<i64, Refusal> {
+        if let Some((_, c)) = info.atom_codes.iter().find(|(n, _)| n == atom) {
+            return Ok(*c);
+        }
+        for (_, fi) in &self.fns {
+            if fi.out_struct.as_deref() == Some(sname) {
+                if let Some((_, c)) = fi.atom_codes.iter().find(|(n, _)| n == atom) {
+                    return Ok(*c);
+                }
+            }
+        }
+        Err(Refusal::new(
+            "4014",
+            format!("tag atom {} not in producer output", atom),
+        ))
+    }
+
+    /// One element of a tuple/list pattern: bind a variable, check a
+    /// literal, or refuse a nested pattern.
+    fn case_value_pattern(
+        &mut self,
+        pat: &Node,
+        code: &str,
+        ty: Ty,
+        statik: Option<Value>,
+        conds: &mut Vec<String>,
+        env2: &mut VEnv,
+    ) -> Result<(), Refusal> {
+        match pat {
+            Node::Var(v) => {
+                if v != "_" {
+                    env2.insert(
+                        v.clone(),
+                        Val::new(Code::Str(code.to_string()), ty, statik),
+                    );
+                }
+                Ok(())
+            }
+            Node::Int(n) => {
+                if ty == Ty::F64 {
+                    conds.push(format!("{} == {}", code, float_lit(*n as f64)));
+                } else if ty == Ty::I64 {
+                    conds.push(format!("{} == {}", code, n));
+                } else {
+                    return Err(Refusal::new(
+                        "4014",
+                        "int pattern on non-numeric value in case".to_string(),
+                    ));
+                }
+                Ok(())
+            }
+            Node::Float(f) => {
+                if ty == Ty::F64 {
+                    conds.push(format!("{} == {}", code, float_lit(*f)));
+                    Ok(())
+                } else {
+                    Err(Refusal::new(
+                        "4014",
+                        "float pattern on non-float value in case".to_string(),
+                    ))
+                }
+            }
+            Node::Atom(a) => {
+                if ty == Ty::Bool && (a == "true" || a == "false") {
+                    conds.push(if a == "true" {
+                        code.to_string()
+                    } else {
+                        format!("(!{})", code)
+                    });
+                    return Ok(());
+                }
+                Err(Refusal::new(
+                    "4014",
+                    "atom pattern on non-atom value in case".to_string(),
+                ))
+            }
+            _ => Err(Refusal::new(
+                "4014",
+                format!("nested pattern in case not supported ({})", pat.kind()),
+            )),
+        }
+    }
+
+    /// List pattern in a case clause (G4 item 2).
+    ///
+    /// The scrutinee must be a list value (array + length pair).
+    /// `[]` checks length 0; `[P0, ...]` checks exact length;
+    /// `[P0, ... | _]` checks length >= n. Elements bind array slots
+    /// or check literals. A bound tail (`[H | T]` with `T` used) is
+    /// refused 4012: there is no sub-list value to hand out.
+    fn case_list_pattern(
+        &mut self,
+        items: &[Node],
+        tail: &Option<Box<Node>>,
+        scr: &Val,
+        conds: &mut Vec<String>,
+        env2: &mut VEnv,
+        _info: &FnInfo,
+    ) -> Result<(), Refusal> {
+        let (et, _) = match &scr.ty {
+            Ty::List(e, n) => ((**e).clone(), *n),
+            _ => {
+                return Err(Refusal::new(
+                    "4014",
+                    "list pattern on non-list value".to_string(),
+                ))
+            }
+        };
+        let (arr, ln) = match &scr.code {
+            Code::Pair(a, l) => (a.clone(), l.clone()),
+            _ => {
+                return Err(Refusal::new(
+                    "4012",
+                    "list scrutinee is not an array pair".to_string(),
+                ))
+            }
+        };
+        let statik_list: Option<Vec<Value>> = match &scr.statik {
+            Some(Value::List(v)) => Some(v.clone()),
+            _ => None,
+        };
+        match tail {
+            None => conds.push(format!("{} == {}", ln, items.len())),
+            Some(t) => match &**t {
+                Node::Var(v) if v == "_" => {
+                    conds.push(format!("{} >= {}", ln, items.len()))
+                }
+                Node::Var(_) => {
+                    return Err(Refusal::new(
+                        "4012",
+                        "list tail as value not supported in case".to_string(),
+                    ))
+                }
+                _ => {
+                    return Err(Refusal::new(
+                        "4014",
+                        "unsupported list tail pattern in case".to_string(),
+                    ))
+                }
+            },
+        }
+        for (j, pat) in items.iter().enumerate() {
+            let elem_code = format!("{}[{}]", arr, j);
+            let statik = statik_list.as_ref().and_then(|v| v.get(j).cloned());
+            self.case_value_pattern(pat, &elem_code, et.clone(), statik, conds, env2)?;
+        }
+        Ok(())
+    }
 }

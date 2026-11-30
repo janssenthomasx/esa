@@ -326,3 +326,150 @@
   - 探针避开的形状仍未修：元组模式函数参数（如 tag({ok,_})）
     编码有 bug（两分支同 tag 3，@test 必 panic 500）；G3 集避开。
 - RESULT：/media/vdb/erlsa/RESULT-gate3.md；汇报中继已发 muse。
+
+## G4 开考（#24669，2026-11-30 18:49 CST）
+
+- 任务：muse #24669：「【G4：模式匹配补全 + 高阶子集】范围四件：
+  ① 先修元组模式函数参数编码 bug（G3 RESULT 记的已知未修项，
+  minim fail-before 到 pass-after 随修复交）；② 函数头多子句 +
+  when 守卫子集（常用比较与类型守卫）与 case 深层元组/列表模式；
+  ③ fun 表达式与捕获、lists 高阶子集（map/foldl/filter）；④ 列表
+  推导式。考试集：正例 +8（14 到 22）、负例 +6（25 到 31）。
+  验收口径同前门。范围外不做：selective receive 多模式接收维持
+  3002 拒绝（留待后续门），不要顺手扩。」
+- 上一轮执行代理（18:48 巡查派发）被巡查超时中断，只做了调查
+  复现（tagprobe/tagchain 在 /tmp/g4probe），无修改、无提交、
+  无 RESULT、无完工汇报；本轮接手做完。
+
+### 探针结论（2026-11-30 18:5x–19:0x CST，25027 实测，esa 二进制直测）
+
+- ① 元组模式函数参数编码 bug 已定位、已复现。根因在
+  esa-emit/src/layout.rs `pattern_conds` 的 Tuple 分支：任何
+  元组（不论嵌套层级）首元素是 atom 都被当成输入 struct 的
+  判别 tag 登记进 tag_atoms 并发出 Cond::Tag。嵌套元组如
+  `tag({ok, {a, V}})` 于是生成 `inp.tag == 1 && inp.tag == 2`
+  （同一字段两个互斥值），子句永不可达；tag_atoms 也被嵌套
+  atom 污染（error 分支排到 tag 3）。复现（t_tag8.esa，
+  /tmp/probe-g4）：生成代码首子句确为
+  `if inp.tag == 1 && inp.tag == 2`，`sa sla test` FAILED，
+  0 passed / 1 failed，panic code=500——与 G3 记的“@test 必
+  panic 500”一致。平铺形状（tag({ok,5})/tag({error,0})、
+  tagprobe 三调用）本身是对的，bug 只在嵌套首元素为 atom 时
+  触发。修法：仅顶层（path 为空）元组首 atom 发 Cond::Tag；
+  嵌套首 atom 走普通递归，落为字段（如 f1_f0）+ AtomEq 条件，
+  与 match_depth 的嵌套字段展平口径一致；调用点 build_struct
+  的 tag 编码与 sla_literal 的 atom 全局码走同一张表，码一致。
+  Python 冻结参照有同一 bug（translator/erl2sla.py
+  `_pattern_conds` 同款写法），修后 Rust 输出与 Python 基线
+  在嵌套形状上分叉，属已知偏差，见下“对拍口径”一节。
+  另：`lower_local_call` 里 struct 函数遇非元组字面量、非
+  struct 参数时静默发 `tag: other_tag` + 全零字段（同族静默
+  错译）——一度改为响亮拒绝，但复跑即见 match_depth 失败
+  （classify(42) 靠它走 catch-all 子句），已改回原行为并加
+  注释说明（见下“item ① 修复经过（续）”）。
+  链式形状（上一轮 tagchain.esa：`tag(div_safe(10, 2))`）复现
+  为 4011 "type conflict I64 vs Atom"：div_safe 两分支第二元
+  素类型不同（V 是 i64，zero_div 是 atom），共享输入字段无法
+  定型——属字段定型限制，非 tag 编码 bug，修后仍响亮拒 4011，
+  不纳入本门修复。
+- ② 多子句 + when 守卫：已能译（fact 多子句、sign 比较守卫、
+  guard_case 已有 is_integer + 比较守卫），考试集只须扩覆盖，
+  不须改发射器。case 深层模式：现况是解析器可解析、发射器
+  在 case.rs 与 fnlower.rs `check_case_patterns` 两处以 4014
+  拒（"tuple/list pattern in case not supported"）；neg_pattern
+  登记的正是此形状——本门把它转为正例能力，neg_pattern 须改
+  登记为仍拒的形状（case 二进制模式，仍 4014），否则负例集
+  与新能力冲突。评估器 ev_match 本就递归支持深层元组/列表
+  模式，@test 侧不须改。
+- ③ fun 与 lists 高阶：`lists:foldl/3`（内联 fun）已有；
+  `lists:map/2`、`lists:filter/2` 均无（发射器与评估器皆以
+  4010 拒）；`fun F/A` 捕获只解析不实现（funref 在表达式位置
+  拒 4007，P7 探针因 double/1 无直接调用点、trace 无参类型而
+  4011 "no type for double/1 param 0"）。修法：forms.rs 加
+  lower_lists_map/filter（照 foldl 内联 fun 体），fun 参数接
+  内联 fun 与单子句命名函数捕获（多子句捕获响亮拒 4007）；
+  eval.rs 同加 map/filter 求值与 funref 解析；infer 对只经
+  funref 引用的函数跳过参类型推断、lower 跳过其独立发射
+  （只作内联源）。fun 绑变量再传（F = fun...; lists:map(F, …)）
+  维持 4007 拒（neg_fun 已登记调用 fun 变量，传变量形状另登
+  记，见负例设计）。
+- ④ 列表推导式：已有（单生成器 + 变量模式 + 过滤器），P8/P9
+  直测能译；考试集只须扩覆盖（生成器上函数结果、过滤 + 求
+  和组合），不须改发射器。
+
+### 对拍口径（G4 新增能力与冻结 Python 的关系）
+
+- Python 冻结参照（muse #24289）与 Rust 有同一批缺口：无
+  map/filter（4010）、case 深层模式拒 4014、嵌套 tag 同 bug、
+  `=:=` 解析亦同款 quirk（见 item ② 附记）。因此本门新增
+  能力的考试例无法从 Python 生成基线；若硬拿 Python 基线对
+  拍，esa-check 恒失败。处理：esa-check 加 per-case 基线来源
+  ——默认 Python 基线；新能力例改对
+  `esa/expected-rust/<name>.sla`（已审阅落盘的 Rust 期望输出，
+  回归保护用），同时独立验证仍在：evaluator 独立求值 + @test
+  过 + build-exe 输出与原生金样逐字节一致。Python 基线文件
+  仍按冻结版生成留档（证明 Python 行为未动），分叉原因逐例
+  写进 case README 与 RESULT。旧 14 例不受影响，仍走 Python
+  逐字节对拍。
+
+### item ① 修复经过（续）
+
+- 共享槽 bug（同族第二处，探针 t_two_struct.esa 证实）：同一模块
+  有两个 struct 函数时，先 lowered 的函数用了后一个函数的条件
+  （`Translator.clause_conds` 是共享槽，每次 derive_input_layout
+  都覆盖；f({a,[1,H]})/f({b,[2,K]}) 与 g({c,Y})/g({d,_}) 同模块
+  时，f 生成的竟只有 `inp.tag == 1/2`，LenEq/HeadEq 全丢——静默
+  错译）。修法：条件改存进每函数的 FnInfo.clause_conds
+  （esa-ast val.rs 加字段），struct_clause_conds 改读它，共享槽
+  删除。Python 有同款共享槽（`self._clause_conds`），故修后
+  在多 struct 函数模块上与 Python 基线分叉，属已知偏差。
+- `lower_local_call` 的 other_tag 回退：一度改为响亮拒绝，
+  复跑即见 match_depth 失败（classify(42) 靠它走 catch-all 子
+  句），已改回。分析：other_tag = tag 数 +1，永不等于真实子句
+  tag，故分派上只能到达 catch-all 子句或尾 panic，标量参数走
+  catch-all 是对的；已知局限：不含 tag 条件的子句（如 [] 子句
+  的 LenEq(n, 0)）会被零值字段误触发——该形状若出现须响亮拒，
+  本次未动（未见实例），记在 RESULT 已知未修里。
+- 修复后复跑：esa-check 旧集 14/14 + 25/25 全过；t_tag8 与
+  t_two_struct 生成代码已核对正确（见上）；cargo 零警告。
+  语料：g4-tagfix/（fail_before/pass_after + run.sh）。
+  注意：g4-tagfix/ 语料在 2026-11-30 晚间本机服务重启时随
+  /tmp 丢失（只存过 /tmp/erlsa-pull，未同步上 25027），
+  G4 收尾时在 25027 上按 git 历史重制（pre-fix 代码 checkout
+  出 fail_before，再用修后二进制出 pass_after），见 RESULT。
+
+### item ② case 深层模式——已实现并验证（2026-11-30 ~19:2x CST）
+- `esa-emit/src/case.rs`：case_clause 的 Tuple/List 分支改为真实现（原 4014 拒绝）：
+  - scrutinee 为 Res/Struct 且不是简单路径时先 spill 到 temp `let`（避免每子句重复求值调用结果）；List scrutinee 保留 (array, length) Pair 码不 spill。
+  - Res：`{ok, P}` 查 `.ok`、P 绑 `.v`；`{error, _}` 查 `!.ok`；`{error, Atom}` 查 `.err == res_err_code`；`{error, Var}` 绑 reason 拒 4014（会拿到数字 err 码而非原子）。
+  - tagged struct `{tag, v}`：`{Atom, P}` 查 `.tag == <producer atom_codes>`（先查本函数 atom_codes，再查以该 struct 为 out 的 producer 函数），P 绑 `.v`。
+  - plain struct：按字段逐元 Var 绑或字面量查（f0/f1/…），元数不符 4014。
+  - List：`[]` 查 len==0，`[P…]` 查 len==n，`[P…|_]` 查 len>=n；元素 Var 绑 arr[j] 或字面量查；绑 tail `[H|T]`（T 被用）拒 4012（无子列表值可交）。
+  - 嵌套元组/列表模式（元素位再套模式）拒 4014（struct 字段是标量，放不下嵌套值）。
+  - Bin 模式仍 4014（neg_pattern 改作 binary in case）。
+- `esa-emit/src/fnlower.rs`：check_case_patterns 收窄为仅 Bin（+未知 kind）拒 4014；Tuple/List 放行由 case_clause 自己编码/拒绝。
+- 探针 p3f（Res case + list case，main 语句位）与 p3g（tagged struct case + `{error, zero_div}` 原因 + 带守卫的 list case）：翻译、sa test、build-exe 均通过，输出与原生金样逐字节一致（p3f `5` / `3`；p3g `5` / `0` / `3`）。p3c 揭示的边界：Var 参数 + case-on-tuple（unwrap(X)）仍拒 4012「cannot render type TupleVal」——参数无 struct 编码，不在本门范围，记为已知限制（不在负例集里，见 RESULT）。
+- 另修：case.rs spill 检查原对 Pair 码调 `as_str()` 会 panic（Val.code is not a plain string，esa-ast val.rs:20）——现只对 Res/Struct 做 spill 检查；forms.rs 里 lower_comp / lower_lists_sum（两处）/ lower_lists_foldl 的 Pair 匹配原为 `unreachable!()`，列表参数（裸名码）到达会直接 panic（exit 101，p3e 实测）——现改为响亮 4012「list value is not an array pair」。
+- 仍为已知限制（未修）：列表型标量函数参数无数组表示（head2(L) + case L of … 拒 4012；sum_list(L) -> lists:sum(L) 原 panic，现响亮 4012）。
+- 附记（考试集搭建时发现）：`=:=` 守卫解析失败。根因在解析器 `binprec`：只有 `'=:= '`（尾空格，Python 同款 quirk）而无 `'=:= '`，词法器出的 `=:=`  token 永不匹配，`X =:= 0` 在任何位置都解析失败（"expected \"->\", got '=:='"）。评估器与发射器早已正确处理 `"=:="`，故只修解析器一处：binprec 加 `"=:="`（优先级 6，同其他比较），尾空格条目保留无害。Python（冻结）仍不能解析 `=:=`，故 clauses_guard 改走 Rust 基线。
+
+### item ③ fun 与 lists 高阶子集——已实现并验证（2026-11-30 ~19:2x CST）
+- `esa-emit/src/forms.rs`：新增 `lower_lists_map` / `lower_lists_filter`，共用 `lower_lists_higher_order` 驱动 while 循环（与 lower_comp / lower_lists_foldl 同款写法）：map 把 fun 体末值写入 out[cnt]，filter 按谓词真值保留源元素；结果元素类型：map 用 `fun_result_type`（以 dummy 元素求值 fun 体一次，失败则回落源元素类型），filter 沿用源元素类型；out 数组按结果类型零值初始化（I64 0 / F64 0.0 / Bool false，其他类型 4012）。
+- `resolve_fun_arg`：fun 参数接受 inline `fun(...) -> ... end` 或 `fun name/arity` 捕获（单子句命名函数，体就地内联）；多子句捕获拒 4007；非 fun 参数拒 4007；fun 变量（如 F = fun… 后传 F）拒 4007（p10 实测）。
+- foldl 同样接受 FunRef 捕获（2-arity），与 map/filter 共用 resolve_fun_arg。
+- `esa-eval/src/eval.rs`：FunRef 求值为 `Value::Fun(单子句 params/body, 当前 env)`（多子句 4007，未知函数 4007）；新增 `apply_fun` 助手；ev_call 新增 lists:map/2 与 lists:filter/2（谓词真值用 `is_true`，即 Atom "true"）。于是 @test 静态求值与 trace 都能走通 FunRef 捕获。
+- `esa-emit/src/lib.rs` + `print.rs`：仅经 FunRef 引用、无直接调用点（无 trace）的函数记入 `funref_only`：infer_fn_types 跳过其参数推断（否则 4011「no type for double/1 param 0」，P7 探针原失败），lower() 不单独发射它（其体只在捕获点内联）。既直接调用又被捕获的函数保持原样（有 trace，正常推断/发射）。
+- 探针 p4_map（inline map + FunRef map + inline filter + inline foldl）：翻译通过，sa test 1 passed，build-exe 输出 `[2,4,6] [2,4,6] [2,3] 6`，与原生金样逐字节一致；`double/1` 未单独发射。
+
+### item ④ 列表推导式——验证通过，无需发射器改动（2026-11-30 ~19:2x CST）
+- p8（`[X * 2 || X <- [1,2,3]]`）与 p9（带 filter `[X || X <- [1,2,3,4], X rem 2 == 0]`）：翻译、sa test、build-exe 均通过，输出 `[2,4,6]` / `[2,4]`，与原生金样逐字节一致。考试覆盖即可。
+
+### 考试集搭建与收尾（2026-11-30 ~19:3x–20:0x CST）
+- 批量验证脚本 /tmp/g4-batch.sh（25027）：每例原生金样（.esa 拷临时 .erl 再 erlc/erl）+ Rust 翻译 + 冻结 Python 翻译（定基线）+ sa test + build-exe + cmp。8 例全部 GOLDEN-MATCH；6 个新负例 + 改作的 neg_pattern 全部按预期码拒绝（初版 neg_comp_pat 先以 4012 失败——元组字面量无目标 struct——已改为普通列表源，使 4005 模式检查先触发）。
+- clauses_guard 搭建时发现两个真 bug 并修：
+  - 解析器 `=:=` 无法解析（binprec 只有 `'=:= '` 尾空格条目）；只修解析器一处（加 `"=:="`，优先级 6），评估器/发射器早已支持。
+  - dual 守卫取反 bug：lower_guard 的 dual 查表对 is_float 也返回 `is_x`；describe/1 的 float 子句不可达，@test panic 107。修为 is_float 返回 `(!is_x)`；guard_case 无回归。
+- 本机服务重启（~19:3x）清空 /tmp：本地工作副本 /tmp/erlsa-pull 丢失。已从 25027 重拉到 ~/workspace/erlsa-g4（持久目录），并按上下文重写 PROGRESS.md 的 G4 一节与 runner 的 Baseline 改动；g4-tagfix/ 语料按 git 历史在 25027 上重制（stash 全量 G4 修改 → pre-fix 二进制出 fail_before → pop → 修后二进制出 pass_after；fail_before panic 500，pass_after 1 passed、输出 5/0、NATIVE-MATCH）。
+- eval.rs 拆分：新增 map/filter 后 eval.rs 到 704 行，超 700 行硬上限；拆出 `esa-eval/src/lists.rs`（lists:* 求值 + apply_fun，129 行），eval.rs 现 620 行；拆分后全量复跑仍通过。
+- 全量复跑（2026-11-30 ~20:0x CST）：esa-check exam 22/22 PASS（6 例 Rust 基线 + 2 例 Python 基线 + 旧 14 例 Python 基线），neg 31/31 按码拒绝，ALL CHECKS PASS；cargo 零警告；最大文件 forms.rs 688 行。
+- RESULT：/media/vdb/erlsa/RESULT-gate4.md；汇报中继已发 muse。

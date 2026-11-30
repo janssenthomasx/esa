@@ -1,0 +1,12 @@
+-module(fun_capture).
+-export([main/0]).
+
+%% G4 item 3: `fun name/arity` capture of single-clause named
+%% functions, inlined at each call site. The captured functions have
+%% no direct call sites, so they are never emitted standalone.
+double(X) -> X * 2.
+is_even(X) -> X rem 2 == 0.
+
+main() ->
+    io:format("~p~n", [lists:map(fun double/1, [1, 2, 3])]),
+    io:format("~p~n", [lists:filter(fun is_even/1, [1, 2, 3, 4])]).

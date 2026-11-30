@@ -37,6 +37,13 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_error_call.esa -> ERLSA-4009
 - neg_catch_throw.esa -> ERLSA-4006
 
+- neg_comp_pat.esa -> ERLSA-4005
+- neg_map_nonfun.esa -> ERLSA-4007
+- neg_funref_multi.esa -> ERLSA-4007
+- neg_foldl_arity.esa -> ERLSA-4007
+- neg_case_list_tail.esa -> ERLSA-4012
+- neg_case_errbind.esa -> ERLSA-4014
+
 Batch 2 notes (2026-11-30):
 - neg_record_field: record field access `P#person.name` (constructor
   `-record(person, {name})` in the same module). The parser refuses any
@@ -83,3 +90,30 @@ Gate 3 notes (2026-11-30, #24598):
   time. Note: writing `throw(boom)` inside the try body would be
   refused 4009 first (throw/1 is refused globally by the parser);
   that shape is already registered by neg_throw. Native golden: 3.
+
+Gate 4 notes (2026-11-30, #24669):
+- neg_pattern REPURPOSED (same code 4014): the old shape (case with
+  a tuple pattern on a var, `case X of {a, Y} -> Y`) is now positive
+  coverage (exam case_deep). The case now registers the shape that
+  is still refused: a binary pattern in a case clause
+  (`<<X:8, _/binary>>` -> 4014 "binary pattern in case not
+  supported").
+- neg_comp_pat: comprehension with a tuple-pattern generator
+  (`[X || {A, X} <- [1, 2, 3]]`) -> 4005 "comprehension pattern
+  must be a var". Distinct from neg_comp2 (multi-generator). The
+  source is a plain list on purpose: a tuple list literal would fail
+  earlier with 4012 and hide the 4005.
+- neg_map_nonfun: `lists:map(42, [1, 2, 3])` -> 4007
+  "lists:map/2 with non-fun". A fun bound to a variable and passed
+  the same way is refused with the same code (p10 probe).
+- neg_funref_multi: `fun f/1` capture of a two-clause function ->
+  4007 "fun capture of multi-clause function not supported". Only a
+  single-clause named function can be inlined at a capture site.
+- neg_foldl_arity: `lists:foldl/3` with a 1-arity fun -> 4007
+  "lists:foldl/3 needs a 2-arity fun".
+- neg_case_list_tail: case list pattern `[H | T]` with T used ->
+  4012 "list tail as value not supported in case". `[H | _]` is fine.
+- neg_case_errbind: case `{error, R}` binding the reason variable
+  -> 4014 "error reason binding in case not supported". Binding it
+  would hand out the numeric err code, not the atom; use
+  `{error, _}` or `{error, Atom}` instead.

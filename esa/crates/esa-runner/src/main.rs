@@ -3,9 +3,12 @@
 //!
 //! For each exam case it runs the Rust `esa` binary, byte-compares the
 //! generated .sla against the frozen Python baseline
-//! (esa/py-baseline/<name>.sla), then runs `sa sla test`, `sa build-exe`
-//! and byte-compares the program output against the native Erlang
-//! golden (with the G1 f64 and G4 binary normalisations).
+//! (esa/py-baseline/<name>.sla) — or, for G4 new-capability cases the
+//! frozen Python translator cannot express, against the reviewed Rust
+//! expected output (esa/expected-rust/<name>.sla) — then runs
+//! `sa sla test`, `sa build-exe` and byte-compares the program output
+//! against the native Erlang golden (with the G1 f64 and G4 binary
+//! normalisations).
 //!
 //! Usage: esa-check [exam|neg] [case ...]
 //!   default: both exam and neg, all cases.
@@ -21,11 +24,27 @@ const SLA_DIR: &str = "/content/lxxii-fix/sa_plugin_sla";
 const REPO: &str = "/media/vdb/erlsa";
 const TRIAL: &str = "/media/vdb/beacon-erlang-trial";
 
+/// Where a case's byte-compare baseline comes from (G4).
+/// Python: the frozen translator's output (esa/py-baseline/<name>.sla).
+/// Rust: reviewed Rust expected output (esa/expected-rust/<name>.sla),
+/// for new-capability cases the frozen Python translator cannot
+/// express (it refuses them or mistranslates them the same way the
+/// old Rust code did). Independent verification still applies to both:
+/// evaluator + @test + build-exe stdout byte-identical to the native
+/// golden. Each Rust-baseline case records its divergence reason in
+/// its exam README and in RESULT-gate4.md.
+#[derive(Clone, Copy, PartialEq)]
+enum Baseline {
+    Python,
+    Rust,
+}
+
 struct Case {
     name: &'static str,
     src: String,
     golden: String,
     gen_dir: String,
+    baseline: Baseline,
 }
 
 fn cases() -> Vec<Case> {
@@ -35,84 +54,170 @@ fn cases() -> Vec<Case> {
             src: format!("{}/a_temp.erl", TRIAL),
             golden: format!("{}/golden-a.txt", TRIAL),
             gen_dir: format!("{}/gen", TRIAL),
+            baseline: Baseline::Python,
         },
         Case {
             name: "b_actor",
             src: format!("{}/b_actor.erl", TRIAL),
             golden: format!("{}/golden-b.txt", TRIAL),
             gen_dir: format!("{}/gen", TRIAL),
+            baseline: Baseline::Python,
         },
         Case {
             name: "c_bits",
             src: format!("{}/c_bits.erl", TRIAL),
             golden: format!("{}/golden-c.txt", TRIAL),
             gen_dir: format!("{}/gen", TRIAL),
+            baseline: Baseline::Python,
         },
         Case {
             name: "actor_msg",
             src: format!("{}/exam/actor_msg/actor_msg.esa", REPO),
             golden: format!("{}/exam/actor_msg/golden.txt", REPO),
             gen_dir: format!("{}/exam/actor_msg/gen", REPO),
+            baseline: Baseline::Python,
         },
         Case {
             name: "actor_two",
             src: format!("{}/exam/actor_two/actor_two.esa", REPO),
             golden: format!("{}/exam/actor_two/golden.txt", REPO),
             gen_dir: format!("{}/exam/actor_two/gen", REPO),
+            baseline: Baseline::Python,
         },
         Case {
             name: "binary2",
             src: format!("{}/exam/binary2/binary2.esa", REPO),
             golden: format!("{}/exam/binary2/golden.txt", REPO),
             gen_dir: format!("{}/exam/binary2/gen", REPO),
+            baseline: Baseline::Python,
         },
         Case {
             name: "error_map",
             src: format!("{}/exam/error_map/error_map.esa", REPO),
             golden: format!("{}/exam/error_map/golden.txt", REPO),
             gen_dir: format!("{}/exam/error_map/gen", REPO),
+            baseline: Baseline::Python,
         },
         Case {
             name: "exc_mixed",
             src: format!("{}/exam/exc_mixed/exc_mixed.esa", REPO),
             golden: format!("{}/exam/exc_mixed/golden.txt", REPO),
             gen_dir: format!("{}/exam/exc_mixed/gen", REPO),
+            baseline: Baseline::Python,
         },
         Case {
             name: "guard",
             src: format!("{}/exam/guard/guard_case.esa", REPO),
             golden: format!("{}/exam/guard/golden.txt", REPO),
             gen_dir: format!("{}/exam/guard/gen", REPO),
+            baseline: Baseline::Python,
         },
         Case {
             name: "list_ops",
             src: format!("{}/exam/list_ops/list_ops.esa", REPO),
             golden: format!("{}/exam/list_ops/golden.txt", REPO),
             gen_dir: format!("{}/exam/list_ops/gen", REPO),
+            baseline: Baseline::Python,
         },
         Case {
             name: "list_bif",
             src: format!("{}/exam/list_bif/list_bif.esa", REPO),
             golden: format!("{}/exam/list_bif/golden.txt", REPO),
             gen_dir: format!("{}/exam/list_bif/gen", REPO),
+            baseline: Baseline::Python,
         },
         Case {
             name: "match_depth",
             src: format!("{}/exam/match_depth/match_depth.esa", REPO),
             golden: format!("{}/exam/match_depth/golden.txt", REPO),
             gen_dir: format!("{}/exam/match_depth/gen", REPO),
+            baseline: Baseline::Python,
         },
         Case {
             name: "str_bif",
             src: format!("{}/exam/str_bif/str_bif.esa", REPO),
             golden: format!("{}/exam/str_bif/golden.txt", REPO),
             gen_dir: format!("{}/exam/str_bif/gen", REPO),
+            baseline: Baseline::Python,
         },
         Case {
             name: "try2",
             src: format!("{}/exam/try2/try2.esa", REPO),
             golden: format!("{}/exam/try2/golden.txt", REPO),
             gen_dir: format!("{}/exam/try2/gen", REPO),
+            baseline: Baseline::Python,
+        },
+        // G4: +8 (14 -> 22).
+        Case {
+            name: "tag_nested",
+            src: format!("{}/exam/tag_nested/tag_nested.esa", REPO),
+            golden: format!("{}/exam/tag_nested/golden.txt", REPO),
+            gen_dir: format!("{}/exam/tag_nested/gen", REPO),
+            // Rust: nested-tuple tag fix (item 1); the frozen Python
+            // translator has the same bug and emits the contradictory
+            // `inp.tag == 1 && inp.tag == 2` condition.
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "tag_two",
+            src: format!("{}/exam/tag_two/tag_two.esa", REPO),
+            golden: format!("{}/exam/tag_two/golden.txt", REPO),
+            gen_dir: format!("{}/exam/tag_two/gen", REPO),
+            // Rust: per-function clause_conds fix (item 1); Python
+            // shares the shared-slot bug, so its output drops f's
+            // LenEq/HeadEq conditions.
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "clauses_guard",
+            src: format!("{}/exam/clauses_guard/clauses_guard.esa", REPO),
+            golden: format!("{}/exam/clauses_guard/golden.txt", REPO),
+            gen_dir: format!("{}/exam/clauses_guard/gen", REPO),
+            // Rust: `=:=` guard (item 2); the frozen Python parser
+            // cannot parse `=:=` (same trailing-space quirk the Rust
+            // parser had before this gate's fix).
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "case_deep",
+            src: format!("{}/exam/case_deep/case_deep.esa", REPO),
+            golden: format!("{}/exam/case_deep/golden.txt", REPO),
+            gen_dir: format!("{}/exam/case_deep/gen", REPO),
+            // Rust: case deep tuple/list patterns (item 2); Python
+            // refuses them 4014.
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "fun_lists",
+            src: format!("{}/exam/fun_lists/fun_lists.esa", REPO),
+            golden: format!("{}/exam/fun_lists/golden.txt", REPO),
+            gen_dir: format!("{}/exam/fun_lists/gen", REPO),
+            // Rust: lists:map/2 + lists:filter/2 (item 3); Python
+            // refuses them 4010.
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "fun_capture",
+            src: format!("{}/exam/fun_capture/fun_capture.esa", REPO),
+            golden: format!("{}/exam/fun_capture/golden.txt", REPO),
+            gen_dir: format!("{}/exam/fun_capture/gen", REPO),
+            // Rust: `fun name/arity` capture (item 3); Python refuses
+            // the capture 4007 (and 4011 for the uncaptured function).
+            baseline: Baseline::Rust,
+        },
+        Case {
+            name: "comp_basic",
+            src: format!("{}/exam/comp_basic/comp_basic.esa", REPO),
+            golden: format!("{}/exam/comp_basic/golden.txt", REPO),
+            gen_dir: format!("{}/exam/comp_basic/gen", REPO),
+            baseline: Baseline::Python,
+        },
+        Case {
+            name: "comp_sum",
+            src: format!("{}/exam/comp_sum/comp_sum.esa", REPO),
+            golden: format!("{}/exam/comp_sum/golden.txt", REPO),
+            gen_dir: format!("{}/exam/comp_sum/gen", REPO),
+            baseline: Baseline::Python,
         },
     ]
 }
@@ -277,14 +382,23 @@ fn check_case(c: &Case) -> (bool, String) {
             format!("esa translate failed rc={}: {}", rc, out.trim().chars().take(300).collect::<String>()),
         );
     }
-    // byte-compare against the frozen Python baseline
-    let baseline_path = format!("{}/esa/py-baseline/{}.sla", REPO, c.name);
+    // byte-compare against the baseline (Python or reviewed Rust)
+    let (baseline_path, baseline_label) = match c.baseline {
+        Baseline::Python => (
+            format!("{}/esa/py-baseline/{}.sla", REPO, c.name),
+            "Python baseline",
+        ),
+        Baseline::Rust => (
+            format!("{}/esa/expected-rust/{}.sla", REPO, c.name),
+            "Rust expected output",
+        ),
+    };
     let baseline = match fs::read_to_string(&baseline_path) {
         Ok(b) => b,
         Err(e) => {
             return (
                 false,
-                format!("cannot read Python baseline {}: {}", baseline_path, e),
+                format!("cannot read {} {}: {}", baseline_label, baseline_path, e),
             );
         }
     };
@@ -295,7 +409,11 @@ fn check_case(c: &Case) -> (bool, String) {
     if rust_text != baseline {
         return (
             false,
-            format!("diff vs Python baseline:\n{}", first_diff(&rust_text, &baseline)),
+            format!(
+                "diff vs {}:\n{}",
+                baseline_label,
+                first_diff(&rust_text, &baseline)
+            ),
         );
     }
     let sa = sa_bin();
@@ -335,11 +453,18 @@ fn check_case(c: &Case) -> (bool, String) {
         Ok(g) => g,
         Err(e) => return (false, format!("cannot read golden: {}", e)),
     };
+    let baseline_ok_msg = match c.baseline {
+        Baseline::Python => "diff vs Python baseline byte-identical",
+        Baseline::Rust => "diff vs Rust expected output byte-identical",
+    };
     if c.name == "a_temp" {
         if norm_f64(&out) == norm_f64(&golden) {
             return (
                 true,
-                "diff vs Python baseline byte-identical; @test ok, stdout matches golden after G1 f64 normalisation".to_string(),
+                format!(
+                    "{}; @test ok, stdout matches golden after G1 f64 normalisation",
+                    baseline_ok_msg
+                ),
             );
         }
         return (
@@ -351,7 +476,10 @@ fn check_case(c: &Case) -> (bool, String) {
         if norm_binary(&golden) == out {
             return (
                 true,
-                "diff vs Python baseline byte-identical; @test ok, stdout matches golden after G4 binary normalisation".to_string(),
+                format!(
+                    "{}; @test ok, stdout matches golden after G4 binary normalisation",
+                    baseline_ok_msg
+                ),
             );
         }
         return (
@@ -362,7 +490,7 @@ fn check_case(c: &Case) -> (bool, String) {
     if out == golden {
         return (
             true,
-            "diff vs Python baseline byte-identical; @test ok, stdout byte-identical to golden".to_string(),
+            format!("{}; @test ok, stdout byte-identical to golden", baseline_ok_msg),
         );
     }
     (
