@@ -181,3 +181,4 @@
 - 残留核查（2026-11-30 16:11 CST，全仓 grep）：无残留 eta 字样与 eta- 引用；仅剩的 eta 子串是 translator/erl2sla.py 内的 getattr 等英文单词、.sa_cache 生成缓存与 target/ 构建产物，均非 eta 引用，不动。
 - Python 冻结参照未动：translator/、run_exam.py、run_neg.py 内容未变；py-baseline 8 个文件内容未变，仅随目录改名移至 esa/py-baseline/。
 - 验证（2026-11-30 16:12-16:13 CST，25027）：cargo build --offline 零警告；esa-check exam 11/11 通过（Rust .sla 与 Python 基线逐字节一致）；esa-check neg 17/17 按 EXPECTED.md 的码拒绝；每文件仍 ≤700 行（最大 fnlower.rs 674 行）。
+- 提交：5b8ee85（rename eta -> esa per user ruling #24452；58 个文件，208 行增、200 行删）。
