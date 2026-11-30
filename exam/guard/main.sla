@@ -1,0 +1,65 @@
+@import "sa_std/io/print.sai"
+@import "sa_std/fmt.sai"
+
+// guard：is_integer + 比较守卫，多子句优先级。
+// 直译说明：Erlang 动态类型无落点，grade 用 (is_int, s) 双参数表示
+// 「值 + 是否整数」；grade(2.5) 一例传 is_int=false。子句顺序即优先级。
+fn grade(is_int: bool, s: i64) -> i64 {
+    if is_int {
+        if s >= 90 {
+            return 1;
+        };
+        if s >= 60 {
+            return 2;
+        };
+        return 3;
+    };
+    return 0;
+}
+
+fn sign(x: i64) -> i64 {
+    if x > 0 {
+        return 1;
+    };
+    if x == 0 {
+        return 0;
+    };
+    return -1;
+}
+
+fn print_grade(g: i64) -> i64 {
+    if g == 1 {
+        println("a");
+    };
+    if g == 2 {
+        println("b");
+    };
+    if g == 3 {
+        println("c");
+    };
+    if g == 0 {
+        println("invalid");
+    };
+    return 0;
+}
+
+fn main() -> i32 {
+    print_grade(grade(true, 95));
+    print_grade(grade(true, 70));
+    print_grade(grade(true, 30));
+    print_grade(grade(false, 0));
+    println("{}", sign(5));
+    println("{}", sign(0));
+    println("{}", sign(-3));
+    return 0;
+}
+
+@test "guard clauses"() {
+    if grade(true, 95) != 1 { panic(411); };
+    if grade(true, 70) != 2 { panic(412); };
+    if grade(true, 30) != 3 { panic(413); };
+    if grade(false, 0) != 0 { panic(414); };
+    if sign(5) != 1 { panic(415); };
+    if sign(0) != 0 { panic(416); };
+    if sign(-3) != -1 { panic(417); };
+}

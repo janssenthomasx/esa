@@ -38,3 +38,14 @@
   已修好。
 - sim/sample_pingpong.sla：探针乙样本改写为模拟骨架用法；
   @test 通过；build-exe 输出与 golden-pingpong.txt 逐字节一致（CMP-OK）。
+
+### 段 3：语料扩容（2026-11-30 13:11–13:14 CST）
+
+- exam/ 新扩 5 例，全部 @test 通过、build-exe 输出与金样逐字节一致：
+  match_depth（模式匹配深度）、guard（guard 子句）、list_ops（列表）、
+  binary2（二进制扩展）、error_map（错误处理映射）。加探针 3 例共 8 例。
+- 经验两条：(1) SLA while 闭合花括号后不加 `;`（初版报 UnexpectedToken）；
+  (2) Erlang ~p 元组/列表逗号后无空格，SLA 格式串须照此写（初版三例
+  因此 DIFF，已修）。(3) binary2 的负载 "hello" 受 G4 所限暂用字面量
+  打印，字节内容由 @test 逐项断言，缺口在 README 登记。
+- docs/G2-WORKAROUND.md：G2 绕开写法（定长数组 + struct 返回）标明。

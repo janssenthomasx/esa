@@ -1,0 +1,69 @@
+@import "sa_std/io/print.sai"
+@import "sa_std/fmt.sai"
+
+// error_map：{ok,V} | {error,Reason} 元组 + try/catch。
+// 直译说明：Erlang 错误元组 -> struct Res{ok, v, err}，err 编码：
+//   0=无错，1=zero_div，2=not_found，3=badarith。
+// try 1 div 0 catch -> SLA 无异常原语，改写为先判除数为零再走
+//   捕获分支（语义等价：同值、同分支）；此改写在 README 中登记。
+// 打印用 "{ok,{}}" / "{error,zero_div}" 等格式串还原元组文本。
+struct Res {
+    ok: bool,
+    v: i64,
+    err: i64,
+}
+
+fn div_safe(a: i64, b: i64) -> Res {
+    if b == 0 {
+        return Res { ok: false, v: 0, err: 1 };
+    };
+    return Res { ok: true, v: a / b, err: 0 };
+}
+
+fn lookup(k: i64) -> Res {
+    if k == 1 {
+        return Res { ok: true, v: 1, err: 0 };
+    };
+    if k == 2 {
+        return Res { ok: true, v: 2, err: 0 };
+    };
+    return Res { ok: false, v: 0, err: 2 };
+}
+
+fn print_res(r: Res) -> i64 {
+    if r.ok {
+        println("{ok,{}}", r.v);
+    };
+    if r.err == 1 {
+        println("{error,zero_div}");
+    };
+    if r.err == 2 {
+        println("{error,not_found}");
+    };
+    return 0;
+}
+
+fn main() -> i32 {
+    print_res(div_safe(10, 2));
+    print_res(div_safe(10, 0));
+    print_res(lookup(1));
+    print_res(lookup(99));
+    let caught = div_safe(1, 0);
+    if caught.err == 1 {
+        println("{caught,badarith}");
+    };
+    return 0;
+}
+
+@test "error map"() {
+    let r1 = div_safe(10, 2);
+    if !r1.ok { panic(441); };
+    if r1.v != 5 { panic(442); };
+    let r2 = div_safe(10, 0);
+    if r2.ok { panic(443); };
+    if r2.err != 1 { panic(444); };
+    let r3 = lookup(1);
+    if r3.v != 1 { panic(445); };
+    let r4 = lookup(99);
+    if r4.err != 2 { panic(446); };
+}

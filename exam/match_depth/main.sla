@@ -1,0 +1,81 @@
+@import "sa_std/io/print.sai"
+@import "sa_std/fmt.sai"
+
+// match_depth：三层嵌套模式匹配（元组 -> 元组 -> 列表头）。
+// 直译说明：Erlang 元组/列表无直接落点，用 struct + 定长数组表示：
+//   In { tag: 1={ok,{X,[...]}} / 2={error,_} / 3=其它，x: X，
+//        head: 列表内容，n: 列表长度 }；子句顺序即 Erlang 子句顺序，
+//   guard（X > 10）-> if。输出用 "{deep,{}}" 等格式串逐字节还原元组文本。
+struct In {
+    tag: i64,
+    x: i64,
+    head: [i64; 4],
+    n: i64,
+}
+
+struct ClassOut {
+    tag: i64,
+    v: i64,
+}
+
+fn classify(inp: In) -> ClassOut {
+    if inp.tag == 1 {
+        if inp.n > 0 {
+            if inp.x > 10 {
+                return ClassOut { tag: 1, v: inp.x + inp.head[0] };
+            };
+        };
+        if inp.n == 0 {
+            return ClassOut { tag: 2, v: inp.x };
+        };
+        if inp.n == 1 {
+            return ClassOut { tag: 3, v: inp.x };
+        };
+    };
+    if inp.tag == 2 {
+        return ClassOut { tag: 4, v: 0 };
+    };
+    return ClassOut { tag: 5, v: 0 };
+}
+
+fn print_class(r: ClassOut) -> i64 {
+    if r.tag == 1 {
+        println("{deep,{}}", r.v);
+    };
+    if r.tag == 2 {
+        println("{shallow,{}}", r.v);
+    };
+    if r.tag == 3 {
+        println("{one,{}}", r.v);
+    };
+    if r.tag == 4 {
+        println("{err,{}}", r.v);
+    };
+    if r.tag == 5 {
+        println("unknown");
+    };
+    return 0;
+}
+
+fn main() -> i32 {
+    print_class(classify(In { tag: 1, x: 15, head: [3, 4, 0, 0], n: 2 }));
+    print_class(classify(In { tag: 1, x: 5, head: [0, 0, 0, 0], n: 0 }));
+    print_class(classify(In { tag: 1, x: 7, head: [9, 0, 0, 0], n: 1 }));
+    print_class(classify(In { tag: 2, x: 0, head: [0, 0, 0, 0], n: 0 }));
+    print_class(classify(In { tag: 3, x: 42, head: [0, 0, 0, 0], n: 0 }));
+    return 0;
+}
+
+@test "match depth"() {
+    let r1 = classify(In { tag: 1, x: 15, head: [3, 4, 0, 0], n: 2 });
+    if r1.tag != 1 { panic(401); };
+    if r1.v != 18 { panic(402); };
+    let r2 = classify(In { tag: 1, x: 5, head: [0, 0, 0, 0], n: 0 });
+    if r2.tag != 2 { panic(403); };
+    let r3 = classify(In { tag: 1, x: 7, head: [9, 0, 0, 0], n: 1 });
+    if r3.tag != 3 { panic(404); };
+    let r4 = classify(In { tag: 2, x: 0, head: [0, 0, 0, 0], n: 0 });
+    if r4.tag != 4 { panic(405); };
+    let r5 = classify(In { tag: 3, x: 42, head: [0, 0, 0, 0], n: 0 });
+    if r5.tag != 5 { panic(406); };
+}

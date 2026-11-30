@@ -1,0 +1,58 @@
+@import "sa_std/io/print.sai"
+@import "sa_std/fmt.sai"
+
+// list_ops：列表推导（map+filter）、求和、折叠、长度。
+// 直译说明：Erlang 列表推导 -> 下标循环 + 定长数组收集；
+// lists:sum / foldl -> 递归或 while 累加；length -> 数组长度常量。
+fn main() -> i32 {
+    let l = [1, 2, 3, 4, 5];
+    let out = [0, 0, 0, 0, 0];
+    let m = 0;
+    let i = 0;
+    while i < 5 {
+        if l[i] % 2 == 1 {
+            out[m] = l[i] * 2;
+            m = m + 1;
+        };
+        i = i + 1;
+    }
+    println("[{},{},{}]", out[0], out[1], out[2]);
+    let s = 0;
+    let j = 0;
+    while j < 5 {
+        if l[j] > 2 {
+            s = s + l[j];
+        };
+        j = j + 1;
+    }
+    println("{}", s);
+    let f = 0;
+    let k = 0;
+    while k < 5 {
+        f = f + l[k];
+        k = k + 1;
+    }
+    println("{}", f);
+    println("{}", 5);
+    return 0;
+}
+
+@test "list ops"() {
+    let l = [1, 2, 3, 4, 5];
+    let s = 0;
+    let j = 0;
+    while j < 5 {
+        if l[j] > 2 {
+            s = s + l[j];
+        };
+        j = j + 1;
+    }
+    if s != 12 { panic(421); };
+    let f = 0;
+    let k = 0;
+    while k < 5 {
+        f = f + l[k];
+        k = k + 1;
+    }
+    if f != 15 { panic(422); };
+}
