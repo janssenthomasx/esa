@@ -1,0 +1,96 @@
+@import "sa_std/io/print.sai"
+@import "sa_std/fmt.sai"
+
+// SIMULATED ACTOR — SEQUENTIAL ONLY, NOT TRUE CONCURRENCY.
+// 探针乙样本（b_actor）改写为 sim/actor_sim.sla 的邮箱模拟骨架用法。
+// 本文件为自包含样本（邮箱逻辑内联；规范复用件见 actor_sim.sla）。
+// 金样：探针 golden-b.txt（pong/ping x3 + done），逐字节比对。
+
+const MSG_PING: i64 = 0;
+const MSG_PONG: i64 = 1;
+
+fn sim_diag() -> String {
+    return "SIMULATED ACTOR — SEQUENTIAL ONLY, NOT TRUE CONCURRENCY (gate0 sim)";
+}
+
+fn sim_diag_code() -> i64 {
+    return 3001;
+}
+
+struct SimMailbox {
+    q: [i64; 64],
+    head: i64,
+    tail: i64,
+}
+
+struct RecvOut {
+    mb: SimMailbox,
+    msg: i64,
+}
+
+fn sim_mailbox_new() -> SimMailbox {
+    return SimMailbox { q: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], head: 0, tail: 0 };
+}
+
+// SEQ-SIM：Pid ! Msg -> 入队（丢失异步投递与跨进程语义）。
+fn sim_send(mb: SimMailbox, msg: i64) -> SimMailbox {
+    mb.q[mb.tail] = msg;
+    mb.tail = mb.tail + 1;
+    return mb;
+}
+
+// SEQ-SIM：receive -> 按入队顺序出队（丢失选择性接收与 after 超时；
+// 空队列 msg 为 -1，不阻塞）。struct 按值传递，head 前进随返回值带回。
+fn sim_recv(mb: SimMailbox) -> RecvOut {
+    if mb.head >= mb.tail {
+        return RecvOut { mb: mb, msg: -1 };
+    };
+    let m = mb.q[mb.head];
+    mb.head = mb.head + 1;
+    return RecvOut { mb: mb, msg: m };
+}
+
+// SEQ-SIM：pong 进程的 receive 循环 -> 顺序出队处理。
+// 每收到 ping 打印 pong 并回 pong；n 轮后停。
+fn pong_loop(pong_mb: SimMailbox, ping_mb: SimMailbox, n: i64) -> SimMailbox {
+    if n <= 0 {
+        return ping_mb;
+    };
+    let r = sim_recv(pong_mb);
+    pong_mb = r.mb;
+    if r.msg == MSG_PING {
+        println("pong");
+        ping_mb = sim_send(ping_mb, MSG_PONG);
+    };
+    return pong_loop(pong_mb, ping_mb, n - 1);
+}
+
+// SEQ-SIM：ping 进程 -> 顺序发 ping、等 pong。
+fn ping_loop(pong_mb: SimMailbox, ping_mb: SimMailbox, n: i64) -> i64 {
+    if n <= 0 {
+        return 0;
+    };
+    pong_mb = sim_send(pong_mb, MSG_PING);
+    ping_mb = pong_loop(pong_mb, ping_mb, 1);
+    let r = sim_recv(ping_mb);
+    ping_mb = r.mb;
+    if r.msg == MSG_PONG {
+        println("ping");
+    };
+    return ping_loop(pong_mb, ping_mb, n - 1);
+}
+
+fn main() -> i32 {
+    let pong_mb = sim_mailbox_new();
+    let ping_mb = sim_mailbox_new();
+    ping_loop(pong_mb, ping_mb, 3);
+    println("done");
+    return 0;
+}
+
+@test "sim pingpong three rounds"() {
+    let pong_mb = sim_mailbox_new();
+    let ping_mb = sim_mailbox_new();
+    if ping_loop(pong_mb, ping_mb, 3) != 0 { panic(311); };
+    if sim_diag_code() != 3001 { panic(312); };
+}

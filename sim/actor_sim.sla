@@ -1,0 +1,79 @@
+@import "sa_std/io/print.sai"
+@import "sa_std/fmt.sai"
+
+// SIMULATED ACTOR — SEQUENTIAL ONLY, NOT TRUE CONCURRENCY.
+// 顺序模拟子集（门 0 口径，#24006 混合门）：spawn/send/receive 全部
+// 直译为顺序调用 + 显式邮箱队列。并发、邮箱选择性接收、进程隔离、
+// 链接/监控语义全部丢失；见 sim/README.md「丢失的语义」。
+// 底座 actor 原语就绪后，前端再切换、模拟子集降为兼容层.
+
+// 消息码：0 = ping，1 = pong。真 actor 的消息是任意 Erlang 项，
+// 模拟子集只覆盖 i64 码（超出的记 expect.refused）。
+const MSG_PING: i64 = 0;
+const MSG_PONG: i64 = 1;
+
+// 诊断：模拟标注，供测试/报告/诊断通道原样展示。
+// sim_diag_code 固定 3001（G3 顺序模拟）。
+fn sim_diag() -> String {
+    return "SIMULATED ACTOR — SEQUENTIAL ONLY, NOT TRUE CONCURRENCY (gate0 sim)";
+}
+
+fn sim_diag_code() -> i64 {
+    return 3001;
+}
+
+struct SimMailbox {
+    q: [i64; 64],
+    head: i64,
+    tail: i64,
+}
+
+struct RecvOut {
+    mb: SimMailbox,
+    msg: i64,
+}
+
+fn sim_mailbox_new() -> SimMailbox {
+    return SimMailbox { q: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], head: 0, tail: 0 };
+}
+
+// SEQ-SIM：Pid ! Msg -> 入队。丢失：异步投递、跨进程投递、
+// 发送方不阻塞的语义（此处调用方与接收方是同一顺序流）。
+fn sim_send(mb: SimMailbox, msg: i64) -> SimMailbox {
+    mb.q[mb.tail] = msg;
+    mb.tail = mb.tail + 1;
+    return mb;
+}
+
+// SEQ-SIM：receive -> 按入队顺序出队。丢失：选择性接收、
+// after 超时、阻塞等待（队列空时 msg 为 -1，不阻塞）。
+// 注意：SLA struct 按值传递，head 前进必须随返回值带回，
+// 故 sim_recv 返回 RecvOut{mb, msg}，调用方必须接回 mb。
+fn sim_recv(mb: SimMailbox) -> RecvOut {
+    if mb.head >= mb.tail {
+        return RecvOut { mb: mb, msg: -1 };
+    };
+    let m = mb.q[mb.head];
+    mb.head = mb.head + 1;
+    return RecvOut { mb: mb, msg: m };
+}
+
+fn sim_len(mb: SimMailbox) -> i64 {
+    return mb.tail - mb.head;
+}
+
+@test "sim mailbox fifo"() {
+    let mb = sim_mailbox_new();
+    mb = sim_send(mb, MSG_PING);
+    mb = sim_send(mb, MSG_PONG);
+    if sim_len(mb) != 2 { panic(301); };
+    let r1 = sim_recv(mb);
+    mb = r1.mb;
+    if r1.msg != MSG_PING { panic(302); };
+    let r2 = sim_recv(mb);
+    mb = r2.mb;
+    if r2.msg != MSG_PONG { panic(303); };
+    let r3 = sim_recv(mb);
+    if r3.msg != -1 { panic(304); };
+    if sim_diag_code() != 3001 { panic(305); };
+}

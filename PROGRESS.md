@@ -14,7 +14,7 @@
 - fail-before / pass-after 语料备好：g1/fail_before/、g1/pass_after/，
   fail-before 已实测复现（见 g1/fail_before/actual.stdout 与 DIFF）。
 - G1 定层结论已于 2026-11-30 13:08 CST 经中继私信 muse，
-  中继消息号 #_____（见下）。
+  中继消息号 #24022（2026-11-30 13:08 CST，history 一次成功）。
 
 ## 进行中
 
