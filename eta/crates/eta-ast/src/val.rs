@@ -1,0 +1,169 @@
+//! Lowered values and function info (mirrors Python Val / FnInfo).
+use crate::ty::Ty;
+use crate::value::Value;
+use crate::ast::FnKey;
+
+/// Code of a lowered value: a plain string, a list pair (array, len),
+/// or a byte-slice triple (array, offset, len). Mirrors Python, where
+/// Val.code is a str or a 2-/3-tuple of strs.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Code {
+    Str(String),
+    Pair(String, String),
+    Slice(String, String, String),
+}
+
+impl Code {
+    pub fn as_str(&self) -> &str {
+        match self {
+            Code::Str(s) => s,
+            _ => panic!("Val.code is not a plain string"),
+        }
+    }
+    pub fn pair(&self) -> (&str, &str) {
+        match self {
+            Code::Pair(a, b) => (a, b),
+            _ => panic!("Val.code is not a list pair"),
+        }
+    }
+    pub fn slice(&self) -> (&str, &str, &str) {
+        match self {
+            Code::Slice(a, b, c) => (a, b, c),
+            _ => panic!("Val.code is not a byte slice"),
+        }
+    }
+    pub fn is_pair(&self) -> bool {
+        matches!(self, Code::Pair(_, _))
+    }
+    pub fn is_slice(&self) -> bool {
+        matches!(self, Code::Slice(_, _, _))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Val {
+    pub code: Code,
+    pub ty: Ty,
+    pub statik: Option<Value>,
+}
+
+impl Val {
+    pub fn new(code: Code, ty: Ty, statik: Option<Value>) -> Val {
+        Val { code, ty, statik }
+    }
+    pub fn str(code: String, ty: Ty, statik: Option<Value>) -> Val {
+        Val { code: Code::Str(code), ty, statik }
+    }
+    /// The rendered code as a plain string (only for Str codes).
+    pub fn code_str(&self) -> &str {
+        self.code.as_str()
+    }
+}
+
+/// One struct field: (name, type, path). Mirrors Python's mutable
+/// [name, type, path] field lists.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Field {
+    pub name: String,
+    pub ty: Option<Ty>,
+    pub path: Vec<PathStep>,
+}
+
+/// A path step into a value: ('idx', i) / ('list',) / ('len',) /
+/// ('headidx', j) in Python.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PathStep {
+    Idx(usize),
+    List,
+    Len,
+    HeadIdx(usize),
+}
+
+/// A match condition registered by _pattern_conds.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Cond {
+    Tag(i64),
+    LenEq(String, i64),
+    LenGe(String, i64),
+    HeadEq(String, usize, Value),
+    HeadAtomEq(String, usize, String),
+    LitEq(String, Value),
+    AtomEq(String, String),
+}
+
+/// A varmap entry: ('whole', ...) or ('head', field, index, elem type).
+#[derive(Debug, Clone, PartialEq)]
+pub enum VarMapEntry {
+    Whole,
+    Head(String, usize, Ty),
+}
+
+/// Function info (mirrors Python FnInfo plus its dynamic attributes).
+#[derive(Debug, Clone)]
+pub struct FnInfo {
+    pub key: FnKey,
+    pub kind: String,
+    pub param_types: Vec<Ty>,
+    pub ret_type: Option<Ty>,
+    pub in_struct: Option<String>,
+    pub out_struct: Option<String>,
+    /// Result-atom codes, in first-seen order.
+    pub atom_codes: Vec<(String, i64)>,
+    /// param idx -> "is_integer" / "is_float" (dual params).
+    pub is_int_param: Vec<(usize, String)>,
+    pub actor: bool,
+    /// out_scheme: "atom" | "res" | "tagged" | "plain" | "scalar".
+    pub out_scheme: Option<String>,
+    /// Input-atom codes (call sites + case patterns share codes).
+    pub input_atom_codes: Vec<(String, i64)>,
+    pub other_atom_code: i64,
+    pub tag_atoms: Vec<String>,
+    pub other_tag: i64,
+    pub clause_varmaps: Vec<Vec<(String, VarMapEntry)>>,
+    pub in_fields: Vec<Field>,
+}
+
+impl FnInfo {
+    pub fn new(key: FnKey) -> FnInfo {
+        FnInfo {
+            key,
+            kind: String::new(),
+            param_types: Vec::new(),
+            ret_type: None,
+            in_struct: None,
+            out_struct: None,
+            atom_codes: Vec::new(),
+            is_int_param: Vec::new(),
+            actor: false,
+            out_scheme: None,
+            input_atom_codes: Vec::new(),
+            other_atom_code: 1,
+            tag_atoms: Vec::new(),
+            other_tag: 1,
+            clause_varmaps: Vec::new(),
+            in_fields: Vec::new(),
+        }
+    }
+    pub fn is_int_param(&self, j: usize) -> Option<&str> {
+        self.is_int_param
+            .iter()
+            .find(|(k, _)| *k == j)
+            .map(|(_, v)| v.as_str())
+    }
+    pub fn atom_code(&self, name: &str) -> Option<i64> {
+        self.atom_codes
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, c)| *c)
+    }
+    pub fn input_atom_code(&self, name: &str) -> i64 {
+        match self
+            .input_atom_codes
+            .iter()
+            .find(|(n, _)| n == name)
+        {
+            Some((_, c)) => *c,
+            None => self.other_atom_code,
+        }
+    }
+}

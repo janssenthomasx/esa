@@ -1,0 +1,150 @@
+//! AST nodes (mirrors Python dict nodes with a 'k' key).
+/// A function key: (name, arity).
+pub type FnKey = (String, usize);
+
+/// Binary segment size: None, a literal, or a variable.
+#[derive(Debug, Clone, PartialEq)]
+pub enum BinSize {
+    None,
+    Lit(i64),
+    Var(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Node {
+    Int(i64),
+    Float(f64),
+    Atom(String),
+    Var(String),
+    /// String literal expression ("...").
+    Str(String),
+    /// String literal in a pattern / binary segment ("..." as bytes).
+    BinStr(String),
+    Tuple(Vec<Node>),
+    List {
+        items: Vec<Node>,
+        tail: Option<Box<Node>>,
+    },
+    Bin {
+        segs: Vec<Node>,
+    },
+    /// Binary segment: value expr, size, type.
+    BinSeg {
+        e: Box<Node>,
+        size: BinSize,
+        typ: String,
+    },
+    Call {
+        module: Option<String>,
+        name: String,
+        args: Vec<Node>,
+    },
+    BinOp {
+        op: String,
+        l: Box<Node>,
+        r: Box<Node>,
+    },
+    UnOp {
+        op: String,
+        e: Box<Node>,
+    },
+    Case {
+        expr: Box<Node>,
+        clauses: Vec<CaseClause>,
+    },
+    Match {
+        pat: Box<Node>,
+        expr: Box<Node>,
+    },
+    Comp {
+        expr: Box<Node>,
+        gens: Vec<(Option<Node>, Node)>,
+    },
+    Fun {
+        params: Vec<Node>,
+        body: Vec<Node>,
+    },
+    FunRef {
+        name: String,
+        arity: i64,
+    },
+    Receive {
+        clauses: Vec<CaseClause>,
+    },
+    Try {
+        body: Vec<Node>,
+        catch_body: Vec<Node>,
+    },
+    Send {
+        to: Box<Node>,
+        msg: Box<Node>,
+    },
+    Begin {
+        body: Vec<Node>,
+    },
+    /// Synthetic node: the recursive call replaced in listrec lowering.
+    Acc,
+}
+
+impl Node {
+    /// The Python 'k' tag, for error messages.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Node::Int(_) => "int",
+            Node::Float(_) => "float",
+            Node::Atom(_) => "atom",
+            Node::Var(_) => "var",
+            Node::Str(_) => "str",
+            Node::BinStr(_) => "binstr",
+            Node::Tuple(_) => "tuple",
+            Node::List { .. } => "list",
+            Node::Bin { .. } => "bin",
+            Node::BinSeg { .. } => "binseg",
+            Node::Call { .. } => "call",
+            Node::BinOp { .. } => "binop",
+            Node::UnOp { .. } => "unop",
+            Node::Case { .. } => "case",
+            Node::Match { .. } => "match",
+            Node::Comp { .. } => "comp",
+            Node::Fun { .. } => "fun",
+            Node::FunRef { .. } => "funref",
+            Node::Receive { .. } => "receive",
+            Node::Try { .. } => "try",
+            Node::Send { .. } => "send",
+            Node::Begin { .. } => "begin",
+            Node::Acc => "acc",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CaseClause {
+    pub pat: Node,
+    pub guard: Option<Vec<Node>>,
+    pub body: Vec<Node>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FnClause {
+    pub name: String,
+    pub args: Vec<Node>,
+    pub guard: Option<Vec<Node>>,
+    pub body: Vec<Node>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Module {
+    pub name: Option<String>,
+    pub exports: Vec<(String, i64)>,
+    /// Functions in source order.
+    pub funcs: Vec<(FnKey, Vec<FnClause>)>,
+}
+
+impl Module {
+    pub fn get_func(&self, key: &FnKey) -> Option<&Vec<FnClause>> {
+        self.funcs.iter().find(|(k, _)| k == key).map(|(_, c)| c)
+    }
+    pub fn has_func(&self, key: &FnKey) -> bool {
+        self.get_func(key).is_some()
+    }
+}

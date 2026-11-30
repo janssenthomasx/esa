@@ -1,0 +1,150 @@
+//! Runtime values of the constant evaluator (mirrors Python values:
+//! int, float, ('atom', name), ('tuple', [v]), list, bytes,
+//! ('fun', params, body, env)). True/false are Atom values.
+use crate::diag::Refusal;
+use crate::ty::{join_types, Ty};
+use crate::ast::Node;
+use std::collections::HashMap;
+
+pub type Env = HashMap<String, Value>;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Value {
+    Int(i64),
+    Float(f64),
+    Atom(String),
+    Tuple(Vec<Value>),
+    List(Vec<Value>),
+    Bytes(Vec<u8>),
+    Fun(Vec<Node>, Vec<Node>, Env),
+}
+
+pub fn is_true(v: &Value) -> bool {
+    matches!(v, Value::Atom(s) if s == "true")
+}
+
+pub fn atom(name: &str) -> Value {
+    Value::Atom(name.to_string())
+}
+
+/// ev_num: numbers pass through, anything else is a refusal.
+pub fn ev_num(v: &Value) -> Result<Value, Refusal> {
+    match v {
+        Value::Int(_) | Value::Float(_) => Ok(v.clone()),
+        _ => Err(Refusal::new("4012", "not a number in constant evaluation".to_string())),
+    }
+}
+
+pub fn as_f64(v: &Value) -> f64 {
+    match v {
+        Value::Int(i) => *i as f64,
+        Value::Float(f) => *f,
+        _ => 0.0,
+    }
+}
+
+/// int(v): Python int() truncates toward zero.
+pub fn as_i64(v: &Value) -> i64 {
+    match v {
+        Value::Int(i) => *i,
+        Value::Float(f) => *f as i64,
+        _ => 0,
+    }
+}
+
+/// ev_eq mirrors Python ev_eq (Erlang == semantics).
+pub fn ev_eq(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Int(x), Value::Int(y)) => x == y,
+        (Value::Float(x), Value::Float(y)) => x == y,
+        (Value::Int(x), Value::Float(y)) => (*x as f64) == *y,
+        (Value::Float(x), Value::Int(y)) => *x == (*y as f64),
+        (Value::Atom(x), Value::Atom(y)) => x == y,
+        (Value::Tuple(x), Value::Tuple(y)) => {
+            x.len() == y.len() && x.iter().zip(y.iter()).all(|(u, v)| ev_eq(u, v))
+        }
+        (Value::List(x), Value::List(y)) => {
+            x.len() == y.len() && x.iter().zip(y.iter()).all(|(u, v)| ev_eq(u, v))
+        }
+        (Value::Bytes(x), Value::Bytes(y)) => x == y,
+        _ => false,
+    }
+}
+
+/// type_of_value mirrors Python type_of_value.
+pub fn type_of_value(v: &Value) -> Result<Ty, Refusal> {
+    match v {
+        Value::Int(_) => Ok(Ty::I64),
+        Value::Float(_) => Ok(Ty::F64),
+        Value::Atom(_) => Ok(Ty::Atom),
+        Value::List(items) => {
+            if items.is_empty() {
+                return Ok(Ty::List(Box::new(Ty::I64), 0));
+            }
+            let mut et = type_of_value(&items[0])?;
+            for x in &items[1..] {
+                et = join_types(&et, &type_of_value(x)?)?;
+            }
+            Ok(Ty::List(Box::new(et), items.len()))
+        }
+        Value::Tuple(items) => {
+            let mut ts = Vec::new();
+            for x in items {
+                ts.push(type_of_value(x)?);
+            }
+            Ok(Ty::TupleVal(ts))
+        }
+        Value::Bytes(_) => Ok(Ty::Bytes),
+        Value::Fun(_, _, _) => Err(Refusal::new(
+            "4012",
+            format!("cannot type value {:?}", v),
+        )),
+    }
+}
+
+/// render_erlang mirrors Python render_erlang (~p rendering).
+pub fn render_erlang(v: &Value) -> Result<String, Refusal> {
+    match v {
+        Value::Int(i) => Ok(i.to_string()),
+        Value::Float(f) => Ok(crate::ty::py_repr_f64(*f)),
+        Value::Atom(name) => Ok(name.clone()),
+        Value::Tuple(items) => {
+            let parts: Result<Vec<String>, Refusal> =
+                items.iter().map(render_erlang).collect();
+            Ok(format!("{{{}}}", parts?.join(",")))
+        }
+        Value::List(items) => {
+            if !items.is_empty()
+                && items
+                    .iter()
+                    .all(|x| matches!(x, Value::Int(i) if (32..=126).contains(i)))
+            {
+                let mut s: String = items
+                    .iter()
+                    .map(|x| match x {
+                        Value::Int(i) => (*i as u8) as char,
+                        _ => '?',
+                    })
+                    .collect();
+                s = s.replace('\\', "\\\\").replace('"', "\\\"");
+                return Ok(format!("\"{}\"", s));
+            }
+            let parts: Result<Vec<String>, Refusal> =
+                items.iter().map(render_erlang).collect();
+            Ok(format!("[{}]", parts?.join(",")))
+        }
+        Value::Bytes(bytes) => {
+            if let Ok(s) = std::str::from_utf8(bytes) {
+                if s.chars().all(|c| (32..=126).contains(&(c as u32))) {
+                    return Ok(format!("<<\"{}\">>", s));
+                }
+            }
+            let parts: Vec<String> = bytes.iter().map(|b| b.to_string()).collect();
+            Ok(format!("<<{}>>", parts.join(",")))
+        }
+        Value::Fun(_, _, _) => Err(Refusal::new(
+            "4012",
+            format!("cannot render value {:?}", v),
+        )),
+    }
+}

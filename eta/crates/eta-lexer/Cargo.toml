@@ -1,0 +1,7 @@
+[package]
+name = "eta-lexer"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+eta-ast = { path = "../eta-ast" }

@@ -1,0 +1,452 @@
+//! eta-check: gate-1 exam + negative runner (Rust port of
+//! translator/run_exam.py and translator/run_neg.py).
+//!
+//! For each exam case it runs the Rust `eta` binary, byte-compares the
+//! generated .sla against the frozen Python baseline
+//! (eta/py-baseline/<name>.sla), then runs `sa sla test`, `sa build-exe`
+//! and byte-compares the program output against the native Erlang
+//! golden (with the G1 f64 and G4 binary normalisations).
+//!
+//! Usage: eta-check [exam|neg] [case ...]
+//!   default: both exam and neg, all cases.
+//! Env: ETA_BIN (default: /media/vdb/erlsa/eta/target/debug/eta),
+//!      SA (default: /media/vdb/r3base-008e66ff/zig-out/bin/sa).
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+const SA: &str = "/media/vdb/r3base-008e66ff/zig-out/bin/sa";
+const SLA_DIR: &str = "/content/lxxii-fix/sa_plugin_sla";
+const REPO: &str = "/media/vdb/erlsa";
+const TRIAL: &str = "/media/vdb/beacon-erlang-trial";
+
+struct Case {
+    name: &'static str,
+    src: String,
+    golden: String,
+    gen_dir: String,
+}
+
+fn cases() -> Vec<Case> {
+    vec![
+        Case {
+            name: "a_temp",
+            src: format!("{}/a_temp.erl", TRIAL),
+            golden: format!("{}/golden-a.txt", TRIAL),
+            gen_dir: format!("{}/gen", TRIAL),
+        },
+        Case {
+            name: "b_actor",
+            src: format!("{}/b_actor.erl", TRIAL),
+            golden: format!("{}/golden-b.txt", TRIAL),
+            gen_dir: format!("{}/gen", TRIAL),
+        },
+        Case {
+            name: "c_bits",
+            src: format!("{}/c_bits.erl", TRIAL),
+            golden: format!("{}/golden-c.txt", TRIAL),
+            gen_dir: format!("{}/gen", TRIAL),
+        },
+        Case {
+            name: "binary2",
+            src: format!("{}/exam/binary2/binary2.erl", REPO),
+            golden: format!("{}/exam/binary2/golden.txt", REPO),
+            gen_dir: format!("{}/exam/binary2/gen", REPO),
+        },
+        Case {
+            name: "error_map",
+            src: format!("{}/exam/error_map/error_map.erl", REPO),
+            golden: format!("{}/exam/error_map/golden.txt", REPO),
+            gen_dir: format!("{}/exam/error_map/gen", REPO),
+        },
+        Case {
+            name: "guard",
+            src: format!("{}/exam/guard/guard_case.erl", REPO),
+            golden: format!("{}/exam/guard/golden.txt", REPO),
+            gen_dir: format!("{}/exam/guard/gen", REPO),
+        },
+        Case {
+            name: "list_ops",
+            src: format!("{}/exam/list_ops/list_ops.erl", REPO),
+            golden: format!("{}/exam/list_ops/golden.txt", REPO),
+            gen_dir: format!("{}/exam/list_ops/gen", REPO),
+        },
+        Case {
+            name: "match_depth",
+            src: format!("{}/exam/match_depth/match_depth.erl", REPO),
+            golden: format!("{}/exam/match_depth/golden.txt", REPO),
+            gen_dir: format!("{}/exam/match_depth/gen", REPO),
+        },
+    ]
+}
+
+fn eta_bin() -> String {
+    env::var("ETA_BIN").unwrap_or_else(|_| {
+        "/media/vdb/erlsa/eta/target/debug/eta".to_string()
+    })
+}
+
+fn sa_bin() -> String {
+    env::var("SA").unwrap_or_else(|_| SA.to_string())
+}
+
+/// Run a command, capturing stdout+stderr as text. Returns (rc, combined).
+fn run(cmd: &str, args: &[&str], cwd: Option<&str>, extra_path: bool) -> (i32, String) {
+    let mut c = Command::new(cmd);
+    c.args(args);
+    if let Some(d) = cwd {
+        c.current_dir(d);
+    }
+    if extra_path {
+        let path = env::var("PATH").unwrap_or_default();
+        c.env("PATH", format!("/tools/zig:{}", path));
+        c.env("SA_PLUGIN_DEV", "1");
+    }
+    c.stdin(Stdio::null());
+    match c.output() {
+        Ok(o) => {
+            let mut s = String::from_utf8_lossy(&o.stdout).into_owned();
+            s.push_str(&String::from_utf8_lossy(&o.stderr));
+            (o.status.code().unwrap_or(-1), s)
+        }
+        Err(e) => (-1, format!("spawn failed: {}", e)),
+    }
+}
+
+/// Python repr(float(x)) for a decimal literal (G1 normalisation).
+fn py_repr_f64(v: f64) -> String {
+    if v.is_nan() {
+        return "nan".to_string();
+    }
+    if v.is_infinite() {
+        return if v > 0.0 { "inf".to_string() } else { "-inf".to_string() };
+    }
+    let s = format!("{:?}", v);
+    if let Some(pos) = s.find('e') {
+        let (mant, exp) = s.split_at(pos);
+        let exp_val: i32 = exp[1..].parse().unwrap_or(0);
+        return format!("{}e{:+03}", mant, exp_val);
+    }
+    s
+}
+
+/// Normalise f64 literals to Python repr (mirrors run_exam.norm_f64).
+fn norm_f64(text: &str) -> String {
+    let b = text.as_bytes();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i].is_ascii_digit() {
+            let mut j = i;
+            while j < b.len() && b[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j < b.len() && b[j] == b'.' {
+                let mut k = j + 1;
+                while k < b.len() && b[k].is_ascii_digit() {
+                    k += 1;
+                }
+                if k > j + 1 {
+                    let lit = &text[i..k];
+                    if let Ok(v) = lit.parse::<f64>() {
+                        out.push_str(&py_repr_f64(v));
+                        i = k;
+                        continue;
+                    }
+                }
+            }
+            out.push_str(&text[i..j]);
+            i = j;
+        } else {
+            out.push(b[i] as char);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Normalise Erlang binary literals <<"...">> to decimal byte lists
+/// (mirrors run_exam.norm_binary).
+fn norm_binary(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    loop {
+        match rest.find("<<\"") {
+            Some(pos) => {
+                out.push_str(&rest[..pos]);
+                let after = &rest[pos + 3..];
+                match after.find("\">>") {
+                    Some(end) => {
+                        let inner = &after[..end];
+                        let nums: Vec<String> =
+                            inner.chars().map(|c| (c as u32).to_string()).collect();
+                        out.push_str(&nums.join(","));
+                        rest = &after[end + 3..];
+                    }
+                    None => {
+                        out.push_str(&rest[pos..]);
+                        break;
+                    }
+                }
+            }
+            None => {
+                out.push_str(rest);
+                break;
+            }
+        }
+    }
+    out
+}
+
+fn first_diff(a: &str, b: &str) -> String {
+    let al: Vec<&str> = a.lines().collect();
+    let bl: Vec<&str> = b.lines().collect();
+    for (i, (x, y)) in al.iter().zip(bl.iter()).enumerate() {
+        if x != y {
+            return format!(
+                "first diff at line {}:\n  rust:   {:?}\n  python: {:?}",
+                i + 1,
+                x.chars().take(200).collect::<String>(),
+                y.chars().take(200).collect::<String>()
+            );
+        }
+    }
+    if al.len() != bl.len() {
+        format!(
+            "line count differs: rust {} lines, python {} lines",
+            al.len(),
+            bl.len()
+        )
+    } else {
+        "texts differ (no line diff found)".to_string()
+    }
+}
+
+fn check_case(c: &Case) -> (bool, String) {
+    let gen_dir = PathBuf::from(&c.gen_dir);
+    if let Err(e) = fs::create_dir_all(&gen_dir) {
+        return (false, format!("cannot create gen dir: {}", e));
+    }
+    let sla = gen_dir.join("main.sla");
+    let (rc, out) = run(
+        &eta_bin(),
+        &[&c.src, "-o", sla.to_str().unwrap()],
+        None,
+        false,
+    );
+    if rc != 0 {
+        return (
+            false,
+            format!("eta translate failed rc={}: {}", rc, out.trim().chars().take(300).collect::<String>()),
+        );
+    }
+    // byte-compare against the frozen Python baseline
+    let baseline_path = format!("{}/eta/py-baseline/{}.sla", REPO, c.name);
+    let baseline = match fs::read_to_string(&baseline_path) {
+        Ok(b) => b,
+        Err(e) => {
+            return (
+                false,
+                format!("cannot read Python baseline {}: {}", baseline_path, e),
+            );
+        }
+    };
+    let rust_text = match fs::read_to_string(&sla) {
+        Ok(t) => t,
+        Err(e) => return (false, format!("cannot read generated sla: {}", e)),
+    };
+    if rust_text != baseline {
+        return (
+            false,
+            format!("diff vs Python baseline:\n{}", first_diff(&rust_text, &baseline)),
+        );
+    }
+    let sa = sa_bin();
+    let (rc, out) = run(
+        &sa,
+        &["sla", "test", sla.to_str().unwrap()],
+        Some(SLA_DIR),
+        true,
+    );
+    if rc != 0 {
+        return (
+            false,
+            format!("sa sla test failed rc={}: {}", rc, out.trim().chars().take(500).collect::<String>()),
+        );
+    }
+    let exe = gen_dir.join("main");
+    let (rc, out) = run(
+        &sa,
+        &["build-exe", sla.to_str().unwrap(), "-o", exe.to_str().unwrap()],
+        Some(SLA_DIR),
+        true,
+    );
+    if rc != 0 {
+        return (
+            false,
+            format!("sa build-exe failed rc={}: {}", rc, out.trim().chars().take(500).collect::<String>()),
+        );
+    }
+    let (rc, out) = run(exe.to_str().unwrap(), &[], Some(SLA_DIR), true);
+    if rc != 0 {
+        return (
+            false,
+            format!("exe failed rc={}: {}", rc, out.trim().chars().take(300).collect::<String>()),
+        );
+    }
+    let golden = match fs::read_to_string(&c.golden) {
+        Ok(g) => g,
+        Err(e) => return (false, format!("cannot read golden: {}", e)),
+    };
+    if c.name == "a_temp" {
+        if norm_f64(&out) == norm_f64(&golden) {
+            return (
+                true,
+                "diff vs Python baseline byte-identical; @test ok, stdout matches golden after G1 f64 normalisation".to_string(),
+            );
+        }
+        return (
+            false,
+            format!("stdout differs from golden even after f64 normalisation:\n{:?}\nvs golden:\n{:?}", out, golden),
+        );
+    }
+    if c.name == "c_bits" {
+        if norm_binary(&golden) == out {
+            return (
+                true,
+                "diff vs Python baseline byte-identical; @test ok, stdout matches golden after G4 binary normalisation".to_string(),
+            );
+        }
+        return (
+            false,
+            format!("stdout differs from golden even after G4 normalisation:\n{:?}\nvs golden:\n{:?}", out, golden),
+        );
+    }
+    if out == golden {
+        return (
+            true,
+            "diff vs Python baseline byte-identical; @test ok, stdout byte-identical to golden".to_string(),
+        );
+    }
+    (
+        false,
+        format!("stdout differs from golden:\n{:?}\nvs golden:\n{:?}", out, golden),
+    )
+}
+
+fn check_neg() -> (usize, Vec<String>) {
+    let neg_dir = Path::new(REPO).join("neg");
+    let expected_md = match fs::read_to_string(neg_dir.join("EXPECTED.md")) {
+        Ok(s) => s,
+        Err(e) => return (0, vec![format!("cannot read EXPECTED.md: {}", e)]),
+    };
+    let mut expected: Vec<(String, String)> = Vec::new();
+    for line in expected_md.lines() {
+        // "- neg_map.erl -> ERLSA-4001"
+        if let Some(rest) = line.strip_prefix("- ") {
+            if let Some((name, code)) = rest.split_once(".erl -> ERLSA-") {
+                expected.push((name.to_string(), code.trim().to_string()));
+            }
+        }
+    }
+    expected.sort();
+    let mut failed: Vec<String> = Vec::new();
+    for (name, want) in &expected {
+        let src = neg_dir.join(format!("{}.erl", name));
+        let outp = neg_dir.join(format!("{}.gen.sla", name));
+        let (rc, out) = run(
+            &eta_bin(),
+            &[src.to_str().unwrap(), "-o", outp.to_str().unwrap()],
+            None,
+            false,
+        );
+        let got = find_erlsa_code(&out);
+        if rc != 0 && got.as_deref() == Some(want.as_str()) {
+            println!("{:<16} REFUSED ERLSA-{} (expected)", name, got.unwrap());
+        } else if rc == 0 {
+            failed.push(name.clone());
+            println!(
+                "{:<16} FAIL: translated successfully, expected refusal ERLSA-{}",
+                name, want
+            );
+        } else {
+            failed.push(name.clone());
+            println!(
+                "{:<16} FAIL: refused with ERLSA-{:?}, expected ERLSA-{}\n    {}",
+                name,
+                got,
+                want,
+                out.trim().lines().last().unwrap_or("")
+            );
+        }
+    }
+    (expected.len(), failed)
+}
+
+fn find_erlsa_code(text: &str) -> Option<String> {
+    let mut idx = 0;
+    while let Some(pos) = text[idx..].find("ERLSA-") {
+        let start = idx + pos + 6;
+        let digits: String = text[start..]
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect();
+        if !digits.is_empty() {
+            return Some(digits);
+        }
+        idx = start;
+    }
+    None
+}
+
+fn main() {
+    let argv: Vec<String> = env::args().collect();
+    let mut mode = "all";
+    let mut names: Vec<String> = Vec::new();
+    for a in &argv[1..] {
+        if a == "exam" || a == "neg" || a == "all" {
+            mode = a.as_str();
+        } else {
+            names.push(a.clone());
+        }
+    }
+    let mut bad: Vec<String> = Vec::new();
+    if mode == "all" || mode == "exam" {
+        let all = cases();
+        let selected: Vec<&Case> = if names.is_empty() {
+            all.iter().collect()
+        } else {
+            all.iter().filter(|c| names.contains(&c.name.to_string())).collect()
+        };
+        for c in &selected {
+            let (ok, msg) = check_case(c);
+            println!("{:<12} {}  {}", c.name, if ok { "PASS" } else { "FAIL" }, msg);
+            if !ok {
+                bad.push(c.name.to_string());
+            }
+        }
+        if selected.len() != all.len() && !names.is_empty() {
+            for n in &names {
+                if !all.iter().any(|c| c.name == n) {
+                    println!("unknown case {}", n);
+                    bad.push(n.clone());
+                }
+            }
+        }
+    }
+    if mode == "all" || mode == "neg" {
+        let (total, failed) = check_neg();
+        if failed.is_empty() {
+            println!("ALL {} NEGATIVE CASES REFUSED WITH EXPECTED CODES", total);
+        } else {
+            println!("FAILED: {}", failed.join(", "));
+            bad.extend(failed);
+        }
+    }
+    if !bad.is_empty() {
+        println!("FAILED: {}", bad.join(", "));
+        std::process::exit(1);
+    }
+    println!("ALL CHECKS PASS");
+}

@@ -1,0 +1,8 @@
+[package]
+name = "eta-parser"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+eta-ast = { path = "../eta-ast" }
+eta-lexer = { path = "../eta-lexer" }

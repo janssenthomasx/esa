@@ -1,0 +1,8 @@
+[package]
+name = "eta-emit"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+eta-ast = { path = "../eta-ast" }
+eta-eval = { path = "../eta-eval" }

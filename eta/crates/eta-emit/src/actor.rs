@@ -1,0 +1,173 @@
+//! Actor function lowering (mirrors Python
+//! _lower_actor_server_fn/_lower_actor_client_fn).
+use crate::expr::VEnv;
+use crate::{ node_children, Translator, Writer };
+use eta_ast::{ FnInfo, FnKey, Node, Refusal, Ty };
+use eta_ast::ty::{ sla_type };
+use std::collections::{ HashMap, HashSet };
+
+impl Translator {
+    pub(crate) fn lower_actor_server_fn(
+        &mut self,
+        key: &FnKey,
+        info: &FnInfo,
+        out: &mut Writer,
+    ) -> Result<(), Refusal> {
+        let clauses = self.module.get_func(key).unwrap().clone();
+        let mut recv_body: Option<Vec<Node>> = None;
+        let mut recv_pat: Option<Node> = None;
+        for cl in &clauses {
+            for e in &cl.body {
+                if let Node::Receive { clauses: rcs } = e {
+                    recv_body = Some(rcs[0].body.clone());
+                    recv_pat = Some(rcs[0].pat.clone());
+                    break;
+                }
+            }
+            if recv_body.is_some() {
+                break;
+            }
+        }
+        let recv_body = recv_body.ok_or_else(|| {
+            Refusal::new("3002", "actor server without receive".to_string())
+        })?;
+        out.open(&format!("fn {}_round() -> i64", key.0));
+        let mut env: VEnv = HashMap::new();
+        if let Some(pat) = &recv_pat {
+            self.bind_pattern_vars(pat, &mut env);
+        }
+        for stmt in &recv_body {
+            if matches!(stmt, Node::Send { .. }) {
+                continue;
+            }
+            if let Node::Call { module, name, .. } = stmt {
+                if module.is_none() && name == &key.0 {
+                    continue;
+                }
+            }
+            self.lower_stmt(stmt, &mut env, out, info, &HashMap::new())?;
+        }
+        out.w("return 0;");
+        out.close_nosemi();
+        out.w("");
+        Ok(())
+    }
+
+    pub(crate) fn lower_actor_client_fn(
+        &mut self,
+        key: &FnKey,
+        info: &FnInfo,
+        out: &mut Writer,
+    ) -> Result<(), Refusal> {
+        let clauses = self.module.get_func(key).unwrap().clone();
+        let names = self.sla_param_names(key, info);
+        let mut pid_idx: HashSet<usize> = HashSet::new();
+        for cl in &clauses {
+            for e in &cl.body {
+                self.collect_send_targets(e, &mut pid_idx, &cl.args);
+            }
+        }
+        let mut params: Vec<String> = Vec::new();
+        for (j, nm) in names.iter().enumerate() {
+            if pid_idx.contains(&j) {
+                continue;
+            }
+            if let Some(kind) = info.is_int_param(j) {
+                params.push(format!("is_{}: bool", nm));
+                params.push(format!(
+                    "{}: {}",
+                    nm,
+                    if kind == "is_integer" { "i64" } else { "f64" }
+                ));
+                continue;
+            }
+            let t = info.param_types.get(j).cloned().unwrap_or(Ty::I64);
+            params.push(format!("{}: {}", nm, sla_type(&t)?));
+        }
+        out.open(&format!("fn {}({}) -> i64", key.0, params.join(", ")));
+        for (ci, cl) in clauses.iter().enumerate() {
+            let (mut env, dual) = self.scalar_clause_env(key, info, cl, &names);
+            for j in &pid_idx {
+                if let Node::Var(v) = &cl.args[*j] {
+                    env.remove(v);
+                }
+            }
+            let conds = self.scalar_clause_conds(key, info, cl, &mut env, &dual, &names)?;
+            let is_last = ci == clauses.len() - 1;
+            if conds.is_empty() && is_last {
+                self.lower_actor_client_body(&cl.body, &mut env, out, info)?;
+            } else {
+                out.open(&format!(
+                    "if {}",
+                    if conds.is_empty() {
+                        "true".to_string()
+                    } else {
+                        conds.join(" && ")
+                    }
+                ));
+                self.lower_actor_client_body(&cl.body, &mut env, out, info)?;
+                out.close();
+            }
+        }
+        if !self.clause_is_catchall(&clauses[clauses.len() - 1]) {
+            let p = self.panic();
+            out.w(&format!("panic({});", p));
+            let d = self.default_return_expr(info);
+            out.w(&format!("return {};", d));
+        }
+        out.close_nosemi();
+        out.w("");
+        Ok(())
+    }
+
+    pub(crate) fn collect_send_targets(
+        &self,
+        node: &Node,
+        pid_idx: &mut HashSet<usize>,
+        args: &[Node],
+    ) {
+        if let Node::Send { to, .. } = node {
+            if let Node::Var(v) = &**to {
+                for (j, p) in args.iter().enumerate() {
+                    if let Node::Var(pv) = p {
+                        if pv == v {
+                            pid_idx.insert(j);
+                        }
+                    }
+                }
+            }
+        }
+        for child in node_children(node) {
+            self.collect_send_targets(&child, pid_idx, args);
+        }
+    }
+
+    pub(crate) fn lower_actor_client_body(
+        &mut self,
+        body: &[Node],
+        env: &mut VEnv,
+        w: &mut Writer,
+        info: &FnInfo,
+    ) -> Result<(), Refusal> {
+        for stmt in &body[..body.len() - 1] {
+            self.lower_stmt(stmt, env, w, info, &HashMap::new())?;
+        }
+        let last = &body[body.len() - 1];
+        if let Node::Atom(a) = last {
+            if a == "ok" {
+                w.w("return 0;");
+                return Ok(());
+            }
+        }
+        if let Node::Call { module, name, args } = last {
+            if module.is_none() && self.has_fn(&(name.clone(), args.len())) {
+                let atoms = info.atom_codes.clone();
+                let v = self.lower_expr(last, env, w, Some(&atoms), None)?;
+                w.w(&format!("return {};", v.code.as_str()));
+                return Ok(());
+            }
+        }
+        self.lower_return(last, env, w, info, &HashMap::new())
+    }
+
+}

@@ -1,0 +1,15 @@
+[workspace]
+members = [
+    "crates/eta-ast",
+    "crates/eta-lexer",
+    "crates/eta-parser",
+    "crates/eta-eval",
+    "crates/eta-emit",
+    "crates/eta-cli",
+    "crates/eta-runner",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"

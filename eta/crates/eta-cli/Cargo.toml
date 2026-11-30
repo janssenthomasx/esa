@@ -1,0 +1,13 @@
+[package]
+name = "eta-cli"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "eta"
+path = "src/main.rs"
+
+[dependencies]
+eta-ast = { path = "../eta-ast" }
+eta-emit = { path = "../eta-emit" }
+eta-parser = { path = "../eta-parser" }
