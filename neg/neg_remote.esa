@@ -1,0 +1,5 @@
+-module(neg_remote).
+-export([main/0]).
+main() ->
+    R = string:len("hello"),
+    io:format("~p~n", [R]).

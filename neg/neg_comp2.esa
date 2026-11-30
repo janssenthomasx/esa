@@ -1,0 +1,7 @@
+-module(neg_comp2).
+-export([main/0]).
+main() ->
+    L = [1, 2],
+    M = [3, 4],
+    R = [X + Y || X <- L, Y <- M],
+    io:format("~p~n", [R]).

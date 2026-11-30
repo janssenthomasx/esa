@@ -1,0 +1,7 @@
+-module(neg_pattern).
+-export([main/0]).
+get() -> {a, 1}.
+f(X) ->
+    case X of {a, Y} -> Y; _ -> 0 end.
+main() ->
+    io:format("~p~n", [f(get())]).

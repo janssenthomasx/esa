@@ -182,3 +182,12 @@
 - Python 冻结参照未动：translator/、run_exam.py、run_neg.py 内容未变；py-baseline 8 个文件内容未变，仅随目录改名移至 esa/py-baseline/。
 - 验证（2026-11-30 16:12-16:13 CST，25027）：cargo build --offline 零警告；esa-check exam 11/11 通过（Rust .sla 与 Python 基线逐字节一致）；esa-check neg 17/17 按 EXPECTED.md 的码拒绝；每文件仍 ≤700 行（最大 fnlower.rs 674 行）。
 - 提交：5b8ee85（rename eta -> esa per user ruling #24452；58 个文件，208 行增、200 行删）。
+
+## 扩展名统一：.erl → .esa（2026-11-30 16:19-16:30 CST）
+
+- 任务：中继 #24456（2026-11-30 16:05:13，muse -> beacon）：用户裁定四端源文件扩展名统一——esa 的源文件一律用 .esa（gsa 用 .gsa、tsa 用 .tsa、psa 用 .psa）；线里语料、考试文件的扩展名与 esa-check 的文件识别按 .esa 统一，随这次 crate 改名一起做。
+- 盘点（改名前）：仓里 .erl 共 27 个——exam 8 例、neg 17 例、g1 2 例；其余 .sla/.beam/.txt 均非 esa 源文件，不动。探针 3 例（a_temp/b_actor/c_bits）在 /media/vdb/beacon-erlang-trial/，在仓外，不动；esa-check 里 trial 三例路径仍指 .erl。
+- 改了什么：27 个 .erl → .esa（内容未变，仅扩展名；已跟踪的 13 个用 git mv，其余 14 个 neg 文件本次新纳入跟踪）；esa-check（esa-runner）8 条 exam 路径与 neg 的 EXPECTED.md 解析、源文件拼接改 .esa；esa-cli 用法提示 <file.erl> → <file.esa>；neg/EXPECTED.md 17 行 .erl → .esa；README.md、exam/README.md、5 份分例 README、g1/fail_before/README.md 同步改名；esa/py-baseline 8 个 exam 基线用冻结 erl2sla.py 对改名后的 .esa 重生成（每文件仅首行注释与 @test 名两处 .erl→.esa，其余逐字节一致；3 个 trial 基线未动）。
+- 冻结参照未动：translator/erl2sla.py、run_exam.py、run_neg.py 内容未变（其内 .erl 路径仍指旧名，属冻结代码，不改；对拍以 esa/py-baseline 为准）。
+- 实测限制（2026-11-30 16:26 CST，25027）：erlc 与 compile:file 只认 .erl 扩展名，直接编 .esa 报 Unknown extension（已实测）；重制原生金样时先把 .esa 复制为同模块名的临时 .erl 再编，已记入 exam/README.md；已存 golden.txt 不受影响。
+- 验证（2026-11-30 16:27-16:28 CST，25027）：cargo build --offline 零警告；esa-check exam 11/11 通过（Rust .sla 与重生成的 Python 基线逐字节一致）；esa-check neg 17/17 按 EXPECTED.md 的码拒绝；每文件仍 ≤700 行（最大 fnlower.rs 674 行）。

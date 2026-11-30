@@ -1,0 +1,6 @@
+-module(neg_guard).
+-export([main/0]).
+f(X) when is_list(X) -> 1;
+f(_) -> 0.
+main() ->
+    io:format("~p~n", [f([1])]).

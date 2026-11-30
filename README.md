@@ -28,7 +28,7 @@
 
 - `g1/`：G1 定层结论（LAYER.md）+ fail-before / pass-after 语料。
 - `sim/`：G3 顺序模拟子集（实现口径、标注、样本）。
-- `exam/`：门 0 考试集，每例一个目录：`main.erl` + `golden.txt`
+- `exam/`：门 0 考试集，每例一个目录：`*.esa` + `golden.txt`
   （原生 Erlang 金样）+ `main.sla` + `expected.stdout` + `README.md`。
 - `docs/`：G2 绕开写法、从 psa/gosla 借的套路等说明。
 - `PROGRESS.md`：分段落盘；`RESULT.md`：门 0 完工结论。

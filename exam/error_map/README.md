@@ -1,7 +1,7 @@
 # error_map — 错误处理映射
 
 - 覆盖：{ok,V} | {error,Reason} 元组 + try/catch（badarith）。
-- 源：error_map.erl；金样：golden.txt。
+- 源：error_map.esa；金样：golden.txt。
 - 直译（main.sla）：错误元组 -> struct Res{ok, v, err}，err 编码
   0=无错、1=zero_div、2=not_found、3=badarith。
   try 1 div 0 catch：SLA 无异常原语，改写为先判除数为零再走捕获分支

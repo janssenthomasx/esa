@@ -1,0 +1,5 @@
+-module(neg_try).
+-export([main/0]).
+main() ->
+    R = try 1 + 2 catch error:E -> {caught, E} end,
+    io:format("~p~n", [R]).

@@ -1,0 +1,5 @@
+-module(neg_untypable).
+-export([main/0]).
+helper(X) -> X + 1.
+main() ->
+    io:format("~p~n", [42]).

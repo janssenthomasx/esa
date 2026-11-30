@@ -50,49 +50,49 @@ fn cases() -> Vec<Case> {
         },
         Case {
             name: "binary2",
-            src: format!("{}/exam/binary2/binary2.erl", REPO),
+            src: format!("{}/exam/binary2/binary2.esa", REPO),
             golden: format!("{}/exam/binary2/golden.txt", REPO),
             gen_dir: format!("{}/exam/binary2/gen", REPO),
         },
         Case {
             name: "error_map",
-            src: format!("{}/exam/error_map/error_map.erl", REPO),
+            src: format!("{}/exam/error_map/error_map.esa", REPO),
             golden: format!("{}/exam/error_map/golden.txt", REPO),
             gen_dir: format!("{}/exam/error_map/gen", REPO),
         },
         Case {
             name: "guard",
-            src: format!("{}/exam/guard/guard_case.erl", REPO),
+            src: format!("{}/exam/guard/guard_case.esa", REPO),
             golden: format!("{}/exam/guard/golden.txt", REPO),
             gen_dir: format!("{}/exam/guard/gen", REPO),
         },
         Case {
             name: "list_ops",
-            src: format!("{}/exam/list_ops/list_ops.erl", REPO),
+            src: format!("{}/exam/list_ops/list_ops.esa", REPO),
             golden: format!("{}/exam/list_ops/golden.txt", REPO),
             gen_dir: format!("{}/exam/list_ops/gen", REPO),
         },
         Case {
             name: "list_bif",
-            src: format!("{}/exam/list_bif/list_bif.erl", REPO),
+            src: format!("{}/exam/list_bif/list_bif.esa", REPO),
             golden: format!("{}/exam/list_bif/golden.txt", REPO),
             gen_dir: format!("{}/exam/list_bif/gen", REPO),
         },
         Case {
             name: "match_depth",
-            src: format!("{}/exam/match_depth/match_depth.erl", REPO),
+            src: format!("{}/exam/match_depth/match_depth.esa", REPO),
             golden: format!("{}/exam/match_depth/golden.txt", REPO),
             gen_dir: format!("{}/exam/match_depth/gen", REPO),
         },
         Case {
             name: "str_bif",
-            src: format!("{}/exam/str_bif/str_bif.erl", REPO),
+            src: format!("{}/exam/str_bif/str_bif.esa", REPO),
             golden: format!("{}/exam/str_bif/golden.txt", REPO),
             gen_dir: format!("{}/exam/str_bif/gen", REPO),
         },
         Case {
             name: "try2",
-            src: format!("{}/exam/try2/try2.erl", REPO),
+            src: format!("{}/exam/try2/try2.esa", REPO),
             golden: format!("{}/exam/try2/golden.txt", REPO),
             gen_dir: format!("{}/exam/try2/gen", REPO),
         },
@@ -361,9 +361,9 @@ fn check_neg() -> (usize, Vec<String>) {
     };
     let mut expected: Vec<(String, String)> = Vec::new();
     for line in expected_md.lines() {
-        // "- neg_map.erl -> ERLSA-4001"
+        // "- neg_map.esa -> ERLSA-4001"
         if let Some(rest) = line.strip_prefix("- ") {
-            if let Some((name, code)) = rest.split_once(".erl -> ERLSA-") {
+            if let Some((name, code)) = rest.split_once(".esa -> ERLSA-") {
                 expected.push((name.to_string(), code.trim().to_string()));
             }
         }
@@ -371,7 +371,7 @@ fn check_neg() -> (usize, Vec<String>) {
     expected.sort();
     let mut failed: Vec<String> = Vec::new();
     for (name, want) in &expected {
-        let src = neg_dir.join(format!("{}.erl", name));
+        let src = neg_dir.join(format!("{}.esa", name));
         let outp = neg_dir.join(format!("{}.gen.sla", name));
         let (rc, out) = run(
             &esa_bin(),

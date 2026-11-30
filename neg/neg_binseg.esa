@@ -1,0 +1,6 @@
+-module(neg_binseg).
+-export([main/0]).
+main() ->
+    N = 2,
+    B = <<1:(N + 1)>>,
+    io:format("~p~n", [B]).

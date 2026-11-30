@@ -1,0 +1,5 @@
+-module(neg_throw).
+-export([main/0]).
+main() ->
+    R = throw(boom),
+    io:format("~p~n", [R]).

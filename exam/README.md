@@ -1,7 +1,7 @@
 # 门 0 考试集
 
 - 方法（借 psa / gosla / frontend-bench）：每例一个目录，
-  `*.erl`（源）+ `golden.txt`（原生 erlc/erl 金样）+ `main.sla`（直译）
+  `*.esa`（源）+ `golden.txt`（原生 erlc/erl 金样）+ `main.sla`（直译）
   + `expected.stdout`（= golden.txt）+ `README.md`（直译决策与改动登记）。
 - 验收：`sa sla test` 的 @test 通过；build-exe 输出与 expected.stdout
   逐字节 cmp；不一致记 DIFF，不改规格迁就前端；表达不出记
@@ -20,3 +20,10 @@
 - 规模：新扩 5 例，全部通过；加探针 3 例共 8 例。
 - 已知渲染口径：Erlang ~p 元组/列表逗号后无空格，SLA 格式串须照此写；
   f64 打印仍受 G1 所限（本集 stdout 一律避开 f64，f64 值走 @test 断言）。
+
+- 扩展名（#24456，用户裁定）：esa 源文件一律用 `.esa`（与 gsa
+  `.gsa`、tsa `.tsa`、psa `.psa` 统一）。2026-11-30 盘点：exam 8
+  例、neg 17 例、g1 2 例共 27 个 `.erl` 已改 `.esa`；内容未变，
+  仅扩展名变。注意：erlc / compile:file 只认 `.erl` 扩展名，
+  直接编 `.esa` 会报 Unknown extension；重制原生金样时先把
+  `.esa` 复制为同模块名的临时 `.erl` 再编，`golden.txt` 本身不动。

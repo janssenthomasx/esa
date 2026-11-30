@@ -1,0 +1,5 @@
+-module(neg_macro).
+-export([main/0]).
+main() ->
+    R = ?FOO,
+    io:format("~p~n", [R]).

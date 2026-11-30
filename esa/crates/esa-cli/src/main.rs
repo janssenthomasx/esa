@@ -24,7 +24,7 @@ fn emit(src_path: &str, out_path: &str) -> Result<String, Refusal> {
 fn main() {
     let argv: Vec<String> = env::args().collect();
     if argv.len() < 2 {
-        eprintln!("usage: esa <file.erl> [-o <file.sla>]");
+        eprintln!("usage: esa <file.esa> [-o <file.sla>]");
         exit(1);
     }
     let src = argv[1].clone();

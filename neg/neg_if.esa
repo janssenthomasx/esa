@@ -1,0 +1,6 @@
+-module(neg_if).
+-export([main/0]).
+main() ->
+    X = 1,
+    R = if X > 0 -> a; true -> b end,
+    io:format("~p~n", [R]).

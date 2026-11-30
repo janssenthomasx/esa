@@ -1,0 +1,14 @@
+-module(neg_dynprint).
+-export([main/0, srv/0, cli/1]).
+srv() ->
+    receive
+        {msg, V} -> io:format("~p~n", [V])
+    end.
+cli(P) ->
+    P ! {msg, [1, 2]},
+    receive
+        {ok} -> ok
+    end.
+main() ->
+    P = spawn(fun() -> srv() end),
+    cli(P).

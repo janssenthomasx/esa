@@ -1,0 +1,5 @@
+-module(neg_map).
+-export([main/0]).
+main() ->
+    M = #{a => 1},
+    io:format("~p~n", [M]).
