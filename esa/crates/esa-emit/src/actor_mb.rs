@@ -30,10 +30,17 @@
 //! - mb-server sends/receives only in main/0 (client functions are
 //!   refused 3003); a server body must be a single receive.
 //! - `after` timeouts: int literal >= 0 or the `infinity` atom;
-//!   anything else is refused 3003. In the sequential sim `after N`
-//!   behaves like `after 0` (the mailbox is frozen during a round,
-//!   so no new message can arrive while waiting); `after infinity`
-//!   with no match panics (a real process would block forever).
+//!   anything else is refused 3003. In the sequential sim a server
+//!   receive with `after N` (N > 0) waits N logical ticks (one tick
+//!   per round invocation of that server): a message that arrives
+//!   during the wait still wins, the after body only runs once the
+//!   deadline is reached. `after infinity` waits until a matching
+//!   message arrives and never panics. (G6; `after 0` still times
+//!   out immediately. A main-side receive still cannot wait for new
+//!   arrivals — main is the driver — so main-side `after N` stays
+//!   equivalent to `after 0`, and main-side `after infinity` with
+//!   no match still reports a loud 3001 deadlock instead of hanging
+//!   the test run.)
 //! - new codes: 3003 selective-receive sub-form, 3004
 //!   link/monitor/trap sub-form. 3002 keeps its old meanings.
 use crate::{ node_children, Translator };
@@ -82,6 +89,15 @@ impl Translator {
         {
             for stmt in &main_clauses[0].body {
                 self.scan_mb_main_stmt(stmt, false, &mut linked_targets, &mut uses)?;
+            }
+            // G6: a receive-as-value in main/0 (`V = receive ...
+            // end`) also uses the mailbox (mb_main must be emitted).
+            for stmt in &main_clauses[0].body {
+                if let Node::Match { expr, .. } = stmt {
+                    if matches!(&**expr, Node::Receive { .. }) {
+                        uses = true;
+                    }
+                }
             }
         }
         // Link-family calls are main-only.
@@ -171,6 +187,35 @@ impl Translator {
                             return Err(Refusal::new(
                                 "4009",
                                 "exit/1 only in actor server body".to_string(),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        // G6: a receive-as-value (`V = receive ... end`) in a
+        // function that is neither main/0 nor an mb-server is
+        // outside the sim subset (the value form is main/0 only; a
+        // server body must be a single top-level receive statement).
+        // Refuse 3002 here: the type tracer cannot infer a type
+        // through receive, so without this the function fails later
+        // with a confusing 4012 "cannot render type Unknown"
+        // instead (same reason as the exit/1 scan above).
+        // Statement-form receives are NOT scanned: in G3 modules
+        // lower_stmt inlines a single-clause receive body in client
+        // functions (actor_two/actor_msg/b_actor depend on it), and
+        // in mb modules lower_stmt refuses them 3003 itself.
+        for (key, _) in self.module.funcs.clone() {
+            if key.0 == "main" || self.mb_servers.contains(&key) {
+                continue;
+            }
+            if let Some(clauses) = self.module.get_func(&key) {
+                for cl in clauses {
+                    for e in &cl.body {
+                        if contains_recv_value(e) {
+                            return Err(Refusal::new(
+                                "3002",
+                                "receive outside actor lowering".to_string(),
                             ));
                         }
                     }
@@ -462,6 +507,18 @@ pub fn contains_exit_call(node: &Node) -> bool {
         }
     }
     node_children(node).iter().any(contains_exit_call)
+}
+
+/// True when the node tree contains a receive-as-value
+/// (`V = receive ... end`, a Match whose RHS is a receive).
+/// G6: used by the collect-time receive scan.
+pub fn contains_recv_value(node: &Node) -> bool {
+    if let Node::Match { expr, .. } = node {
+        if matches!(&**expr, Node::Receive { .. }) {
+            return true;
+        }
+    }
+    node_children(node).iter().any(contains_recv_value)
 }
 
 /// True when the node tree contains a call to the named function.

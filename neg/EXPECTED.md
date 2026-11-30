@@ -52,6 +52,9 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_monitor_port.esa -> ERLSA-3004
 - neg_link_nonpid.esa -> ERLSA-3004
 
+- neg_recv_value_client.esa -> ERLSA-3002
+- neg_recv_value_server.esa -> ERLSA-3002
+
 Batch 2 notes (2026-11-30):
 - neg_record_field: record field access `P#person.name` (constructor
   `-record(person, {name})` in the same module). The parser refuses any
@@ -173,3 +176,14 @@ Gate 5 notes (2026-11-30, #24757):
 - neg_link_nonpid: `link(42)` (an integer literal, not a pid
   variable) -> 3004 "link/1 target must be a pid variable".
   Native golden: the badarg crash report.
+
+Gate 6 notes (2026-12-01, #25113):
+- neg_recv_value_client: `V = receive {res, X} -> X end` inside a
+  client function -> 3002 "receive outside actor lowering"
+  (lower_expr). Receive-as-value is only supported in main/0 of a
+  mailbox module. Native golden: got 42 / done (the server replies
+  {res, 42}; the construct is valid Erlang, just outside the sim).
+- neg_recv_value_server: `V = receive ... end` as a server body ->
+  3002. The server body must be a single receive statement; a Match
+  whose RHS is a receive is not one (lower_expr refuses the receive
+  outside main/0). Native golden: pong / done.

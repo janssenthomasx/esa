@@ -48,7 +48,7 @@ struct Case {
 }
 
 fn cases() -> Vec<Case> {
-    vec![
+    let mut v = vec![
         Case {
             name: "a_temp",
             src: format!("{}/a_temp.erl", TRIAL),
@@ -287,7 +287,20 @@ fn cases() -> Vec<Case> {
             // Rust: unlink + demonitor, no EXIT/DOWN (items 2-3).
             baseline: Baseline::Rust,
         },
-    ]
+    ];
+    // G6: +5 (30 -> 35). All Rust baselines: the frozen Python
+    // translator has no mailbox model (multi-clause receive, after,
+    // receive-as-value, link/monitor/trap_exit are all refused there).
+    for n in ["after_wait_hit", "after_wait_timeout", "after_inf_wait", "after_inf_end", "fan_sum"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
+    v
 }
 
 fn esa_bin() -> String {

@@ -1,0 +1,24 @@
+-module(after_wait_hit).
+-export([main/0]).
+
+%% G6 server 侧 after：after 100 逻辑时钟等待——不匹配消息先到，
+%% 等待继续；迟到的命中消息在截止前到达，子句胜过超时，after 体
+%% 永不跑（SEQ-SIM-MB，诊断 3001；G5 时 after N 等同 after 0，
+%% 本例在 G5 下会误触发 timeout）。
+%% 命中子句不递归：server 命中后即结束，shutdown 时无待触发的
+%% after 定时器（若递归重进 receive，原生侧 after 100 会在
+%% init stop 关机期间触发，金样会多一行 timeout，sim 无关机
+%% 阶段无法复现）。
+srv() ->
+    receive
+        {hit, From} -> From ! hit
+    after 100 ->
+        io:format("timeout~n", [])
+    end.
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    S ! {junk, self()},
+    S ! {hit, self()},
+    receive hit -> io:format("hit~n", []) end,
+    io:format("done~n", []).

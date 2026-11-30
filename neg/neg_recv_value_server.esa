@@ -1,0 +1,16 @@
+-module(neg_recv_value_server).
+-export([main/0]).
+
+%% server 体内用取值式 -> 3002（G6：server 体必须是单个
+%% receive 语句，`V = receive ... end` 是 Match 不是 receive
+%% 语句；lower_expr 在非 main 处拒 receive）。
+srv() ->
+    V = receive {ping, From} -> From end,
+    V ! pong,
+    srv().
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    S ! {ping, self()},
+    receive pong -> io:format("pong~n", []) end,
+    io:format("done~n", []).

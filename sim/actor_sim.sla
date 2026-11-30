@@ -2,10 +2,12 @@
 @import "sa_std/fmt.sai"
 
 // SIMULATED ACTOR — SEQUENTIAL ONLY, NOT TRUE CONCURRENCY.
-// 顺序模拟子集 v2（G5，#24757）：mailbox 模型——消息为 tag + 4 个 i64 槽
-// （MbMsg），server 以 round() 按邮箱顺序扫描、多子句 + 守卫分派，
-// after / link / monitor / trap_exit 均在驱动侧顺序模拟。并发、
-// 异步投递、进程隔离、真实阻塞仍全部丢失；见 sim/README.md「丢失的语义」。
+// 顺序模拟子集 v2（G5，#24757；G6 #25113 加逻辑时钟等待）：mailbox
+// 模型——消息为 tag + 4 个 i64 槽（MbMsg），server 以 round() 按邮箱
+// 顺序扫描、多子句 + 守卫分派，after / link / monitor / trap_exit
+// 均在驱动侧顺序模拟；after N 按逻辑时钟等 N 轮（迟到消息仍可命中），
+// after infinity 永久等待不 panic。并发、异步投递、进程隔离、真实
+// 阻塞仍全部丢失；见 sim/README.md「丢失的语义」。
 // 底座 actor 原语就绪后，前端再切换、模拟子集降为兼容层。
 // 诊断：sim_diag_code() 固定 3001（G5 顺序模拟，SEQ-SIM-MB）。
 // 注意：以下 helpers 文本与翻译器 emit_mb_helpers() 生成的文本逐字节一致。
@@ -33,6 +35,8 @@ struct SimMailbox {
     q: [MbMsg; 16],
     head: i64,
     tail: i64,
+    ticks: i64,
+    wait_until: i64,
 }
 
 struct RoundOut {
@@ -43,7 +47,7 @@ struct RoundOut {
 }
 
 fn sim_mailbox_new() -> SimMailbox {
-    return SimMailbox { q: [MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }], head: 0, tail: 0 };
+    return SimMailbox { q: [MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }, MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }], head: 0, tail: 0, ticks: 0, wait_until: 0 };
 }
 
 fn sim_send(mb: SimMailbox, tag: i64, v0: i64, v1: i64, v2: i64, v3: i64) -> SimMailbox {
@@ -79,4 +83,7 @@ fn sim_remove(mb: SimMailbox, idx: i64) -> SimMailbox {
     if !ro.exited { panic(306); };
     if ro.reason != 2 { panic(307); };
     if sim_diag_code() != 3001 { panic(308); };
+    // G6: logical clock starts at zero, not waiting.
+    if mb.ticks != 0 { panic(309); };
+    if mb.wait_until != 0 { panic(310); };
 }

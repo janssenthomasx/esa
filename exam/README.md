@@ -100,3 +100,36 @@
   异常退出到 main 时 panic 而非杀死 main；link/monitor 只在
   main 直线代码内；receive 子句内绑定不外泄（与 case 同款）。
 - 负例 31 → 38，见 neg/EXPECTED.md「Gate 5 notes」。
+
+## G6（#25113，2026-12-01）
+
+- 新增 5 例，考试集 30 → 35：after_wait_hit（server 侧
+  after 100，迟到命中胜过超时；命中子句不递归——否则原生
+  侧 after 100 会在 init stop 关机期间触发，金样多一行
+  timeout 而 sim 无关机阶段）、after_wait_timeout（server
+  侧 after 5，6 轮不匹配后超时；main 以 receive-after-500
+  定序）、after_inf_wait（server 侧 after infinity，迟到命
+  中）、after_inf_end（server 侧 after infinity 无命中，
+  程序正常结束不 panic）、fan_sum（3 worker 并行平方求和
+  14，乱序发任务、按 id 选择性收；三处 receive 取值用不同
+  变量 X1/X2/X3——Erlang 单赋值，共用 X 会让后一处 receive
+  把 X 当已绑定值匹配而挂起）。每例 `*.esa` + `golden.txt`
+  （原生 erlc/erl，两次运行逐字节一致）+ Rust 基线（见下）。
+  验收与前门同款：esa-check exam 35/35 PASS（基线逐字节一
+  致，@test 过，stdout 与 golden 一致）。
+- 基线来源（esa-check per-case）：5 例全部走已审阅的 Rust
+  期望输出（`esa/expected-rust/<例>.sla`），分叉原因：冻结
+  Python 翻译器没有邮箱模型，after 等待逻辑与 receive 取值
+  式在它那里一律被拒，无法表达。
+- 语义说明：server 侧 after 用逻辑时钟（每 round 一 tick）；
+  main 侧 after 不动（main 是驱动者，等待期间无进程能向
+  mb_main 投递，故 main 侧 after N 与 after 0 在 sim 内观测
+  等价；main 侧 after infinity 无命中仍 panic 3001 作响亮
+  死锁诊断）。receive 取值式只在 main/0 支持（`V = receive
+  ... end`，子句体末表达式为值）。
+- 已知限制（记 RESULT-gate6.md）：receive 取值式在 client
+  函数与 server 体内仍拒 3002；server 间直接 send 仍拒
+  3002；非 trap + 异常退出到 main 时 panic 而非杀死 main；
+  link/monitor 只在 main 直线代码内；receive 子句内绑定不
+  外泄（与 case 同款）。
+- 负例 38 → 40，见 neg/EXPECTED.md「Gate 6 notes」。

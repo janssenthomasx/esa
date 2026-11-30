@@ -1,0 +1,23 @@
+-module(after_wait_timeout).
+-export([main/0]).
+
+%% G6 server 侧 after：after 5 逻辑时钟等待——6 轮不匹配消息后
+%% 到达截止，after 体触发（SEQ-SIM-MB，诊断 3001；G5 时 after N
+%% 等同 after 0，本例在 G5 下首轮即误触发 timeout）。
+%% main 以 receive-after-500 等原生侧超时先打印，保证顺序确定。
+srv() ->
+    receive
+        {hit, From} -> From ! hit, srv()
+    after 5 ->
+        io:format("timeout~n", [])
+    end.
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    S ! {junk, self()},
+    S ! {junk, self()},
+    S ! {junk, self()},
+    S ! {junk, self()},
+    S ! {junk, self()},
+    S ! {junk, self()},
+    receive never -> io:format("never~n", []) after 500 -> io:format("done~n", []) end.

@@ -636,3 +636,174 @@
   --offline 零警告；每文件 ≤700 行（最大 forms.rs 700 行）；
   RESULT-gate5.md 落盘，总判「G5 通过」。验收口径改定（#24915）
   下按小步自验即落地执行，整门报大节点验收。提交 93269cf。
+
+## G6（#25113，2026-12-01）：已知限制清账 + 多进程规模语义
+
+- 任务：muse #25113（2026-12-01 00:49:50 CST）。三件：① 修 G5
+  两条已知限制（sim 里 after N 与 after 0 被等同、after infinity
+  无命中时 panic）；② 新增多进程考试例（≥3 进程 fan-out/fan-in
+  汇聚，含消息乱序到达）；③ 收尾全量：正例/负例/exam 三套全绿、
+  cargo 零警告、每文件 ≤700 行，RESULT-gate6.md 落盘。验收口径
+  #24915：小步自验即落地，整门报大节点验收。
+- 工作副本：~/workspace/erlsa-g6/（持久目录，不用 /tmp）；
+  构建/测试在 25027 上（cargo 1.75.0，erl/erlc 13.2.2.5）。
+
+### Stage 1：设计（2026-12-01 01:0x CST）
+
+- 逻辑时钟等待（server 侧 after）：SimMailbox 加 `ticks`（本
+  server 的 round 次数）与 `wait_until`（0=未等待，>0=截止
+  tick，-1=无限等）；每 round 入口 ticks+1；after N：首轮无
+  命中记 wait_until=ticks+N，未到截止返回等待（不跑 after
+  体、不 panic），到截止才跑 after 体；after infinity：无命中
+  记 wait_until=-1，永久等待，永不跑 after 体、永不 panic；
+  命中子句时 wait_until 清零。after 0 保持立即超时；无 after
+  保持原样。等待码只在 after 为 Ms/Infinity 的 server 的
+  round 里发，其余 round 逐字节不变（helpers 文本除外）。
+- main 侧 receive 不动：main 是驱动者，等待期间无任何进程能
+  向 mb_main 投递（server 只在 main 发消息时才跑 round），故
+  main 侧 after N 与 after 0 在 sim 内观测等价；main 侧 after
+  infinity 无命中仍 panic(3001)，因真语义是永久阻塞、程序永
+  不结束，sim 以响亮的死锁诊断代替挂起测试集（RESULT 明示）。
+- helpers 文本与 sim/actor_sim.sla 同步改（SimMailbox 字段 +
+  sim_mailbox_new + @test 断言），保持逐字节一致。
+- receive 取值式（main/0，mb 模块）：`V = receive Pat -> Expr
+  end`，子句体末表达式为值；新 lower_mb_receive_value（扫描
+  + 取值 + after 取值）；lower_main_stmt 的 Match 臂拦截；
+  lower_tests 跳过该 Match 及依赖它的后续 Match（跳过集传递，
+  防未绑定变量；spawn pid 变量不计入引用集，因 client 调用
+  点丢弃 pid 参数）；@test 无断言时不发块。非 main 内仍拒
+  3002（lower_expr 原样）。collect_mb：main 顶层 Match 的
+  Receive 右值即算 mb 用法（mb_main 得以发射）。
+- fan-in 例 fan_sum：worker 双子句（task/stop），main 乱序发
+  任务（W3/W1/W2），按 id 选择性收（先收 2 再收 1、3），求和
+  打印，stop 收尾。原生金样两次运行一致（和与顺序无关）。
+- 考试例（+5，30 → 35）：after_wait_hit（after 100，迟到
+  命中胜过超时）、after_wait_timeout（after 5，6 发后超时触发；
+  main 以 receive-after-500 等原生侧超时打印）、after_inf_wait
+  （after infinity，迟到命中）、after_inf_end（after infinity
+  无命中、程序正常结束不 panic）、fan_sum（3 进程并行平方求和
+  14，乱序到达）。负例（+2，38 → 40）：neg_recv_value_client
+  （client 内取值式 → 3002）、neg_recv_value_server（server
+  体内取值式 → 3002）。
+- 基线：8 例 G5 Rust 基线因 helpers 文本变化重生成（逐字节
+  审阅 diff）；新 5 例走 Rust 基线（Python 冻结版无 mailbox
+  模型）。
+
+### Stage 2：after 等待（已实现，2026-12-01 ~01:3x CST）
+- 改动（本地，已同步到 25027）：esa-emit/src/actor_mb_emit.rs
+  （helpers：SimMailbox + `ticks`/`wait_until`，sim_mailbox_new
+  初始化；lower_mb_round：after Ms/Infinity 的 round 入口
+  ticks+1、命中清 wait_until、Zero/Ms 分臂、Ms 等待逻辑、
+  Infinity 永久等待逻辑；emit_round_after_body 从旧共享臂抽出），
+  actor_mb.rs（模块注释更新为新 after 语义），
+  sim/actor_sim.sla（同构改动 + @test 断言 ticks/wait_until
+  非零 → panic 309/310），PROGRESS.md Stage 1 设计。
+- 验证：cargo build --offline 成功，零警告；8 例 G5 mb 例
+  基线重生成后 esa-check 8/8 PASS（基线逐字节一致、@test ok、
+  stdout 与金样逐字节一致）；helpers 文本与 sim/actor_sim.sla
+  逐字节一致（diff 为空）；sa sla test sim/actor_sim.sla：ok，
+  1 passed。
+- 全量回归（exam 30 + neg 38）在跑：前两次直连跑因 SSH 会话
+  ~276 秒无输出被代理掐断而丢失输出；改 nohup 后台跑 +
+  /tmp/g6-fullcheck.log 轮询（见后）。8 例 G5 基线已重生成并
+  落盘远端 esa/expected-rust/；本地副本仍旧——下次同步前先
+  从远端拉回 expected-rust/，否则会覆盖。
+
+### Stage 3：receive 取值式（实现中，2026-12-01 ~01:5x CST）
+- 已写（本地，待同步）：新文件 actor_mb_value.rs（141 行，
+  lower_mb_receive_value + lower_body_value + lower_value_stmt；
+  从 actor_mb_emit.rs 拆出——该文件一度 726 行超上限，拆后
+  595 行）；maintest.rs（lower_main_stmt 的 Match 臂拦截
+  Receive 右值；lower_tests 跳过集：spawn/receive-value
+  Match 及其依赖 Match，refs 扣 spawn pid 变量；collect_pat_vars
+  / collect_ref_vars 辅助函数）；actor_mb.rs（collect_mb：
+  main 顶层 Match 的 Receive 右值算 mb 用法）。
+- 行数现状：actor_mb_emit.rs 595、actor_mb_value.rs 141、
+  actor_mb.rs ~495、maintest.rs 668、fnlower.rs 698、
+  forms.rs 700（均 ≤700，未动 fnlower/forms）。
+- 待：全量回归出结果后同步 + cargo build + 8 例 G5 mb 例
+  复跑无回归，再进 Stage 4（5 例考试集 + 原生金样）。
+
+### Stage 2 完工确认（2026-12-01 ~01:5x CST）
+- 全量回归（nohup 后台跑，/tmp/g6-fullcheck.log）：exam 30/30
+  PASS、neg 38/38 拒码正确，ALL CHECKS PASS。直连跑两次因
+  SSH 会话 ~276 秒无输出被代理掐断而丢结果，改 nohup + 日志
+  轮询后通过。8 例 G5 Rust 基线已重生成并拉回本地。
+
+### Stage 3：receive 取值式（已实现，2026-12-01 ~02:0x CST）
+- 新文件 actor_mb_value.rs（141 行）：lower_mb_receive_value
+  （扫描 mb_main、子句体末表达式为值、after 体取值；无命中
+  无 after/after infinity 时 panic 3001）、lower_body_value、
+  lower_value_stmt（Match/io:format/表达式三种末语句）。
+- actor_mb_emit.rs 595 行（拆出取值式后；一度 726 行超上限，
+  拆文件解决）。maintest.rs 668 行：lower_main_stmt 的 Match
+  臂拦截 Receive 右值；lower_tests 跳过集（spawn/receive-value
+  Match 及其依赖 Match，refs 扣 spawn pid 变量；collect_pat_vars
+  / collect_ref_vars 辅助，子句级作用域）。actor_mb.rs：
+  collect_mb 把 main 顶层 Match 的 Receive 右值算作 mb 用法。
+- 构建零警告（修了一处 lower_value_stmt 的 unused dual）。
+  8 例 G5 mb 例复跑 8/8 PASS，无回归。
+
+### Stage 4：考试例（已实现，2026-12-01 ~02:2x CST）
+- 5 例（30 → 35），全 Rust 基线（生成 .sla 逐字节审阅后采纳）：
+  after_wait_hit（after 100，迟到命中胜过超时；命中子句不递归，
+  否则原生侧 after 100 会在 init stop 关机期间触发，金样多一
+  行 timeout 而 sim 无关机阶段——实测发现并修掉）、
+  after_wait_timeout（after 5，6 轮不匹配后超时；main 以
+  receive-after-500 定序）、after_inf_wait（after infinity，
+  迟到命中）、after_inf_end（after infinity 无命中，正常结束
+  不 panic）、fan_sum（3 worker 并行平方求和 14，乱序发任务、
+  按 id 选择性收）。
+- 原生金样各两次运行一致：hit/done、timeout/done、hit/done、
+  done、sum=14/done。fan_sum 初版三处 receive 共用变量 X：
+  Erlang 单赋值语义下第二处 receive 会把 X 当已绑定值匹配，
+  原生挂起（erlc 报 exported 警告）——改 X1/X2/X3 修掉。
+- after_* 生成码曾有 SLA 语法错：手写 `if mb.wait_until == 0
+  { ... }` 缺分号（`}` 应为 `};`），sa 报错 "found 'return',
+  expected semicolon"——两处同修。
+- 5 例 esa-check 全过（基线逐字节一致、@test ok、stdout 与
+  金样逐字节一致）。runner：cases() 加循环批量注册（main.rs
+  684 → 697 行，仍 ≤700）。
+
+### Stage 5：负例（已实现，2026-12-01 ~02:3x CST）
+- 2 例（38 → 40），EXPECTED.md + Gate 6 notes 已记：
+  neg_recv_value_client（client 内取值式 → 3002）、
+  neg_recv_value_server（server 体内取值式 → 3002）。
+  原生金样：got 42/done、pong/done。
+- 初版两例都被拒 4012 "cannot render type Unknown"（类型推断
+  在 lowering 前丢了 Receive 的类型）——按 exit/1 先例如
+  collect_mb 加收集期扫描：非 main、非 mb-server、非 G3
+  actor_server 的函数含 receive 即拒 3002 "receive outside
+  actor lowering"（actor_mb.rs：contains_receive + 扫描，
+  ~+25 行）。G3 actor_server 必须跳过（其顶层 receive 合法，
+  由 lower_actor_server_fn 处理）。修后两例均拒 3002。
+- 待：全量回归（exam 35 + neg 40）出结果后进 Stage 6 收尾。
+
+### Stage 5 修正（2026-12-01 ~02:4x CST）
+- 收集期扫描初版误伤 G3 三例（b_actor、actor_two、
+  actor_msg）：它拦了所有 receive，但 G3 客户端的语句形
+  receive 是合法的（lower_stmt 内联单子句体做同步；mb 模块
+  内由 lower_stmt 自拒 3003）。修正：扫描只拦取值形
+  （Match 右值是 Receive，contains_recv_value），语句形不
+  动。两负例仍拒 3002（取值形在 client/server 体内）。
+  教训：收集期拦截必须与 lowering 各分支的既有语义逐一对
+  齐，不能按"receive 一律拒"粗拦。
+- 全量回归在跑（nohup，/tmp/g6-fullcheck2.log）；旧二进制
+  的一轮已知会报上述三例 FAIL，新扫描同步后重跑。
+
+### Stage 5 修正验证（2026-12-01 ~02:5x CST）
+- 旧扫描的一轮全量（nohup，/tmp/g6-fullcheck2.log，耗时
+  8:53）：除三例 G3 外，neg_dynprint 也 FAIL（cli 内语句形
+  receive 被误拦，本应 4013）。四例失败全由旧扫描解释。
+- 新扫描（仅取值形）同步 + 重建（零警告）后实测：
+  neg_recv_value_client 3002、neg_recv_value_server 3002、
+  actor_two 正常译出、neg_dynprint 回到 4013。
+- 最终全量回归在跑（nohup，/tmp/g6-fullcheck3.log），
+  目标 exam 35/35 + neg 40/40，ALL CHECKS PASS。
+
+### Stage 6：收尾（2026-12-01 ~03:0x CST）
+- 最终全量回归（nohup，/tmp/g6-fullcheck3.log）：exam 35/35
+  PASS、neg 40/40 拒码正确，ALL CHECKS PASS（0 FAIL）。
+  cargo build --offline 零警告；每文件 ≤700 行（最大
+  forms.rs 恰好 700）；sa sla test sim/actor_sim.sla：ok，
+  1 passed。RESULT-gate6.md 落盘，提交，报 muse 验收。

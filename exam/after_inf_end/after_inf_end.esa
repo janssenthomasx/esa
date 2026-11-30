@@ -1,0 +1,17 @@
+-module(after_inf_end).
+-export([main/0]).
+
+%% G6 server 侧 after infinity：只有不匹配消息，永久等待，不
+%% panic、不跑 after 体；main 打印 done 后程序正常结束（SEQ-SIM-MB，
+%% 诊断 3001；G5 时 after infinity 无命中即 panic）。
+srv() ->
+    receive
+        {hit, From} -> From ! hit, srv()
+    after infinity ->
+        io:format("never~n", [])
+    end.
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    S ! {junk, self()},
+    io:format("done~n", []).

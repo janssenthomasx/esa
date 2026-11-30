@@ -5,7 +5,7 @@ use crate::{ Translator, Writer };
 use esa_ast::value::{ Env };
 use esa_ast::{ Code, FnKey, Node, Refusal, Ty, Val, Value };
 use esa_ast::ty::{ float_lit };
-use std::collections::HashMap;
+use std::collections::{ HashMap, HashSet };
 
 impl Translator {
     pub(crate) fn lower_main(&mut self, out: &mut Writer) -> Result<(), Refusal> {
@@ -60,6 +60,32 @@ impl Translator {
                                     "let mb_{} = sim_mailbox_new();",
                                     pv
                                 ));
+                            }
+                        }
+                    }
+                    return Ok(());
+                }
+            }
+            if let Node::Receive { clauses, after } = &**expr {
+                // G6: receive-as-value in main/0 of a mailbox module.
+                // (Anywhere else lower_expr refuses it 3002 below.)
+                if self.mb_uses && self.mb_in_main {
+                    let v = self.lower_mb_receive_value(
+                        clauses,
+                        after,
+                        env,
+                        w,
+                        info,
+                        &HashMap::new(),
+                    )?;
+                    let atoms = info.atom_codes.clone();
+                    self.bind_pattern(pat, &v, env, w, Some(&atoms))?;
+                    if let Ok(sv) = self.ev.ev(expr, &mut eval_env.clone()) {
+                        if let Ok(Some(b)) =
+                            esa_eval::ev_match(pat, &sv, &mut eval_env.clone())
+                        {
+                            for (k, val) in b {
+                                eval_env.insert(k, val);
                             }
                         }
                     }
@@ -123,14 +149,41 @@ impl Translator {
         let mut env: VEnv = HashMap::new();
         let mut eval_env: Env = HashMap::new();
         let mut counter: i64 = 100;
-        // G5: replay main's statements with fresh mailbox state
-        // (same ref ids, same order as lower_main).
+        // G6: variables bound by skipped statements (spawn matches,
+        // receive-value matches, and anything that depends on them)
+        // are unavailable in the @test replay: the replay never
+        // declares mb_main / mb_<pid>, so a statement that references
+        // them cannot be lowered (it would fail 4011 unbound). Such
+        // statements are skipped, transitively; dropping an assertion
+        // is safe, inventing a value is not.
+        let mut unavailable: HashSet<String> = HashSet::new();
         self.reset_mb_main_state();
         self.mb_in_main = true;
         for stmt in &main[0].body {
             if let Node::Match { pat, expr } = stmt {
                 if let Node::Call { module, name, .. } = &**expr {
                     if module.is_none() && name == "spawn" {
+                        collect_pat_vars(pat, &mut unavailable);
+                        continue;
+                    }
+                }
+                if matches!(&**expr, Node::Receive { .. }) {
+                    // G6: receive-as-value needs mb_main, which the
+                    // @test body does not declare; skip the match.
+                    collect_pat_vars(pat, &mut unavailable);
+                    continue;
+                }
+                {
+                    let mut refs: HashSet<String> = HashSet::new();
+                    collect_ref_vars(expr, &HashSet::new(), &mut refs);
+                    // Spawn pid variables need no env lookup at call
+                    // sites (actor calls drop pid arguments), so they
+                    // never make a statement unreplayable.
+                    for (pv, _) in &self.spawn_map {
+                        refs.remove(pv);
+                    }
+                    if refs.iter().any(|v| unavailable.contains(v)) {
+                        collect_pat_vars(pat, &mut unavailable);
                         continue;
                     }
                 }
@@ -546,4 +599,70 @@ impl Translator {
         }
     }
 
+}
+
+/// Variables bound by a pattern (Var / Tuple / List / ...). Used by
+/// the @test replay skip-set (lower_tests).
+fn collect_pat_vars(pat: &Node, out: &mut HashSet<String>) {
+    if let Node::Var(v) = pat {
+        if v != "_" {
+            out.insert(v.clone());
+        }
+        return;
+    }
+    for child in crate::node_children(pat) {
+        collect_pat_vars(&child, out);
+    }
+}
+
+/// Variables referenced by a node, minus variables bound by patterns
+/// inside it (case/receive clause patterns, scoped per clause).
+/// Used by the @test replay skip-set (lower_tests).
+fn collect_ref_vars(node: &Node, bound: &HashSet<String>, refs: &mut HashSet<String>) {
+    match node {
+        Node::Var(v) => {
+            if v != "_" && !bound.contains(v) {
+                refs.insert(v.clone());
+            }
+        }
+        Node::Case { expr, clauses } => {
+            collect_ref_vars(expr, bound, refs);
+            for cl in clauses {
+                let mut cb = bound.clone();
+                collect_pat_vars(&cl.pat, &mut cb);
+                if let Some(g) = &cl.guard {
+                    for t in g {
+                        collect_ref_vars(t, &cb, refs);
+                    }
+                }
+                for e in &cl.body {
+                    collect_ref_vars(e, &cb, refs);
+                }
+            }
+        }
+        Node::Receive { clauses, after } => {
+            for cl in clauses {
+                let mut cb = bound.clone();
+                collect_pat_vars(&cl.pat, &mut cb);
+                if let Some(g) = &cl.guard {
+                    for t in g {
+                        collect_ref_vars(t, &cb, refs);
+                    }
+                }
+                for e in &cl.body {
+                    collect_ref_vars(e, &cb, refs);
+                }
+            }
+            if let Some(a) = after {
+                for e in &a.body {
+                    collect_ref_vars(e, bound, refs);
+                }
+            }
+        }
+        _ => {
+            for child in crate::node_children(node) {
+                collect_ref_vars(&child, bound, refs);
+            }
+        }
+    }
 }

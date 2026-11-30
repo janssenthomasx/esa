@@ -1,0 +1,20 @@
+-module(after_inf_wait).
+-export([main/0]).
+
+%% G6 server 侧 after infinity：不匹配消息先到，永久等待不 panic；
+%% 迟到的命中消息到达，子句胜过等待（SEQ-SIM-MB，诊断 3001；
+%% G5 时 after infinity 无命中即 panic，本例的等待支在 G5 下
+%% 若先跑会直接 panic）。
+srv() ->
+    receive
+        {hit, From} -> From ! hit, srv()
+    after infinity ->
+        io:format("never~n", [])
+    end.
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    S ! {junk, self()},
+    S ! {hit, self()},
+    receive hit -> io:format("hit~n", []) end,
+    io:format("done~n", []).

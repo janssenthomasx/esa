@@ -25,6 +25,11 @@ impl Translator {
         out.w("q: [MbMsg; 16],");
         out.w("head: i64,");
         out.w("tail: i64,");
+        // G6 logical clock: ticks counts round invocations for this
+        // server; wait_until is 0 (not waiting), a deadline tick, or
+        // -1 (after infinity: wait forever).
+        out.w("ticks: i64,");
+        out.w("wait_until: i64,");
         out.close_nosemi();
         out.w("");
         out.open("struct RoundOut");
@@ -38,7 +43,7 @@ impl Translator {
         let zero = "MbMsg { tag: 0, v0: 0, v1: 0, v2: 0, v3: 0 }";
         let qs: Vec<&str> = (0..16).map(|_| zero).collect();
         out.w(&format!(
-            "return SimMailbox {{ q: [{}], head: 0, tail: 0 }};",
+            "return SimMailbox {{ q: [{}], head: 0, tail: 0, ticks: 0, wait_until: 0 }};",
             qs.join(", ")
         ));
         out.close_nosemi();
@@ -134,6 +139,15 @@ impl Translator {
         ));
         out.w("let mb = mb_in;");
         out.w("let caller = caller_in;");
+        // G6: one logical-clock tick per round invocation (only for
+        // servers whose receive can wait: after N / after infinity).
+        let waits = matches!(
+            after_kind,
+            crate::actor_mb::AfterKind::Ms(_) | crate::actor_mb::AfterKind::Infinity
+        );
+        if waits {
+            out.w("mb.ticks = mb.ticks + 1;");
+        }
         out.w(&format!("let {} = mb.head;", iq));
         out.open(&format!("while {} < mb.tail", iq));
         out.w(&format!("let {} = mb.q[{}];", mq, iq));
@@ -141,6 +155,10 @@ impl Translator {
             let (cond, binds, (exited, reason), reply_vars) = &clause_plans[ci];
             out.open(&format!("if {}", cond));
             out.w(&format!("mb = sim_remove(mb, {});", iq));
+            if waits {
+                // G6: a match ends any pending wait.
+                out.w("mb.wait_until = 0;");
+            }
             let mut cenv: VEnv = HashMap::new();
             for (v, code) in binds {
                 cenv.insert(
@@ -173,35 +191,83 @@ impl Translator {
         out.close_nosemi();
         match after_kind {
             crate::actor_mb::AfterKind::None => {}
-            crate::actor_mb::AfterKind::Zero | crate::actor_mb::AfterKind::Ms(_) => {
-                out.w("// SEQ-SIM-MB: no message matched; after body runs (diagnostic 3001)");
-                self.mb_in_round = true;
-                let mut aenv: VEnv = HashMap::new();
-                for stmt in &after_body {
-                    if let Node::Call { module, name, .. } = stmt {
-                        if module.is_none() && name == &key.0 {
-                            continue;
-                        }
-                        if module.is_none() && name == "exit" {
-                            continue;
-                        }
-                    }
-                    self.lower_stmt(stmt, &mut aenv, out, info, &HashMap::new())?;
-                }
-                self.mb_in_round = false;
-                out.w(&format!(
-                    "return RoundOut {{ mb: mb, caller: caller, exited: {}, reason: {} }};",
-                    after_exited, after_reason
-                ));
+            crate::actor_mb::AfterKind::Zero => {
+                out.w("// SEQ-SIM-MB: no message matched; after 0 body runs (diagnostic 3001)");
+                self.emit_round_after_body(
+                    &after_body,
+                    key,
+                    info,
+                    out,
+                    after_exited,
+                    after_reason,
+                )?;
+            }
+            crate::actor_mb::AfterKind::Ms(n) => {
+                // G6: after N waits N logical ticks (one tick per
+                // round invocation); a match during the wait wins, the
+                // after body only runs once the deadline is reached.
+                out.w("// SEQ-SIM-MB: after N waits N logical ticks; a match during the wait wins (diagnostic 3001)");
+                out.w("if mb.wait_until == 0 {");
+                out.w(&format!("mb.wait_until = mb.ticks + {};", n));
+                out.w("};");
+                out.open("if mb.ticks >= mb.wait_until");
+                out.w("mb.wait_until = 0;");
+                self.emit_round_after_body(
+                    &after_body,
+                    key,
+                    info,
+                    out,
+                    after_exited,
+                    after_reason,
+                )?;
+                out.close();
             }
             crate::actor_mb::AfterKind::Infinity => {
-                out.w("// SEQ-SIM-MB: after infinity with no matching message would block forever (diagnostic 3001)");
-                out.w(&format!("panic({});", crate::actor_mb::SIM_PANIC));
+                // G6: after infinity waits until a matching message
+                // arrives; it never runs the after body and never
+                // panics (a real process would block forever).
+                out.w("// SEQ-SIM-MB: after infinity waits until a matching message arrives (diagnostic 3001)");
+                out.w("if mb.wait_until == 0 {");
+                out.w("mb.wait_until = -1;");
+                out.w("};");
             }
         }
         out.w("return RoundOut { mb: mb, caller: caller, exited: false, reason: 0 };");
         out.close_nosemi();
         out.w("");
+        Ok(())
+    }
+
+    /// Lower an `after` body inside a round (self-calls and exit/1
+    /// are skipped here; the exit status was computed up front), then
+    /// return the round's exit status.
+    fn emit_round_after_body(
+        &mut self,
+        after_body: &[Node],
+        key: &FnKey,
+        info: &esa_ast::FnInfo,
+        out: &mut Writer,
+        after_exited: bool,
+        after_reason: i64,
+    ) -> Result<(), Refusal> {
+        self.mb_in_round = true;
+        let mut aenv: VEnv = HashMap::new();
+        for stmt in after_body {
+            if let Node::Call { module, name, .. } = stmt {
+                if module.is_none() && name == &key.0 {
+                    continue;
+                }
+                if module.is_none() && name == "exit" {
+                    continue;
+                }
+            }
+            self.lower_stmt(stmt, &mut aenv, out, info, &HashMap::new())?;
+        }
+        self.mb_in_round = false;
+        out.w(&format!(
+            "return RoundOut {{ mb: mb, caller: caller, exited: {}, reason: {} }};",
+            after_exited, after_reason
+        ));
         Ok(())
     }
 
@@ -392,6 +458,7 @@ impl Translator {
         // like case_clause: nothing is merged back into env.
         Ok(())
     }
+
 }
 
 impl Translator {

@@ -1,0 +1,19 @@
+-module(neg_recv_value_client).
+-export([main/0]).
+
+%% client 函数内的 receive 取值式 -> 3002（G6：取值式只在
+%% main/0 的 mailbox 模块里支持，client 内仍拒绝）。
+srv() ->
+    receive
+        {ping, From} -> From ! {res, 42}, srv()
+    end.
+
+client() ->
+    V = receive {res, X} -> X end,
+    io:format("got ~p~n", [V]).
+
+main() ->
+    S = spawn(fun() -> srv() end),
+    S ! {ping, self()},
+    client(),
+    io:format("done~n", []).
