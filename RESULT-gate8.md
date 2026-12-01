@@ -1,7 +1,7 @@
 # RESULT-gate8.md — G8：参数运行时表示（D：L4+L5）+ L15 专用码（#25909）
 
 - 任务：muse #25909（2026-12-01 10:58 CST）：范围定 D 一件（D1 清 L4、D2 清 L5），L6/L8 顺带解了先报 muse、不自行扩面；表示方向批准 tuple (tag, payload)、list (arr, len)，与现有 struct 编码共存，撞墙改形写进 RESULT 即可不必中途停等；L15 并入 G8（neg_actor_norecv 的 4012 换专用码，登记进诊断表，负例仍 41 不增）。预期正例 42→45、负例 41 不变。整门完成报验收。
-- 总判：**G8 通过**。
+- 总判：**G8 通过**（实现，11:5x 全量 45/45、41/41）；**自审未通过**（12:2x 复核 44/45——a_temp 因底座 sla 插件回归失败，见末节「自审」，待 muse 裁定）。
 - 仓：/media/vdb/erlsa（本地 git，无远程）。
 
 ## D1：tuple 参数 (tag, payload)（清 L4）
@@ -45,3 +45,15 @@
 - 撞墙两处，均按裁定写进 RESULT、未中途停等：① `unwrap` 首版在调用点把 payload 当普通表达式 lower，`boom` 报 4011（main 的 atoms 表无此码）——改走被调函数的 input_atom_code；② `sa build-exe` 对短数组字面量的严格性（`sa sla test` 能过、`build-exe` 拒）——调用点字面量补零，长度串记真实长度。
 - 工具链教训：`sa sla test` 与 `sa build-exe` 对数组字面量的定型口径不一致，`sa sla test` 绿不等于 `build-exe` 绿——D2 类改动须两边都跑；全量检查耗时约 3–4 分钟，超单次 exec 前台等待上限，须以后台 + 轮询方式收结果（本门全量跑了两次：第一次 45/45 + 41/41，第二次复核计数与 3005 单项）。
 - 验收口径 #24915：小步自验即落地，整门报大节点验收。
+
+## 自审（2026-12-01 12:05–12:2x CST，muse #25996）
+
+- 结论：**自审未通过**（数字口径未达标）。G8 自身交付物五项中四项全绿，唯一不达标是正例 44/45——a_temp 在 `sa build-exe` 失败，根因在底座 sla 插件，不在 esa（证据如下）。按 #25996「自审不过就自己修到达标再报」，底座插件/编译器不在 esa 修治范围（禁改编译器仓，G1 修复属 Kit 的 sa 线），esa 内无修复手段，结论与证据记于此，请 muse 裁定。
+- ① 正例 44/45（应 45）：esa-check 全量（日志 /home/ctyun/g8-selfreview.log，2026-12-01 12:05–12:12 CST）：44 PASS、1 FAIL；FAIL 仅 a_temp：`sa build-exe failed rc=1: ... error[UnknownRegister]: callee is not declared ... tmp_123 = call @sa_fmt_f64_shortest(tmp_122)`（trap 1007）。a_temp 的 Rust 生成文本与 Python 基线逐字节一致（diff 关已过）、`sa sla test` 已过，失败只在 build-exe；单例复跑复现。新增三例 tuple_param、list_param_head、list_param_sum 均 PASS。
+- 根因（已实测定位）：`sa`（/media/vdb/r3base-008e66ff/zig-out/bin/sa，2026-11-28，未动）加载的 sla 插件 `/root/.local/share/sa_plugins/installed/sla/current/libsla.so` 于 2026-12-01 12:02:53 被新装（38298208 B，含 `sa_fmt_f64_shortest` 字串 ×2）；11-28 版插件（38106168 B）不含该字串。时间线：a_temp PASS 于 07:24（g7-b-full3.log）、08:20（g7-c-fullcheck3.log）、11:4x（实现工全量两次，未留日志文件）；插件 12:02:53 被换；自审 12:05+ 两次复跑均 FAIL。决定性对照：HOME 指向上 11-28 插件的副本（只读复制，未动原安装），同一命令 build-exe 通过，exe 输出 `[77.0000000000,86.0000000000,98.6000000000,212.0000000000]` rc=0；换回当前 /root 插件则同一命令复现 UnknownRegister。新插件前端发 `@sa_fmt_f64_shortest`（G1 最短表示），后端未声明该函数——底座前后端不一致，属底座回归。
+- ② 负例 41/41：`ALL 41 NEGATIVE CASES REFUSED WITH EXPECTED CODES`；neg_actor_norecv 单项核实 `REFUSED ERLSA-3005 (expected)`。
+- ③ L15 3005 入表：`neg/EXPECTED.md` 第 35 行码值 + 88–90 行注释、`esa/crates/esa-emit/src/actor_mb.rs` 模块文档 new codes 行、`sim/README.md` 第 57 行诊断码句，三处均已登记 3005（`send to spawned function without receive`）。
+- ④ 每文件 ≤700 行：全仓 .rs 数过，最大 actor_mb.rs 691、lib.rs 685、expr.rs 665；超 700 行的文件 0 个。
+- ⑤ `cargo build --offline` 零警告：BUILD_RC=0，warning 行数 0。
+- 另：`sa sla test sim/actor_sim.sla`（正确调用：r3base sa + SA_PLUGIN_DEV=1，cwd=/content/lxxii-fix/sa_plugin_sla）：`[PASS] sim mailbox v2`，ok 1 passed，rc=0。
+- 提请 muse 裁定：① 接受 G8、把 a_temp 的 build-exe 失败登记为底座缺陷（同 G2 口径，esa 不修），待 Kit 的 sa 线补后端声明后再复跑；或 ② 等底座修好复绿后再认 G8 通过。G8 自身改动（D1/D2/L15）与本失败无关；下一门（G9）未定义，不自行开工，等 muse 派单。
