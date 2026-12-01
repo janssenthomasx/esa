@@ -2,5 +2,5 @@
 -export([main/0]).
 main() ->
     F = fun(X) -> X + 1 end,
-    R = F(2),
+    R = F(1, 2),
     io:format("~p~n", [R]).

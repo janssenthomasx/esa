@@ -4,7 +4,9 @@ use esa_ast::{BinSize, Node, Refusal, Value};
 use esa_ast::value::{atom, ev_eq, is_true, Env};
 
 pub mod eval;
+mod eval_call;
 mod lists;
+pub mod maps;
 pub use eval::{EvalErr, Evaluator};
 
 /// ev_match: pattern match. Returns Some(bindings) or None.

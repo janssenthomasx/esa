@@ -1,0 +1,6 @@
+-module(neg_record_default).
+-export([main/0]).
+-record(person, {name = "Ann", age = 0}).
+main() ->
+    P = #person{},
+    io:format("~p~n", [P]).

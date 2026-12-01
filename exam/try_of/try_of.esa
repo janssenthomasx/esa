@@ -1,0 +1,16 @@
+-module(try_of).
+-export([main/0]).
+
+%% G13 C8: try..of — the of-clauses match the body value (DivZero
+%% in the of-body falls to catch); catch C:R:S is refused 4006
+%% (see neg_try_stacktrace). The no-of path is byte-identical to
+%% the frozen Python translator.
+div_of(A, B) ->
+    try A div B of
+        0 -> zero;
+        N -> N
+    catch error:badarith -> bad end.
+main() ->
+    io:format("~p~n", [div_of(10, 2)]),
+    io:format("~p~n", [div_of(0, 5)]),
+    io:format("~p~n", [div_of(10, 0)]).

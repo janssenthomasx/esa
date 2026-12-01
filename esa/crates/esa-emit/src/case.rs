@@ -34,18 +34,46 @@ impl Translator {
             w.w(&format!("let {} = {};", tmp, scr.code.as_str()));
             scr = Val::new(Code::Str(tmp), scr.ty, scr.statik);
         }
+        // G13: clauses are chained with else-if (first match wins,
+        // as in Erlang) — the listrec case driver already does this.
+        // Emitting each clause as a separate `if` executed every
+        // clause whose condition was statically true (a statically
+        // true guard plus a catch-all both fired), so a case like
+        // `case M of X when is_map(X) -> yes; _ -> no end` printed
+        // both branches.
+        let mut first = true;
+        let mut has_catch_all = false;
         for cl in clauses {
             let (conds, mut env2) = self.case_clause(cl, &scr, env, info, dual)?;
-            w.open(&format!(
-                "if {}",
-                if conds.is_empty() {
-                    "true".to_string()
-                } else {
-                    conds.join(" && ")
-                }
-            ));
+            let cond = if conds.is_empty() {
+                "true".to_string()
+            } else {
+                conds.join(" && ")
+            };
+            if first {
+                w.open(&format!("if {}", cond));
+                first = false;
+            } else if conds.is_empty() {
+                w.else_();
+                has_catch_all = true;
+            } else {
+                w.else_if(&cond);
+            }
             self.lower_body(&cl.body, &mut env2, w, info, dual)?;
+        }
+        if !first {
             w.close();
+        }
+        // G13: when the case has a catch-all (an `else` branch), the
+        // else-if chain is exhaustive — control never falls through
+        // to the no-match fallback. Emitting the unreachable
+        // panic(500) + return after an exhaustive chain makes sa
+        // reject the .sla (FallthroughForbidden: the orphaned block
+        // has no terminator edge), so skip it. Without a catch-all
+        // the fallback stays: a non-exhaustive case must panic(500)
+        // at runtime.
+        if has_catch_all {
+            return Ok(());
         }
         let p = self.panic();
         w.w(&format!("panic({});", p));
@@ -81,19 +109,30 @@ impl Translator {
             w.w(&format!("let {} = {};", tmp, scr.code.as_str()));
             scr = Val::new(Code::Str(tmp), scr.ty, scr.statik);
         }
+        // G13: clauses are chained with else-if (first match wins)
+        // — see lower_case_return. Separate `if`s executed every
+        // statically-true clause (a true guard plus a catch-all).
+        let mut first = true;
         for cl in clauses {
             let (conds, mut env2) = self.case_clause(cl, &scr, env, info, dual)?;
-            w.open(&format!(
-                "if {}",
-                if conds.is_empty() {
-                    "true".to_string()
-                } else {
-                    conds.join(" && ")
-                }
-            ));
+            let cond = if conds.is_empty() {
+                "true".to_string()
+            } else {
+                conds.join(" && ")
+            };
+            if first {
+                w.open(&format!("if {}", cond));
+                first = false;
+            } else if conds.is_empty() {
+                w.else_();
+            } else {
+                w.else_if(&cond);
+            }
             for stmt in &cl.body {
                 self.lower_stmt(stmt, &mut env2, w, info, dual)?;
             }
+        }
+        if !first {
             w.close();
         }
         Ok(())

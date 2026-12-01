@@ -1,6 +1,11 @@
 -module(neg_guard).
 -export([main/0]).
-f(X) when is_list(X) -> 1;
+%% G13 C5 repurpose: the old is_list(X) guard shape is now
+%% implemented (see positive case guard_bifs), so this registers
+%% another type predicate — is_number/1 — which is still
+%% unsupported in guards (-> 4003 "guard call is_number not
+%% supported"). Native would print 0.
+f(X) when is_number(X) -> 1;
 f(_) -> 0.
 main() ->
     io:format("~p~n", [f([1])]).

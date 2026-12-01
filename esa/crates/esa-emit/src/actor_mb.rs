@@ -45,8 +45,8 @@
 //!   link/monitor/trap sub-form, 3005 send to a spawned function
 //!   without receive. 3002 keeps its old meanings.
 use crate::{ node_children, Translator };
-use esa_ast::{ FnKey, Node, Refusal, Ty };
-use std::collections::{HashMap, HashSet};
+use esa_ast::{ FnKey, Node, Refusal };
+use std::collections::HashSet;
 
 /// Mailbox queue capacity (messages).
 pub const MB_CAP: i64 = 16;
@@ -80,321 +80,13 @@ pub enum AfterKind {
 }
 
 impl Translator {
-    /// G5 analysis pass (runs in `lower()` after `collect_spawns`).
-    /// Computes pid codes, the mb-server set and `mb_uses`; validates
-    /// link-family placement. May refuse 3003/3004.
-    pub fn collect_mb(&mut self) -> Result<(), Refusal> {
-        // Pid codes: main is 0; spawn sites in main count 1, 2, ...
-        // in source (walk) order.
-        self.pid_codes = self
-            .spawn_map
-            .iter()
-            .enumerate()
-            .map(|(i, (v, _))| (v.clone(), i as i64 + 1))
-            .collect();
-        // Scan main/0 for mb forms and link-family placement.
-        let mut linked_targets: HashSet<String> = HashSet::new();
-        let mut uses = false;
-        if let Some(main_clauses) =
-            self.module.get_func(&("main".to_string(), 0)).cloned()
-        {
-            for stmt in &main_clauses[0].body {
-                self.scan_mb_main_stmt(stmt, false, &mut linked_targets, &mut uses)?;
-            }
-            // G6: a receive-as-value in main/0 (`V = receive ...
-            // end`) also uses the mailbox (mb_main must be emitted).
-            for stmt in &main_clauses[0].body {
-                if let Node::Match { expr, .. } = stmt {
-                    if matches!(&**expr, Node::Receive { .. }) {
-                        uses = true;
-                    }
-                }
-            }
-        }
-        // Link-family calls are main-only.
-        for (key, _) in self.module.funcs.clone() {
-            if key.0 == "main" {
-                continue;
-            }
-            let clauses = match self.module.get_func(&key) {
-                Some(c) => c.clone(),
-                None => continue,
-            };
-            for cl in &clauses {
-                for e in &cl.body {
-                    self.scan_mb_no_link(e)?;
-                }
-            }
-        }
-        // mb-server set.
-        for (key, _) in self.module.funcs.clone() {
-            let info = match self.fns.iter().find(|(k, _)| k == &key) {
-                Some((_, i)) => i.clone(),
-                None => continue,
-            };
-            if info.kind != "actor_server" {
-                continue;
-            }
-            let clauses = match self.module.get_func(&key) {
-                Some(c) => c.clone(),
-                None => continue,
-            };
-            let mut is_mb = false;
-            for cl in &clauses {
-                for e in &cl.body {
-                    if let Node::Receive { clauses: rcs, after } = e {
-                        if rcs.len() > 1 || after.is_some() {
-                            is_mb = true;
-                        }
-                    }
-                    if contains_exit_call(e) {
-                        is_mb = true;
-                    }
-                }
-            }
-            for (pidvar, (srv, cargs)) in &self.spawn_map {
-                if *srv == key.0 && cargs.len() == key.1 && linked_targets.contains(pidvar) {
-                    is_mb = true;
-                }
-            }
-            if is_mb {
-                self.mb_servers.insert(key);
-            }
-        }
-        // mb-servers take no parameters (the round has no place to
-        // get them from; the spawn fun passes nothing).
-        for key in self.mb_servers.clone() {
-            if let Some(clauses) = self.module.get_func(&key) {
-                for cl in clauses {
-                    for a in &cl.args {
-                        match a {
-                            Node::Var(v) if v == "_" => {}
-                            _ => {
-                                return Err(Refusal::new(
-                                    "3002",
-                                    "actor server with parameters not supported"
-                                        .to_string(),
-                                ));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        // G12 (L12, muse #26741 ruling A): mb-context sends to a
-        // non-mailbox server with a reply awaited in main are
-        // refused 3002 here (see check_mb_g3_sends).
-        self.check_mb_g3_sends()?;
-        // exit/1 is only allowed in mb-server bodies (validated
-        // there by clause_exit_status, 3004 for bad placement). In
-        // any other non-main function it must be refused 4009 here:
-        // the type tracer cannot infer a return type through exit/1,
-        // so without this the fn would fail later with a confusing
-        // 4012 "cannot render type Unknown" instead.
-        for (key, _) in self.module.funcs.clone() {
-            if key.0 == "main" || self.mb_servers.contains(&key) {
-                continue;
-            }
-            if let Some(clauses) = self.module.get_func(&key) {
-                for cl in clauses {
-                    for e in &cl.body {
-                        if contains_exit_call(e) {
-                            return Err(Refusal::new(
-                                "4009",
-                                "exit/1 only in actor server body".to_string(),
-                            ));
-                        }
-                    }
-                }
-            }
-        }
-        // G7 item B: receive-as-value in client functions. Compute
-        // mb_clients — the non-main, non-mb-server functions that
-        // take the caller's mailbox as an extra `mb_caller` parameter:
-        // the main-reachable functions that can reach a
-        // receive-as-value (directly, or through another mb-client).
-        // A function on the path passes its mb_caller along, so a
-        // pass-through function that only forwards the call is an
-        // mb-client too. Two shapes stay refused 3002 (G6 behaviour):
-        // a receive-as-value in a function main cannot reach with a
-        // mailbox (not main-reachable, or called only from a server),
-        // and a call to an mb-client from a function that is neither
-        // main nor an mb-client (it has no mailbox to pass — this
-        // includes an mb-server body calling an mb-client).
-        // Build the local-call graph (caller -> callees that are
-        // actual module functions; BIFs and unknown names are not).
-        let mut call_graph: HashMap<FnKey, HashSet<FnKey>> = HashMap::new();
-        for (key, _) in self.module.funcs.clone() {
-            let mut callees: HashSet<FnKey> = HashSet::new();
-            if let Some(clauses) = self.module.get_func(&key) {
-                for cl in clauses {
-                    for e in &cl.body {
-                        collect_local_call_keys(e, &mut callees);
-                    }
-                }
-            }
-            callees.retain(|k| self.module.get_func(k).is_some());
-            call_graph.insert(key, callees);
-        }
-        // Functions reachable from main/0.
-        let main_key: FnKey = ("main".to_string(), 0);
-        let mut reachable: HashSet<FnKey> = HashSet::new();
-        let mut stack = vec![main_key.clone()];
-        while let Some(k) = stack.pop() {
-            if !reachable.insert(k.clone()) {
-                continue;
-            }
-            if let Some(callees) = call_graph.get(&k) {
-                for c in callees {
-                    stack.push(c.clone());
-                }
-            }
-        }
-        // Functions directly containing a receive-as-value.
-        let mut has_recv_value: HashSet<FnKey> = HashSet::new();
-        for (key, _) in self.module.funcs.clone() {
-            if let Some(clauses) = self.module.get_func(&key) {
-                'outer: for cl in clauses {
-                    for e in &cl.body {
-                        if contains_recv_value(e) {
-                            has_recv_value.insert(key.clone());
-                            break 'outer;
-                        }
-                    }
-                }
-            }
-        }
-        // Who can reach a receive-as-value (reverse BFS from the
-        // receive-value functions over the call graph).
-        let mut can_reach_recv: HashSet<FnKey> = HashSet::new();
-        let mut stack: Vec<FnKey> = has_recv_value.iter().cloned().collect();
-        while let Some(k) = stack.pop() {
-            if !can_reach_recv.insert(k.clone()) {
-                continue;
-            }
-            for (caller, callees) in &call_graph {
-                if callees.contains(&k) {
-                    stack.push(caller.clone());
-                }
-            }
-        }
-        let mut mb_clients: HashSet<FnKey> = HashSet::new();
-        for f in &reachable {
-            if f.0 == "main" || self.mb_servers.contains(f) {
-                continue;
-            }
-            if can_reach_recv.contains(f) {
-                mb_clients.insert(f.clone());
-            }
-        }
-        self.mb_clients = mb_clients;
-        for f in &has_recv_value {
-            if f.0 == "main" || self.mb_servers.contains(f) {
-                continue;
-            }
-            if !self.mb_clients.contains(f) {
-                return Err(Refusal::new(
-                    "3002",
-                    "receive-as-value in a function main cannot reach with a mailbox"
-                        .to_string(),
-                ));
-            }
-        }
-        for (caller, callees) in &call_graph {
-            if caller.0 == "main" || self.mb_clients.contains(caller) {
-                continue;
-            }
-            for callee in callees {
-                if self.mb_clients.contains(callee) {
-                    return Err(Refusal::new(
-                        "3002",
-                        "call to mailbox client from a function without a mailbox"
-                            .to_string(),
-                    ));
-                }
-            }
-        }
-        self.mb_uses = uses || !self.mb_servers.is_empty();
-        // G7 item B: an mb-client needs the mailbox model (the
-        // SimMailbox helpers and mb_main). A module with an mb-client
-        // but no mb-server and no mb form in main/0 has no mailbox
-        // model — the server is a G3 server whose replies never enter
-        // a mailbox — so refuse 3002 instead of emitting a .sla that
-        // references an undefined SimMailbox.
-        if !self.mb_clients.is_empty() && !self.mb_uses {
-            return Err(Refusal::new(
-                "3002",
-                "mailbox client without a mailbox server in the module".to_string(),
-            ));
-        }
-        // G7 item B: an mb-client returns MbRet { v, mb }, which only
-        // threads an i64 value. A struct/listrec/binctor/binmatch
-        // function returns a struct, not the received i64, so a
-        // receive-as-value inside one cannot be threaded — refuse
-        // 3002 instead of emitting a .sla whose return type is wrong.
-        // The same holds for a scalar client whose return is a tuple
-        // (out_scheme res/tagged/plain): its return is a struct, not
-        // the bare i64 MbRet carries.
-        for key in self.mb_clients.clone() {
-            let info = self.fn_info(&key).clone();
-            if info.kind != "scalar" && info.kind != "actor_client" {
-                return Err(Refusal::new(
-                    "3002",
-                    format!(
-                        "mailbox client {} has kind {} (only scalar / actor_client supported)",
-                        key.0, info.kind
-                    ),
-                ));
-            }
-            if info.kind == "scalar" {
-                let scheme = info.out_scheme.clone().unwrap_or_else(|| "scalar".to_string());
-                // At collect_mb time the trace may still be Unknown:
-                // the evaluator refuses actor constructs, so a client
-                // whose return IS the received value traces as Unknown
-                // (print.rs fixes it to i64 after collect_mb). Allow
-                // Unknown/None here; a definite non-i64 return is
-                // refused.
-                let ret_ok = matches!(
-                    info.ret_type,
-                    None | Some(Ty::I64) | Some(Ty::Unknown)
-                );
-                if scheme != "scalar" || !ret_ok {
-                    return Err(Refusal::new(
-                        "3002",
-                        format!(
-                            "mailbox client {} returns {} (only a bare i64 return is supported)",
-                            key.0, scheme
-                        ),
-                    ));
-                }
-            }
-        }
-        // Second pass (only when the module uses mailboxes): a
-        // receive or an mb-server send inside a branch (case/try/fun/
-        // comp body) would be re-lowered by lower_tests into the
-        // @test body, where mb_main / mb_<pid> are not defined. The
-        // G5 subset keeps both at main/0 top level (3004).
-        if self.mb_uses {
-            if let Some(main_clauses) =
-                self.module.get_func(&("main".to_string(), 0)).cloned()
-            {
-                for stmt in &main_clauses[0].body {
-                    self.check_mb_branch_placement(stmt, false)?;
-                }
-            }
-        }
-        // G8 L15: send to a spawned function without receive -> 3005
-        // (see check_spawn_sends in actor_mb_spawn.rs).
-        self.check_spawn_sends()?;
-        Ok(())
-    }
 
     /// Refuse receives and mb-server sends inside branches of
     /// main/0 (see collect_mb). Receive clause bodies are not
     /// branches for this check: a top-level receive is skipped by
     /// lower_tests, so sends inside its bodies never reach the
     /// @test body.
-    fn check_mb_branch_placement(
+    pub(crate) fn check_mb_branch_placement(
         &self,
         node: &Node,
         in_branch: bool,
@@ -470,7 +162,7 @@ impl Translator {
     /// Walk one main/0 statement for G5 forms. `in_branch` is true
     /// inside case/try/receive/fun/comp bodies, where link-family
     /// calls are refused (the link table is tracked linearly).
-    fn scan_mb_main_stmt(
+    pub(crate) fn scan_mb_main_stmt(
         &mut self,
         node: &Node,
         in_branch: bool,
@@ -506,7 +198,9 @@ impl Translator {
                             // The target must be a pid this module
                             // spawned (static pid code); linking an
                             // arbitrary variable is refused 3004.
-                            if !self.spawn_map.iter().any(|(n, _)| n == v) {
+                            // G13 (C9): any spawn/spawn_link pid
+                            // counts, not only server spawns.
+                            if !self.spawn_pids.contains(v) {
                                 return Err(Refusal::new(
                                     "3004",
                                     format!(
@@ -529,7 +223,9 @@ impl Translator {
                             ));
                         }
                         if let Node::Var(v) = &args[1] {
-                            if !self.spawn_map.iter().any(|(n, _)| n == v) {
+                            // G13 (C9): any spawn/spawn_link pid
+                            // counts, not only server spawns.
+                            if !self.spawn_pids.contains(v) {
                                 return Err(Refusal::new(
                                     "3004",
                                     "monitor/2 target must be a spawn pid variable"
@@ -580,7 +276,7 @@ impl Translator {
     }
 
     /// Refuse link-family calls anywhere outside main/0.
-    fn scan_mb_no_link(&self, node: &Node) -> Result<(), Refusal> {
+    pub(crate) fn scan_mb_no_link(&self, node: &Node) -> Result<(), Refusal> {
         if let Node::Call { module, name, .. } = node {
             if module.is_none()
                 && matches!(

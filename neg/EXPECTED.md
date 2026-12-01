@@ -3,7 +3,7 @@
 Each case must be refused at translation time with exactly the
 code listed below; a silent translation or a wrong code fails.
 
-- neg_map.esa -> ERLSA-4001
+- neg_map.esa -> ERLSA-4012
 - neg_record.esa -> ERLSA-4002
 - neg_guard.esa -> ERLSA-4003
 - neg_binseg.esa -> ERLSA-4004
@@ -25,7 +25,7 @@ Codes: 4001 maps, 4002 records, 4003 unsupported guard,
 shape, 4013 dynamic list print, 4014 unsupported pattern.
 
 - neg_record_field.esa -> ERLSA-4002
-- neg_map_get.esa -> ERLSA-4010
+- neg_map_get.esa -> ERLSA-4012
 - neg_string.esa -> ERLSA-4010
 
 - neg_actor_multi.esa -> ERLSA-3002
@@ -57,6 +57,8 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_recv_value_server_call.esa -> ERLSA-3002
 
 - neg_dual_unguarded_use.esa -> ERLSA-4011
+- neg_try_stacktrace.esa -> ERLSA-4006
+- neg_record_default.esa -> ERLSA-4002
 
 - neg_tagless_fallback.esa -> ERLSA-4011
 - neg_tagless_literal.esa -> ERLSA-4011
@@ -71,6 +73,8 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_recv_bind.esa -> ERLSA-4011
 - neg_link_client.esa -> ERLSA-3004
 - neg_mb_g3_send.esa -> ERLSA-3002
+- neg_l12_helper.esa -> ERLSA-3002
+- neg_server_params.esa -> ERLSA-3002
 
 Batch 2 notes (2026-11-30):
 - neg_record_field: record field access `P#person.name` (constructor
@@ -79,10 +83,25 @@ Batch 2 notes (2026-11-30):
   triggers it; the field-access shape is registered under the same
   code. Pure-construction shape already in neg_record. Native golden:
   neg_record_field.golden.txt ("Ann").
-- neg_map_get: maps-module calls `maps:from_list/1` + `maps:get/2`.
-  First trigger is maps:from_list, refused 4010. The `#{...}` literal
-  shape is already in neg_map (4001). Native golden:
-  neg_map_get.golden.txt (1).
+- neg_guard (G13 C5): the old `is_list(X)` guard shape is now
+  implemented (see positive case guard_bifs), so this case was
+  repurposed to `is_number(X)` -> 4003 ("guard call is_number
+  not supported"). The code stays 4003; the shape changes (same
+  G12 neg_string precedent). No native golden file (refusal case;
+  Erlang itself prints 0).
+- neg_map (G13 K2): a map literal with a float key `#{1.5 => 1}`
+  -> 4012 ("maps: float map keys are not supported", muse #26801
+  ruling A — no invented float-key semantics). The old 4001 shape
+  (any map literal) is implemented in G13; this case now registers
+  the float-key boundary. No native golden file (refusal case;
+  Erlang itself prints #{1.5 => 1}).
+- neg_map_get (G13 K2): a map built from a function parameter
+  (`build(N) -> maps:from_list([{a, N}])`) -> 4012 ("maps:from_list
+  requires a statically known map (dynamic maps are not
+  supported)"). The parameter has no static value in the builder's
+  scope. The old 4010 shape (from_list/get on literals) is
+  implemented in G13. No native golden file (refusal case; Erlang
+  itself prints 5).
 - neg_string: `string:substr/3` -> 4010. G12 repurpose: the old
   `string:concat/2` shape is now implemented (see positive case
   str_len_concat); this registers another string-module shape.
@@ -122,6 +141,16 @@ Gate 3 notes (2026-11-30, #24598):
   time. Note: writing `throw(boom)` inside the try body would be
   refused 4009 first (throw/1 is refused globally by the parser);
   that shape is already registered by neg_throw. Native golden: 3.
+- neg_try_stacktrace (G13 C8): `try ... catch C:R:S -> ...` (the
+  stacktrace catch form) -> parser 4006 ("only catch
+  error:badarith supported"). The C:R:S shape is refused at parse
+  time; only `catch error:badarith -> ...` is supported.
+- neg_record_default (G13 C10): a record definition with default
+  field values (`-record(person, {name = "Ann", age = 0})`) plus a
+  `#person{}` constructor -> parser 4002 ("records not
+  supported"). Same gap as the G12 explicit-field record shape
+  (neg_record): records are not in the subset, with or without
+  defaults.
 
 Gate 4 notes (2026-11-30, #24669):
 - neg_pattern REPURPOSED (same code 4014): the old shape (case with
@@ -244,3 +273,5 @@ Gate 12 notes (2026-12-01, #26721):
 - neg_recv_bind: using a receive clause binding `X` after the receive -> 4011. Bindings do not leak out of the receive loop; take values out with `V = receive ... end` (G7-B). No native golden file (refusal case; Erlang itself prints 42).
 - neg_link_client: `link/1` inside a client function, pid passed in from main -> 3004. link/monitor/process_flag stay main/0 straight-line only. No native golden file (refusal case; Erlang itself prints boom).
 - neg_mb_g3_send: main (mailbox context) sends `{ping, self()}` to a G3 single-clause server and awaits the reply in main's receive -> 3002 (muse #26741 ruling A). The reply never enters mb_main, so the old code emitted it and the exe panicked 3001 at runtime. Fire-and-forget sends (no self(), or no later receive) are not blocked. No native golden file (refusal case; Erlang itself prints got).
+- neg_l12_helper: main sends to a G3 server through a helper `cli(S)` (`S ! {ping, self()}`, reply awaited in the helper's receive-as-value) -> 3002 (muse #26801 ruling A). The L12 guard only scans main/0, so this shape is locked by the G13 collect-time check `check_l12_interop`; the old code refused it only via the generic "send to unknown pid". No native golden file (refusal case; Erlang itself prints 1).
+- neg_server_params: a mailbox server takes the G3 server pid as a parameter and forwards to it (`G ! {dbl, N, self()}`, reply relayed to main) -> 3002 (muse #26801 ruling A; L12 互通未立项). The parameterised-server refusal now carries the interop reason when the parameter pid is used to forward. No native golden file (refusal case; Erlang itself prints 10).

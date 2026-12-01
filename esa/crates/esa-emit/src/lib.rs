@@ -10,17 +10,22 @@ use esa_eval::Evaluator;
 
 pub mod actor;
 pub mod actor_mb;
+pub mod actor_mb_collect;
 pub mod actor_mb_emit;
+pub mod actor_mb_round;
 pub mod actor_mb_msg;
 pub mod actor_mb_recv;
 pub mod actor_mb_spawn;
 pub mod actor_mb_value;
+pub mod bifs;
+pub mod bifs_tuple_lists;
 pub mod binfn;
 pub mod bind;
 pub mod call;
 pub mod case;
 pub mod cons;
 pub mod expr;
+pub mod expr_call;
 pub mod fnlower;
 pub mod forms;
 pub mod kind;
@@ -29,6 +34,8 @@ pub mod listrec;
 pub mod lists;
 pub mod lit;
 pub mod maintest;
+pub mod maps;
+pub mod maps_ops;
 pub mod outlayout;
 pub mod print;
 pub mod retderive;
@@ -55,6 +62,11 @@ pub struct Translator {
     pub in_fields: Vec<(FnKey, Vec<Field>)>,
     pub global_atoms: Vec<(String, i64)>,
     pub spawn_map: Vec<(String, (String, Vec<Node>))>,
+    /// G13 (C9): every pid variable bound by a spawn/spawn_link
+    /// in main/0, whatever the spawned fun's body shape (the
+    /// spawn_map above only holds server-call spawns). Link/monitor
+    /// target checks and the pid-print refusal use this set.
+    pub spawn_pids: std::collections::HashSet<String>,
     pub tmp_n: usize,
     /// Functions referenced only via `fun name/arity` (no direct call
     /// sites, hence no trace): their bodies are inlined at the capture
@@ -114,6 +126,7 @@ impl Translator {
             in_fields: Vec::new(),
             global_atoms: Vec::new(),
             spawn_map: Vec::new(),
+            spawn_pids: std::collections::HashSet::new(),
             tmp_n: 0,
             funref_only: Vec::new(),
             mb_servers: std::collections::HashSet::new(),
@@ -558,8 +571,19 @@ pub fn node_children(node: &Node) -> Vec<Node> {
             }
             v
         }
-        Node::Try { body, catch_body } => {
+        Node::Try {
+            body,
+            of_clauses,
+            catch_body,
+        } => {
             let mut v = body.clone();
+            for cl in of_clauses {
+                v.push(cl.pat.clone());
+                if let Some(g) = &cl.guard {
+                    v.extend(g.clone());
+                }
+                v.extend(cl.body.clone());
+            }
             v.extend(catch_body.clone());
             v
         }

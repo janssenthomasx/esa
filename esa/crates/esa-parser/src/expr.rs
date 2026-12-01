@@ -77,7 +77,89 @@ impl Parser {
                 e: Box::new(self.parse_unary()?),
             });
         }
-        self.parse_primary()
+        // G13 (K2): a map update postfix `M#{...}` binds at primary
+        // level (tighter than any binary operator).
+        let base = self.parse_primary()?;
+        self.parse_map_update_postfix(base)
+    }
+
+    /// G13 (K2): `#{K => V, ...}` literal desugars to
+    /// `maps:from_list([{K, V}, ...])`. A `:=` entry is a pattern /
+    /// update shape, refused 4012 (literals use `=>`).
+    pub fn parse_map_literal(&mut self) -> Result<Node, Refusal> {
+        // The `#` was consumed by the caller; current token is `{`.
+        self.eat_op("{")?;
+        let mut pairs: Vec<Node> = Vec::new();
+        if !self.at_op("}") {
+            loop {
+                let k = self.parse_expr(0)?;
+                if self.at_op(":=") {
+                    return Err(Refusal::new(
+                        "4012",
+                        "map literal uses K => V, not K := V".to_string(),
+                    ));
+                }
+                self.eat_op("=>")?;
+                let v = self.parse_expr(0)?;
+                pairs.push(Node::Tuple(vec![k, v]));
+                if self.at_op(",") {
+                    self.next();
+                    continue;
+                }
+                break;
+            }
+        }
+        self.eat_op("}")?;
+        Ok(Node::Call {
+            module: Some("maps".to_string()),
+            name: "from_list".to_string(),
+            args: vec![Node::List { items: pairs, tail: None }],
+        })
+    }
+
+    /// G13 (K2): `M#{K := V, ...}` / `M#{K => V, ...}` postfix
+    /// update desugars to nested maps:update/3 (`:=`, the key must
+    /// already exist) and maps:put/3 (`=>`, insert or replace) calls,
+    /// applied left to right (later entries win for a repeated key).
+    pub fn parse_map_update_postfix(&mut self, base: Node) -> Result<Node, Refusal> {
+        let mut out = base;
+        while self.at_op("#")
+            && self.peek(1).kind == TokKind::Op
+            && self.peek(1).as_str() == "{"
+        {
+            self.next();
+            self.eat_op("{")?;
+            if !self.at_op("}") {
+                loop {
+                    let k = self.parse_expr(0)?;
+                    let fname = if self.at_op(":=") {
+                        self.next();
+                        "update"
+                    } else if self.at_op("=>") {
+                        self.next();
+                        "put"
+                    } else {
+                        return Err(Refusal::new(
+                            "4012",
+                            "map update entry needs K := V or K => V".to_string(),
+                        ));
+                    };
+                    let v = self.parse_expr(0)?;
+                    out = Node::Call {
+                        module: Some("maps".to_string()),
+                        name: fname.to_string(),
+                        args: vec![k, v, out],
+                    };
+                    if self.at_op(",") {
+                        self.next();
+                        continue;
+                    }
+                    break;
+                }
+            }
+            self.eat_op("}")?;
+        }
+        Ok(out)
     }
 
     pub fn parse_primary(&mut self) -> Result<Node, Refusal> {
@@ -97,10 +179,13 @@ impl Parser {
         if t.kind == TokKind::Var {
             self.next();
             if self.at_op("(") {
-                return Err(Refusal::new(
-                    "4007",
-                    "calling a fun variable not supported".to_string(),
-                ));
+                // G13 (C7): calling a fun variable, e.g. F(2).
+                let args = self.parse_call_args()?;
+                return Ok(Node::Call {
+                    module: None,
+                    name: t.as_str().to_string(),
+                    args,
+                });
             }
             return Ok(Node::Var(t.as_str().to_string()));
         }
@@ -193,7 +278,9 @@ impl Parser {
         if self.at_op("#") {
             self.next();
             if self.at_op("{") {
-                return Err(Refusal::new("4001", "maps not supported".to_string()));
+                // G13 (K2): a map literal `#{K => V, ...}` desugars
+                // to maps:from_list/1.
+                return self.parse_map_literal();
             }
             return Err(Refusal::new("4002", "records not supported".to_string()));
         }
@@ -320,8 +407,18 @@ impl Parser {
 
     pub fn parse_try(&mut self) -> Result<Node, Refusal> {
         let body = self.parse_body(&["catch", "of", "end"])?;
+        // G13 (C8): `try Body of Pat -> ... ; ... catch ... end`.
+        // The of-clauses match the body value; a DivZero inside an
+        // of-body falls through to the catch (evaluator), and no
+        // matching clause panics at runtime (emitter).
+        let mut of_clauses = Vec::new();
         if self.at_atom("of") {
-            return Err(Refusal::new("4006", "try..of not supported".to_string()));
+            self.next();
+            of_clauses.push(self.parse_try_of_clause()?);
+            while self.at_op(";") {
+                self.next();
+                of_clauses.push(self.parse_try_of_clause()?);
+            }
         }
         self.eat_atom("catch")?;
         let cls = self.next();
@@ -342,11 +439,57 @@ impl Parser {
         self.eat_op("->")?;
         let cbody = self.parse_body(&["end"])?;
         self.eat_atom("end")?;
-        Ok(Node::Try { body, catch_body: cbody })
+        Ok(Node::Try {
+            body,
+            of_clauses,
+            catch_body: cbody,
+        })
+    }
+
+    /// An of-clause of try..of: like parse_clause_body, but the last
+    /// clause body ends at `catch` (not only `;`/`end`).
+    fn parse_try_of_clause(&mut self) -> Result<esa_ast::CaseClause, Refusal> {
+        let pat = self.parse_pattern()?;
+        let mut guard = None;
+        if self.at_atom("when") {
+            self.next();
+            guard = Some(self.parse_guard()?);
+        }
+        self.eat_op("->")?;
+        let body = self.parse_body(&[";", "catch", "end"])?;
+        Ok(esa_ast::CaseClause { pat, guard, body })
     }
 
     pub fn parse_fun(&mut self) -> Result<Node, Refusal> {
         if self.peek(0).kind == TokKind::Atom {
+            // G13 (C7): `fun Mod:Fun/Arity` (remote capture).
+            // Desugar to `fun(X1, ..., XN) -> Mod:Fun(X1, ..., XN)
+            // end` — the remote call is then lowered by the
+            // ordinary BIF/remote machinery when applied.
+            if self.peek(1).kind == TokKind::Op && self.peek(1).as_str() == ":" {
+                let module = self.next().as_str().to_string();
+                self.eat_op(":")?;
+                let fname = self.next();
+                if fname.kind != TokKind::Atom {
+                    return Err(Refusal::new(
+                        "4007",
+                        "remote fun capture needs Mod:Fun/Arity".to_string(),
+                    ));
+                }
+                let fname = fname.as_str().to_string();
+                self.eat_op("/")?;
+                let ar = self.next();
+                let arity = ar.as_int() as usize;
+                let params: Vec<Node> = (1..=arity)
+                    .map(|i| Node::Var(format!("F{}", i)))
+                    .collect();
+                let body = vec![Node::Call {
+                    module: Some(module),
+                    name: fname,
+                    args: params.clone(),
+                }];
+                return Ok(Node::Fun { params, body });
+            }
             let name = self.next();
             self.eat_op("/")?;
             let ar = self.next();

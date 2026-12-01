@@ -4,7 +4,8 @@
 //! _lower_return/_lower_guard/_lower_case_* helpers).
 use crate::expr::VEnv;
 use crate::{ node_children, Translator, Writer };
-use esa_ast::{ FnClause, FnInfo, FnKey, Node, Refusal, Ty };
+use esa_ast::value::{ type_of_value, Env };
+use esa_ast::{ Code, FnClause, FnInfo, FnKey, Node, Refusal, Ty, Val, Value };
 use esa_ast::ty::sla_type;
 use std::collections::{ HashMap };
 
@@ -380,6 +381,14 @@ impl Translator {
                     "type test on unknown var".to_string(),
                 ));
             }
+            if module.is_none()
+                && matches!(
+                    name.as_str(),
+                    "is_list" | "is_tuple" | "is_atom" | "is_function" | "is_map"
+                )
+            {
+                return self.guard_type_pred(name, &args[0], env, dual);
+            }
             if module.is_none() {
                 return Err(Refusal::new(
                     "4003",
@@ -462,6 +471,99 @@ impl Translator {
             "4003",
             "unsupported guard expression".to_string(),
         ))
+    }
+
+    /// G13 (C5): is_list/is_tuple/is_atom/is_function as guards. The
+    /// predicate is decided statically from the argument's
+    /// representation: a dual (int/float) parameter is never a
+    /// list/tuple/atom/fun; a list is Ty::List or the G12 (vals, n)
+    /// out-struct; a tuple is Ty::TupleVal, Ty::Res, or a struct whose
+    /// fields are f0..fn; an atom is Ty::Atom; a fun is a Value::Fun
+    /// static. A variable with no env entry is refused 4011 (same as
+    /// is_integer). is_map (G13 K2) is a MapOut out-struct; a
+    /// maps:from_list/put/update/remove call literal is a map too.
+    fn guard_type_pred(
+        &mut self,
+        name: &str,
+        arg: &Node,
+        env: &VEnv,
+        dual: &HashMap<String, String>,
+    ) -> Result<String, Refusal> {
+        // G13 (K2): a maps call that constructs a map is a map
+        // (the tracer's type_of_value would call it a list).
+        if name == "is_map" {
+            if let Node::Call { module, name: fname, .. } = arg {
+                if module.as_deref() == Some("maps")
+                    && matches!(fname.as_str(), "from_list" | "put" | "update" | "remove")
+                {
+                    return Ok("true".to_string());
+                }
+            }
+        }
+        let v: Option<Val> = match arg {
+            Node::Var(a) => {
+                if dual.contains_key(a) {
+                    return Ok("false".to_string());
+                }
+                env.get(a).cloned()
+            }
+            _ => match self.ev.ev(arg, &mut Env::new()) {
+                Ok(sv) => match type_of_value(&sv) {
+                    Ok(t) => Some(Val::new(Code::Str(String::new()), t, Some(sv))),
+                    Err(_) => None,
+                },
+                Err(_) => None,
+            },
+        };
+        let Some(v) = v else {
+            return Err(Refusal::new(
+                "4011",
+                "type test on unknown var".to_string(),
+            ));
+        };
+        let r = match name {
+            "is_list" => matches!(v.ty, Ty::List(..)) || self.is_list_out_struct(&v.ty),
+            "is_tuple" => {
+                matches!(v.ty, Ty::TupleVal(_) | Ty::Res) || self.is_tuple_struct(&v.ty)
+            }
+            "is_atom" => v.ty == Ty::Atom,
+            "is_function" => matches!(v.statik, Some(Value::Fun(..))),
+            // G13 (K2): a map is a MapOut out-struct. (A maps:get
+            // that returns a nested map is not detected here — the
+            // tracer types it as a list; use a variable for that.)
+            "is_map" => self.is_map_out_ty(&v.ty),
+            _ => unreachable!(),
+        };
+        Ok(if r { "true".to_string() } else { "false".to_string() })
+    }
+
+    /// True when `t` is the G12 list out-struct (fields vals + n).
+    fn is_list_out_struct(&self, t: &Ty) -> bool {
+        if let Ty::Struct(sname) = t {
+            if let Ok(fields) = self.struct_fields(sname) {
+                return fields.len() == 2
+                    && fields[0].0 == "vals"
+                    && matches!(&fields[0].1, Ty::List(..))
+                    && fields[1].0 == "n"
+                    && fields[1].1 == Ty::I64;
+            }
+        }
+        false
+    }
+
+    /// True when `t` is a struct whose fields are exactly f0..fn
+    /// (the plain-tuple out-struct shape).
+    fn is_tuple_struct(&self, t: &Ty) -> bool {
+        if let Ty::Struct(sname) = t {
+            if let Ok(fields) = self.struct_fields(sname) {
+                return !fields.is_empty()
+                    && fields
+                        .iter()
+                        .enumerate()
+                        .all(|(i, (n, _))| *n == format!("f{}", i));
+            }
+        }
+        false
     }
 
     pub(crate) fn lower_body(

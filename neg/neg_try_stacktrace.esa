@@ -1,0 +1,5 @@
+-module(neg_try_stacktrace).
+-export([main/0]).
+main() ->
+    R = try 10 div 0 catch C:R:S -> {caught, C, R, S} end,
+    io:format("~p~n", [R]).

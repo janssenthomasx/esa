@@ -407,8 +407,25 @@ impl Translator {
                     None => None,
                 },
             },
-            Node::Try { body, catch_body } => Node::Try {
+            Node::Try {
+                body,
+                of_clauses,
+                catch_body,
+            } => Node::Try {
                 body: sub_many(body)?,
+                of_clauses: of_clauses
+                    .iter()
+                    .map(|c| {
+                        Ok(CaseClause {
+                            pat: sub(&c.pat)?,
+                            guard: match &c.guard {
+                                Some(g) => Some(sub_many(g)?),
+                                None => None,
+                            },
+                            body: sub_many(&c.body)?,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, Refusal>>()?,
                 catch_body: sub_many(catch_body)?,
             },
             Node::Send { to, msg } => Node::Send {

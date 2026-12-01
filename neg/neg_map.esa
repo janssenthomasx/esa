@@ -1,5 +1,7 @@
 -module(neg_map).
 -export([main/0]).
+%% G13 K2: a float map key is refused 4012 (no float-key semantics,
+%% muse #26801 ruling A). The literal desugars to maps:from_list/1.
 main() ->
-    M = #{a => 1},
+    M = #{1.5 => 1},
     io:format("~p~n", [M]).

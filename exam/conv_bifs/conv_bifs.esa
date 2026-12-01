@@ -1,0 +1,11 @@
+-module(conv_bifs).
+-export([main/0]).
+
+%% G13 C1: conversion BIFs — atom_to_list/1, integer_to_list/1,
+%% list_to_atom/1 (static-first; atom names are not recoverable at
+%% runtime, so atom_to_list/list_to_atom are static-only).
+main() ->
+    G = atom_to_list(foo),
+    H = integer_to_list(-42),
+    I = list_to_atom("bar"),
+    io:format("~p ~p ~p~n", [G, H, I]).

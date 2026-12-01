@@ -7,8 +7,7 @@
 fn unwrap(x_tag: i64, x_v: i64) -> i64 {
     if x_tag == 1 {
         return x_v;
-    };
-    if x_tag == 2 {
+    } else if x_tag == 2 {
         return 0;
     };
     panic(500);

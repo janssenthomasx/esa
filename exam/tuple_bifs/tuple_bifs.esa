@@ -1,0 +1,10 @@
+-module(tuple_bifs).
+-export([main/0]).
+
+%% G13 C3: tuple BIFs — tuple_size/1 (arity from the type) and
+%% erlang:element/2 (static index only; out of bounds is a static
+%% 4012).
+main() ->
+    J = tuple_size({a, 1, 2}),
+    K = element(2, {a, 99}),
+    io:format("~p ~p~n", [J, K]).

@@ -177,18 +177,38 @@ impl Translator {
             }
             Node::Try {
                 body,
+                of_clauses,
                 catch_body,
             } => {
-                let a = self.derive_expr_type(&body[body.len() - 1], key, cl, tr_args);
-                if is_non_scalar(&a) {
-                    return a;
-                }
                 let b =
                     self.derive_expr_type(&catch_body[catch_body.len() - 1], key, cl, tr_args);
                 if is_non_scalar(&b) {
                     return b;
                 }
-                join_types(&a, &b).unwrap_or(Ty::Unknown)
+                if of_clauses.is_empty() {
+                    let a =
+                        self.derive_expr_type(&body[body.len() - 1], key, cl, tr_args);
+                    if is_non_scalar(&a) {
+                        return a;
+                    }
+                    return join_types(&a, &b).unwrap_or(Ty::Unknown);
+                }
+                // G13 (C8): with of-clauses the result is one of
+                // the of-bodies (or the catch); join those.
+                let mut acc = b;
+                for ocl in of_clauses {
+                    let t = self.derive_expr_type(
+                        &ocl.body[ocl.body.len() - 1],
+                        key,
+                        cl,
+                        tr_args,
+                    );
+                    if is_non_scalar(&t) {
+                        return t;
+                    }
+                    acc = join_types(&acc, &t).unwrap_or(Ty::Unknown);
+                }
+                acc
             }
             _ => Ty::Unknown,
         }

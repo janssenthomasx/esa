@@ -1,0 +1,44 @@
+-module(guard_bifs).
+-export([main/0]).
+
+%% G13 C5: guard BIFs — is_list/is_tuple/is_atom/is_integer as
+%% guards on monomorphic functions (true/false each), plus
+%% is_function on a locally bound fun and on a non-fun via case in
+%% main (a case in expression position is refused 4012, so the
+%% is_function checks are statements). is_map rides with K2 (see
+%% maps_basic for is_map coverage via a variable).
+t_list(X) when is_list(X) -> yes;
+t_list(_) -> no.
+f_list(X) when is_list(X) -> yes;
+f_list(_) -> no.
+t_atom(X) when is_atom(X) -> yes;
+t_atom(_) -> no.
+f_atom(X) when is_atom(X) -> yes;
+f_atom(_) -> no.
+t_tuple(X) when is_tuple(X) -> yes;
+t_tuple(_) -> no.
+f_tuple(X) when is_tuple(X) -> yes;
+f_tuple(_) -> no.
+t_int(X) when is_integer(X) -> yes;
+t_int(_) -> no.
+f_int(X) when is_integer(X) -> yes;
+f_int(_) -> no.
+main() ->
+    A = t_list([1, 2]),
+    B = f_list(5),
+    C = t_atom(foo),
+    D = f_atom(5),
+    E = t_tuple({a, 1}),
+    F = f_tuple(5),
+    G = t_int(7),
+    H = f_int(3.5),
+    io:format("~p ~p ~p ~p ~p ~p ~p ~p~n", [A, B, C, D, E, F, G, H]),
+    F1 = fun(X) -> X + 1 end,
+    case F1 of
+        G1 when is_function(G1) -> io:format("yes~n");
+        _ -> io:format("no~n")
+    end,
+    case 5 of
+        G2 when is_function(G2) -> io:format("yes~n");
+        _ -> io:format("no~n")
+    end.

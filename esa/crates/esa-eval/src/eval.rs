@@ -1,8 +1,7 @@
 //! The constant evaluator (mirrors Python Evaluator).
 use crate::ev_match;
-use esa_ast::value::{as_f64, as_i64, atom, ev_eq, ev_num, is_true, type_of_value, Env};
+use esa_ast::value::{as_f64, as_i64, atom, ev_eq, ev_num, is_true, Env};
 use esa_ast::{BinSize, FnKey, Module, Node, Refusal, Ty, Value};
-use esa_ast::ty::join_types;
 
 /// Evaluation failure: a refusal, or division by zero (caught by try).
 #[derive(Debug)]
@@ -79,7 +78,7 @@ pub fn run_main_trace(module: Module, body: &[Node]) -> Vec<(FnKey, TraceEntry)>
 /// the join unit, so a later non-empty observation fixes the
 /// element type; a param that only ever sees `[]` stays
 /// List(Unknown, 0).
-fn trace_ty(t: Ty) -> Ty {
+pub(crate) fn trace_ty(t: Ty) -> Ty {
     if let Ty::List(_, 0) = t {
         Ty::List(Box::new(Ty::Unknown), 0)
     } else {
@@ -108,7 +107,7 @@ impl Evaluator {
         Evaluator { module, depth: 0, trace: Vec::new() }
     }
 
-    fn trace_entry(&mut self, key: &FnKey, arity: usize) -> &mut TraceEntry {
+    pub(crate) fn trace_entry(&mut self, key: &FnKey, arity: usize) -> &mut TraceEntry {
         if !self.trace.iter().any(|(k, _)| k == key) {
             self.trace.push((
                 key.clone(),
@@ -249,11 +248,44 @@ impl Evaluator {
                     env.clone(),
                 ))
             }
-            Node::Try { body, catch_body } => match self.ev_body(body, env) {
-                Ok(v) => Ok(v),
-                Err(EvalErr::DivZero) => self.ev_body(catch_body, env),
-                Err(e) => Err(e),
-            },
+            Node::Try {
+                body,
+                of_clauses,
+                catch_body,
+            } => {
+                let v = match self.ev_body(body, env) {
+                    Ok(v) => v,
+                    Err(EvalErr::DivZero) => return self.ev_body(catch_body, env),
+                    Err(e) => return Err(e),
+                };
+                if of_clauses.is_empty() {
+                    return Ok(v);
+                }
+                // G13 (C8): match the body value against the
+                // of-clauses (same shape as the Case arm above); a
+                // DivZero inside an of-body falls through to the
+                // catch; no matching clause is an error.
+                for cl in of_clauses {
+                    let b = ev_match(&cl.pat, &v, env)?;
+                    let b = match b {
+                        Some(b) => b,
+                        None => continue,
+                    };
+                    let mut env2 = env.clone();
+                    env2.extend(b);
+                    if let Some(guard) = &cl.guard {
+                        if !self.ev_guard(guard, &mut env2)? {
+                            continue;
+                        }
+                    }
+                    return match self.ev_body(&cl.body, &mut env2) {
+                        Ok(r) => Ok(r),
+                        Err(EvalErr::DivZero) => self.ev_body(catch_body, env),
+                        Err(e) => Err(e),
+                    };
+                }
+                refusal("4012", "try..of no clause matches".to_string())
+            }
             Node::Send { .. } | Node::Receive { .. } => {
                 refusal("4012", "actor construct in constant evaluation".to_string())
             }
@@ -518,155 +550,6 @@ impl Evaluator {
         Ok(Value::List(out))
     }
 
-    pub fn ev_call(&mut self, node: &Node, env: &mut Env) -> EvalResult<Value> {
-        let (module, name, args) = match node {
-            Node::Call { module, name, args } => (module.clone(), name.clone(), args.clone()),
-            _ => unreachable!(),
-        };
-        let mut arg_vals = Vec::new();
-        for a in &args {
-            arg_vals.push(self.ev(a, env)?);
-        }
-        if module.is_none() {
-            match name.as_str() {
-                "is_integer" => {
-                    return Ok(atom(
-                        if matches!(arg_vals[0], Value::Int(_)) { "true" } else { "false" },
-                    ))
-                }
-                "is_float" => {
-                    return Ok(atom(
-                        if matches!(arg_vals[0], Value::Float(_)) { "true" } else { "false" },
-                    ))
-                }
-                "is_atom" => {
-                    return Ok(atom(
-                        if matches!(arg_vals[0], Value::Atom(_)) { "true" } else { "false" },
-                    ))
-                }
-                "is_list" => {
-                    return Ok(atom(
-                        if matches!(arg_vals[0], Value::List(_)) { "true" } else { "false" },
-                    ))
-                }
-                "is_tuple" => {
-                    return Ok(atom(
-                        if matches!(arg_vals[0], Value::Tuple(_)) { "true" } else { "false" },
-                    ))
-                }
-                "is_binary" => {
-                    return Ok(atom(
-                        if matches!(arg_vals[0], Value::Bytes(_)) { "true" } else { "false" },
-                    ))
-                }
-                "length" => match &arg_vals[0] {
-                    Value::List(v) => return Ok(Value::Int(v.len() as i64)),
-                    _ => return refusal("4012", "length/1 on non-list".to_string()),
-                },
-                "byte_size" => match &arg_vals[0] {
-                    Value::Bytes(v) => return Ok(Value::Int(v.len() as i64)),
-                    _ => return refusal("4012", "byte_size/1 on non-binary".to_string()),
-                },
-                "binary_to_list" => match &arg_vals[0] {
-                    Value::Bytes(v) => {
-                        return Ok(Value::List(
-                            v.iter().map(|b| Value::Int(*b as i64)).collect(),
-                        ))
-                    }
-                    _ => {
-                        return refusal(
-                            "4012",
-                            "binary_to_list/1 on non-binary".to_string(),
-                        )
-                    }
-                },
-                "self" => return refusal("4012", "self() in constant evaluation".to_string()),
-                "spawn" => {
-                    return refusal("4012", "spawn in constant evaluation".to_string())
-                }
-                _ => {}
-            }
-            let key: FnKey = (name.clone(), arg_vals.len());
-            let clauses = match self.module.get_func(&key) {
-                Some(c) => c.clone(),
-                None => {
-                    return refusal(
-                        "4011",
-                        format!("unknown function {}/{}", name, arg_vals.len()),
-                    )
-                }
-            };
-            if self.depth > EVAL_MAX_DEPTH {
-                return refusal("4012", "recursion too deep in evaluation".to_string());
-            }
-            // trace: record argument and result types (join failures pass)
-            {
-                let ent = self.trace_entry(&key, arg_vals.len());
-                for (j, a) in arg_vals.iter().enumerate() {
-                    if let Ok(t) = type_of_value(a) {
-                        let t = trace_ty(t);
-                        if let Ok(joined) = join_types(&ent.args[j], &t) {
-                            ent.args[j] = joined;
-                        }
-                    }
-                }
-            }
-            for cl in &clauses {
-                let mut b: Env = Env::new();
-                let mut ok = true;
-                for (p, v) in cl.args.iter().zip(arg_vals.iter()) {
-                    match ev_match(p, v, &Env::new())? {
-                        Some(bb) => b.extend(bb),
-                        None => {
-                            ok = false;
-                            break;
-                        }
-                    }
-                }
-                if !ok {
-                    continue;
-                }
-                let mut env2 = b;
-                if let Some(guard) = &cl.guard {
-                    if !self.ev_guard(guard, &mut env2)? {
-                        continue;
-                    }
-                }
-                self.depth += 1;
-                let r = self.ev_body(&cl.body, &mut env2);
-                self.depth -= 1;
-                let r = r?;
-                {
-                    let ent = self.trace_entry(&key, arg_vals.len());
-                    if let Ok(t) = type_of_value(&r) {
-                        let t = trace_ty(t);
-                        if let Ok(joined) = join_types(&ent.ret, &t) {
-                            ent.ret = joined;
-                        }
-                    }
-                }
-                return Ok(r);
-            }
-            return refusal("4012", "function_clause in constant evaluation".to_string());
-        }
-        let module = module.unwrap();
-        // lists:* remote calls live in lists.rs (G4 split: eval.rs
-        // would otherwise exceed the 700-line cap).
-        if let Some(r) = self.ev_lists_call(&module, &name, &arg_vals) {
-            return r;
-        }
-        // G12 (L11a): string:len/1 and string:concat/2, same file.
-        if let Some(r) = self.ev_string_call(&module, &name, &arg_vals) {
-            return r;
-        }
-        if module == "io" && name == "format" {
-            return Ok(atom("ok"));
-        }
-        refusal(
-            "4010",
-            format!("unsupported remote call {}:{}/{}", module, name, arg_vals.len()),
-        )
-    }
 }
 
 pub(crate) fn num_add(a: &Value, b: &Value) -> EvalResult<Value> {

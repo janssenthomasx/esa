@@ -50,7 +50,11 @@ impl Translator {
     ) -> Result<(), Refusal> {
         if let Node::Match { pat, expr } = stmt {
             if let Node::Call { module, name, .. } = &**expr {
-                if module.is_none() && name == "spawn" {
+                // G13 (C9): spawn_link binds a pid exactly like
+                // spawn (and a spawn_link of a server fun gets its
+                // mailbox here too — walk_spawn records it in the
+                // spawn_map).
+                if module.is_none() && (name == "spawn" || name == "spawn_link") {
                     // G5: a spawned mailbox server gets its mailbox
                     // here (the spawn itself is lowered at the send
                     // site, like G3).
@@ -176,7 +180,9 @@ impl Translator {
         for stmt in &main[0].body {
             if let Node::Match { pat, expr } = stmt {
                 if let Node::Call { module, name, .. } = &**expr {
-                    if module.is_none() && name == "spawn" {
+                    // G13 (C9): a spawn_link match is skipped in the
+                    // @test replay exactly like a spawn match.
+                    if module.is_none() && (name == "spawn" || name == "spawn_link") {
                         collect_pat_vars(pat, &mut unavailable);
                         continue;
                     }
@@ -204,8 +210,12 @@ impl Translator {
                     collect_ref_vars(expr, &HashSet::new(), &mut refs);
                     // Spawn pid variables need no env lookup at call
                     // sites (actor calls drop pid arguments), so they
-                    // never make a statement unreplayable.
+                    // never make a statement unreplayable. G13 (C9):
+                    // spawn_link pids count too.
                     for (pv, _) in &self.spawn_map {
+                        refs.remove(pv);
+                    }
+                    for pv in &self.spawn_pids {
                         refs.remove(pv);
                     }
                     if refs.iter().any(|v| unavailable.contains(v)) {

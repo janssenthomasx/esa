@@ -1,0 +1,20 @@
+-module(spawn_link_monitor).
+-export([main/0]).
+
+%% G13 C9: spawn_link/1 + monitor/2. The spawned server is a
+%% mailbox server (its pid is in the spawn_map); the link itself
+%% has no sim effect for a normally-exiting worker (link exit
+%% propagation for plain spawns is out of sim scope). The monitor
+%% ref is a reference, so it is not printed (a reference has no
+%% stable native golden); the monitor call is still exercised.
+srv() ->
+    receive
+        {work, From} -> From ! done
+    end.
+
+main() ->
+    W = spawn_link(fun() -> srv() end),
+    monitor(process, W),
+    W ! {work, self()},
+    receive done -> io:format("work-done~n", []) end,
+    io:format("linked~n", []).

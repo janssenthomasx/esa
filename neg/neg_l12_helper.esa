@@ -1,0 +1,26 @@
+-module(neg_l12_helper).
+-export([main/0]).
+%% G13 K1 (L12, muse #26801 ruling A): main sends to a G3 server
+%% through a helper function and awaits the reply back in main.
+%% The helper's send carries self() to a pid outside the mailbox,
+%% so the reply has no route back; the L12 guard only scans main/0,
+%% so this shape must be locked here at collect time. Native prints 1.
+mbsrv() ->
+    receive
+        {task, N, From} -> From ! {res, N};
+        {stop, _} -> exit(normal)
+    end.
+gsrv() ->
+    receive
+        {ping, From} -> From ! pong
+    end.
+cli(S) ->
+    S ! {ping, self()},
+    V = receive pong -> 1 end,
+    V.
+main() ->
+    M = spawn(fun() -> mbsrv() end),
+    G = spawn(fun() -> gsrv() end),
+    M ! {task, 5, self()},
+    R = cli(G),
+    io:format("~p~n", [R]).

@@ -39,16 +39,18 @@ impl Translator {
             out.w("@import \"sla_std/bytes.sla\"");
         }
         out.w("");
-        for (name, fields) in &self.structs.clone() {
-            out.open(&format!("struct {}", name));
-            for (fname, ftype) in fields {
-                out.w(&format!("{}: {},", fname, sla_type(ftype)?));
-            }
-            out.close_nosemi();
-            out.w("");
-        }
+        // G13 (K2): struct definitions are emitted AFTER the body is
+        // lowered, not before. The pair/MapOut structs for maps are
+        // registered lazily while lowering (their key/value types
+        // are only known once the map expressions are lowered), so
+        // emitting the definitions first would drop them (the .sla
+        // then references an unknown struct). The body is lowered
+        // into a separate writer and appended after the definitions,
+        // so the output order — header, structs, helpers, fns, main,
+        // tests — is unchanged.
+        let mut body = Writer::new();
         if self.mb_uses {
-            self.emit_mb_helpers(&mut out);
+            self.emit_mb_helpers(&mut body);
         }
         let keys: Vec<FnKey> = self.module.funcs.iter().map(|(k, _)| k.clone()).collect();
         for key in &keys {
@@ -60,22 +62,63 @@ impl Translator {
             if self.funref_only.contains(key) {
                 continue;
             }
-            self.lower_fn(key, &mut out)?;
+            self.lower_fn(key, &mut body)?;
         }
-        self.lower_print_helpers(&mut out);
-        self.lower_main(&mut out)?;
-        self.lower_tests(&mut out)?;
+        self.lower_print_helpers(&mut body);
+        self.lower_main(&mut body)?;
+        self.lower_tests(&mut body)?;
+        for (name, fields) in &self.structs.clone() {
+            out.open(&format!("struct {}", name));
+            for (fname, ftype) in fields {
+                out.w(&format!("{}: {},", fname, sla_type(ftype)?));
+            }
+            out.close_nosemi();
+            out.w("");
+        }
+        // The body lines already carry their own indentation; append
+        // them as lines (not as one w() call, which would fold the
+        // embedded newlines into a single line).
+        out.lines.extend(body.lines);
         Ok(out.text())
     }
 
     pub(crate) fn uses_bytes(&self) -> bool {
-        self.fns
+        if self
+            .fns
             .iter()
             .any(|(_, info)| info.kind == "binctor" || info.kind == "binmatch")
+        {
+            return true;
+        }
+        // G13 (K2): a map with a string key/value emits
+        // bytes_from_str, which needs the bytes import. Scan the
+        // module for any maps:* call (map literals desugar to
+        // maps:from_list/1, updates to maps:put/update).
+        for (_, clauses) in &self.module.funcs {
+            for clause in clauses {
+                for stmt in &clause.body {
+                    if Self::node_uses_maps(stmt) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// True when the node (or any child) is a maps:* call.
+    fn node_uses_maps(node: &Node) -> bool {
+        if let Node::Call { module, .. } = node {
+            if module.as_deref() == Some("maps") {
+                return true;
+            }
+        }
+        node_children(node).iter().any(Self::node_uses_maps)
     }
 
     pub(crate) fn collect_spawns(&mut self) {
         self.spawn_map = Vec::new();
+        self.spawn_pids = std::collections::HashSet::new();
         let main = match self.module.get_func(&("main".to_string(), 0)) {
             Some(m) => m.clone(),
             None => return,
@@ -88,8 +131,16 @@ impl Translator {
     pub(crate) fn walk_spawn(&mut self, node: &Node) {
         if let Node::Match { pat, expr } = node {
             if let Node::Call { module, name, args } = &**expr {
-                if module.is_none() && name == "spawn" {
-                    if let Node::Fun { body, .. } = &args[0] {
+                // G13 (C9): spawn_link binds a pid exactly like
+                // spawn. Every pid variable is recorded in
+                // spawn_pids, whatever the spawned fun's body shape;
+                // the spawn_map (server wiring) still needs the
+                // single-server-call shape.
+                if module.is_none() && (name == "spawn" || name == "spawn_link") {
+                    if let Node::Var(pv) = &**pat {
+                        self.spawn_pids.insert(pv.clone());
+                    }
+                    if let Some(Node::Fun { body, .. }) = args.first() {
                         if body.len() == 1 {
                             if let Node::Call { name: cname, args: cargs, .. } = &body[0] {
                                 if let Node::Var(pv) = &**pat {
@@ -237,11 +288,68 @@ impl Translator {
         eval_env: Option<&Env>,
         _string: bool,
     ) -> Result<(String, Vec<String>), Refusal> {
-        // (the `string` parameter is accepted and ignored, as in Python)
         let mut static_v: Option<Value> = None;
         if let Some(eenv) = eval_env {
             let mut eenv2 = eenv.clone();
             static_v = self.ev.ev(node, &mut eenv2).ok();
+        }
+        // G13 (C6): ~s honours the string flag. A static printable
+        // char list (or printable binary) renders as the bare
+        // string, without quotes; a static non-char-list is 4012; a
+        // dynamic char list is 4013 (no runtime string rendering).
+        if _string {
+            match &static_v {
+                Some(Value::List(items)) => {
+                    if items.iter().all(|x| {
+                        matches!(x, Value::Int(n) if (32..=126).contains(n))
+                    }) {
+                        let s: String = items
+                            .iter()
+                            .map(|x| match x {
+                                Value::Int(n) => (*n as u8) as char,
+                                _ => '?',
+                            })
+                            .collect();
+                        let esc = s.replace('\\', "\\\\").replace('"', "\\\"");
+                        return Ok((esc, Vec::new()));
+                    }
+                    return Err(Refusal::new(
+                        "4012",
+                        "non-printable char list under ~s".to_string(),
+                    ));
+                }
+                Some(Value::Bytes(bs)) => {
+                    if bs.iter().all(|b| (32..=126).contains(b)) {
+                        let s = String::from_utf8_lossy(bs).into_owned();
+                        let esc = s.replace('\\', "\\\\").replace('"', "\\\"");
+                        return Ok((esc, Vec::new()));
+                    }
+                    return Err(Refusal::new(
+                        "4012",
+                        "non-printable binary under ~s".to_string(),
+                    ));
+                }
+                Some(_) => {
+                    return Err(Refusal::new(
+                        "4012",
+                        "non-char-list ~s argument".to_string(),
+                    ))
+                }
+                None => {
+                    let v =
+                        self.lower_expr(node, env, w, Some(&info.atom_codes), None)?;
+                    if matches!(v.ty, Ty::List(..)) {
+                        return Err(Refusal::new(
+                            "4013",
+                            "dynamic char list under ~s".to_string(),
+                        ));
+                    }
+                    return Err(Refusal::new(
+                        "4012",
+                        "non-char-list ~s argument".to_string(),
+                    ));
+                }
+            }
         }
         if let Node::Tuple(items) = node {
             let mut parts: Vec<String> = Vec::new();
@@ -262,7 +370,10 @@ impl Translator {
         // A pid's number is assigned by the VM and cannot be matched
         // against a native golden, so pid printing is refused 4013.
         if let Node::Var(vname) = node {
-            if self.spawn_map.iter().any(|(n, _)| n == vname) {
+            // G13 (C9): any spawn/spawn_link pid variable (not only
+            // server spawns) is a pid, so printing it is refused
+            // 4013 here.
+            if self.spawn_pids.contains(vname) {
                 return Err(Refusal::new(
                     "4013",
                     "dynamic print of pid not supported".to_string(),
@@ -333,6 +444,12 @@ impl Translator {
         w: &mut Writer,
         info: &esa_ast::FnInfo,
     ) -> Result<(String, Vec<String>), Refusal> {
+        // G13 (K2): a map value (MapOut out-struct) prints as
+        // #{K => V, ...} from its static pair list, never as the
+        // underlying assoc-list.
+        if self.is_map_out_ty(&v.ty) {
+            return self.render_map_value(v, static_v, node, env, w, info);
+        }
         match static_v {
             Value::Int(_) => Ok(("{}".to_string(), vec![v.code.as_str().to_string()])),
             Value::Float(_) => Ok(("{}".to_string(), vec![v.code.as_str().to_string()])),
@@ -446,10 +563,20 @@ impl Translator {
             }
             return Ok((format!("{{{}}}", parts.join(",")), codes));
         }
-        let txt = render_erlang(static_v)?;
+        // The fragment is embedded in a println string literal:
+        // escape it for that literal (a tuple holding a char list
+        // renders with quotes, e.g. {a,"hi"}).
+        let txt = render_erlang(static_v)?
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"");
         if matches!(node, Node::Call { .. }) {
-            let tmp = self.tmp();
-            w.w(&format!("let {} = {};", tmp, v.code.as_str()));
+            // A Pair code (a (tag, payload) tuple) has no plain
+            // string form; its value is printed from the static
+            // value, so there is nothing to bind.
+            if let Code::Str(code) = &v.code {
+                let tmp = self.tmp();
+                w.w(&format!("let {} = {};", tmp, code));
+            }
         }
         Ok((txt, Vec::new()))
     }
@@ -509,6 +636,24 @@ impl Translator {
         let mut parts: Vec<String> = Vec::new();
         let mut codes: Vec<String> = Vec::new();
         for (i, it) in items.iter().enumerate() {
+            // G13: a non-scalar element (a nested list, tuple or
+            // bytes — e.g. the tokens of string:tokens/2) has no
+            // runtime array slot: its array holds only scalars.
+            // Render it purely from its static value instead of
+            // indexing the array.
+            if matches!(
+                it,
+                Value::List(_) | Value::Tuple(_) | Value::Bytes(_)
+            ) {
+                // The fragment is embedded in a println string
+                // literal: escape it for that literal (a nested
+                // char list renders with quotes, e.g. "a").
+                let f = render_erlang(it)?
+                    .replace('\\', "\\\\")
+                    .replace('"', "\\\"");
+                parts.push(f);
+                continue;
+            }
             let ev = Val::new(
                 Code::Str(format!("{}[{}]", arr, i)),
                 Ty::I64,

@@ -1,0 +1,23 @@
+-module(neg_server_params).
+-export([main/0]).
+%% G13 K1 (L12, muse #26801 ruling A): a mailbox server takes the
+%% G3 server pid as a parameter and forwards to it, then relays the
+%% reply back to main. Reply routing across the mailbox boundary is
+%% not established (L12 互通未立项), so the parameterised server is
+%% refused at collect time. Native prints 10.
+mbsrv(G) ->
+    receive
+        {task, N, From} ->
+            G ! {dbl, N, self()},
+            receive {dblres, R} -> From ! {res, R} end;
+        {stop, _} -> exit(normal)
+    end.
+gsrv() ->
+    receive
+        {dbl, N, From} -> From ! {dblres, N * 2}
+    end.
+main() ->
+    G = spawn(fun() -> gsrv() end),
+    M = spawn(fun() -> mbsrv(G) end),
+    M ! {task, 5, self()},
+    receive {res, R} -> io:format("~p~n", [R]) end.

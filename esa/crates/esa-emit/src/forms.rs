@@ -4,7 +4,8 @@
 use crate::expr::VEnv;
 use crate::{ Translator, Writer };
 use esa_ast::value::{ type_of_value, Env };
-use esa_ast::{ BinSize, Code, Node, Refusal, Ty, Val, Value };
+use esa_ast::{ BinSize, CaseClause, Code, Node, Refusal, Ty, Val, Value };
+use std::collections::HashMap;
 
 impl Translator {
     pub(crate) fn lower_bin(
@@ -278,8 +279,12 @@ impl Translator {
         w: &mut Writer,
         atoms: Option<&[(String, i64)]>,
     ) -> Result<Val, Refusal> {
-        let body = match node {
-            Node::Try { body, .. } => body,
+        let (body, of_clauses, catch_body) = match node {
+            Node::Try {
+                body,
+                of_clauses,
+                catch_body,
+            } => (body, of_clauses, catch_body),
             _ => unreachable!(),
         };
         let (a, b) = if body.len() == 1 {
@@ -309,6 +314,36 @@ impl Translator {
         let av = self.lower_expr(&a, env, w, atoms, None)?;
         let sv = self.ev.ev(node, &mut Env::new()).ok();
         let tmp = self.tmp();
+        if of_clauses.is_empty() {
+            // Byte-identical to the frozen Python translator (try2
+            // is Baseline::Python): the catch value is only
+            // observable through the static print path.
+            w.w(&format!("let {} = 0;", tmp));
+            w.open(&format!("if {} != 0", bv.code.as_str()));
+            w.w(&format!(
+                "{} = {} / {};",
+                tmp,
+                av.code.as_str(),
+                bv.code.as_str()
+            ));
+            w.close();
+            if let Some(sv) = &sv {
+                if let Ok(txt) = esa_ast::value::render_erlang(sv) {
+                    w.w(&format!("// NOTE: catch value is {} (static path)", txt));
+                }
+            }
+            let typ = match &sv {
+                Some(sv) => type_of_value(sv).unwrap_or(Ty::I64),
+                None => Ty::I64,
+            };
+            return Ok(Val::new(Code::Str(tmp), typ, sv));
+        }
+        // G13 (C8): with of-clauses the catch body and the of-match
+        // are lowered at runtime — the @test checks the runtime
+        // value, so the DivZero path must produce the catch value
+        // and each body path must produce its of-body value. The
+        // of-clauses only match the body value (a DivZero skips
+        // them); no matching clause panics.
         w.w(&format!("let {} = 0;", tmp));
         w.open(&format!("if {} != 0", bv.code.as_str()));
         w.w(&format!(
@@ -317,10 +352,56 @@ impl Translator {
             av.code.as_str(),
             bv.code.as_str()
         ));
+        let scr = Val::new(Code::Str(tmp.clone()), Ty::I64, None);
+        let mut first = true;
+        for cl in of_clauses {
+            let (cond, mut env2) = self.try_of_match(cl, &scr, env, atoms)?;
+            let cond = cond.unwrap_or_else(|| "true".to_string());
+            if first {
+                w.open(&format!("if {}", cond));
+                first = false;
+            } else {
+                w.else_if(&cond);
+            }
+            let body_node = Node::Begin {
+                body: cl.body.clone(),
+            };
+            let bv2 = self.lower_expr(&body_node, &mut env2, w, atoms, None)?;
+            if !matches!(bv2.ty, Ty::I64 | Ty::Atom) {
+                return Err(Refusal::new(
+                    "4012",
+                    "try..of body type not supported".to_string(),
+                ));
+            }
+            // A body that is just the pattern variable (e.g. `N ->
+            // N`) lowers to the scrutinee itself: emitting `tmp =
+            // tmp` would drop the old value before reading it
+            // (UseAfterMove in the backend), so skip the
+            // self-assignment — the value is already in tmp.
+            if bv2.code.as_str() != tmp {
+                w.w(&format!("{} = {};", tmp, bv2.code.as_str()));
+            }
+        }
+        w.else_();
+        let p = self.panic();
+        w.w(&format!("panic({});", p));
+        w.close();
+        w.else_();
+        let catch_node = Node::Begin {
+            body: catch_body.clone(),
+        };
+        let cv = self.lower_expr(&catch_node, env, w, atoms, None)?;
+        if !matches!(cv.ty, Ty::I64 | Ty::Atom) {
+            return Err(Refusal::new(
+                "4012",
+                "try catch body type not supported".to_string(),
+            ));
+        }
+        w.w(&format!("{} = {};", tmp, cv.code.as_str()));
         w.close();
         if let Some(sv) = &sv {
             if let Ok(txt) = esa_ast::value::render_erlang(sv) {
-                w.w(&format!("// NOTE: catch value is {} (static path)", txt));
+                w.w(&format!("// NOTE: try value is {} (static path)", txt));
             }
         }
         let typ = match &sv {
@@ -328,6 +409,58 @@ impl Translator {
             None => Ty::I64,
         };
         Ok(Val::new(Code::Str(tmp), typ, sv))
+    }
+
+    /// Match one try..of clause against the i64 scrutinee (the div
+    /// result): an int/atom literal becomes an equality condition, a
+    /// var binds the scrutinee, `_` matches unconditionally. Guards
+    /// are lowered with an empty dual map (pattern-bound vars are
+    /// never dual params). Tuple/list/binary patterns are refused
+    /// 4006 — the try body here is always a div, so its value is a
+    /// scalar.
+    fn try_of_match(
+        &mut self,
+        cl: &CaseClause,
+        scr: &Val,
+        env: &VEnv,
+        atoms: Option<&[(String, i64)]>,
+    ) -> Result<(Option<String>, VEnv), Refusal> {
+        let mut env2 = env.clone();
+        let mut cond: Option<String> = match &cl.pat {
+            Node::Int(n) => Some(format!("{} == {}", scr.code.as_str(), n)),
+            Node::Atom(a) => {
+                let code = match atoms {
+                    Some(table) => match table.iter().find(|(n, _)| n == a) {
+                        Some((_, c)) => *c,
+                        None => self.atom_code_global(a),
+                    },
+                    None => self.atom_code_global(a),
+                };
+                Some(format!("{} == {}", scr.code.as_str(), code))
+            }
+            Node::Var(v) => {
+                if v != "_" {
+                    env2.insert(v.clone(), scr.clone());
+                }
+                None
+            }
+            _ => {
+                return Err(Refusal::new(
+                    "4006",
+                    "try..of pattern not supported".to_string(),
+                ))
+            }
+        };
+        if let Some(guard) = &cl.guard {
+            for t in guard {
+                let g = self.lower_guard(t, &mut env2, &HashMap::new())?;
+                cond = Some(match cond {
+                    Some(c) => format!("({} && {})", c, g),
+                    None => g,
+                });
+            }
+        }
+        Ok((cond, env2))
     }
 
 }

@@ -1,0 +1,10 @@
+-module(str_tokens).
+-export([main/0]).
+
+%% G13 C4: string:tokens/2 (static-first; the static result is a
+%% list of char lists, so its emitted array is a zero-filled
+%% placeholder — only its length and its static value, used by ~p,
+%% are meaningful).
+main() ->
+    Q = string:tokens("a,b,c", ","),
+    io:format("~p~n", [Q]).

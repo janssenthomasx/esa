@@ -1,0 +1,13 @@
+-module(list_bifs).
+-export([main/0]).
+
+%% G13 C4: lists/string remote BIFs — duplicate/2, keyfind/3,
+%% member/2, seq/2, reverse/1 (static-first; dynamic keyfind and
+%% dynamic tokens are refused 4012).
+main() ->
+    L = lists:duplicate(3, 7),
+    M = lists:keyfind(b, 1, [{a, 1}, {b, 2}]),
+    N = lists:member(2, [1, 2, 3]),
+    O = lists:seq(3, 6),
+    P = lists:reverse([1, 2, 3]),
+    io:format("~p ~p ~p ~p ~p~n", [L, M, N, O, P]).

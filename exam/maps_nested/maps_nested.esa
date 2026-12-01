@@ -1,0 +1,10 @@
+-module(maps_nested).
+-export([main/0]).
+
+%% G13 K2: a nested map (a map as a map value) — two-level get and
+%% a nested #{...} print. The inner map's MapOut is the outer
+%% pair struct's value type.
+main() ->
+    Inner = maps:from_list([{x, 5}]),
+    Outer = maps:from_list([{in, Inner}]),
+    io:format("~p ~p~n", [maps:get(x, maps:get(in, Outer)), Outer]).

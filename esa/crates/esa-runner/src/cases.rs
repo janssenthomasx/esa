@@ -72,12 +72,21 @@ pub fn cases() -> Vec<Case> {
             gen_dir: format!("{}/exam/binary2/gen", REPO),
             baseline: Baseline::Python,
         },
+        // G13: error_map moved from the Python baseline to a Rust
+        // baseline. The frozen Python translator emits each case
+        // clause as an independent `if`, so a statically-true guard
+        // plus a catch-all both execute (it prints the catch-all's
+        // output too). The G13 case fix chains clauses with
+        // else-if/else, so only the first matching branch runs.
+        // The Python baseline keeps the buggy emission; the Rust
+        // expected output is the corrected one (stdout still
+        // byte-identical to the native golden).
         Case {
             name: "error_map",
             src: format!("{}/exam/error_map/error_map.esa", REPO),
             golden: format!("{}/exam/error_map/golden.txt", REPO),
             gen_dir: format!("{}/exam/error_map/gen", REPO),
-            baseline: Baseline::Python,
+            baseline: Baseline::Rust,
         },
         Case {
             name: "exc_mixed",
@@ -393,6 +402,39 @@ pub fn cases() -> Vec<Case> {
     // baselines: the frozen Python translator refuses both shapes
     // (listrec result is not a list there; string:* is 4010).
     for n in ["listrec_len", "str_len_concat"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
+    // G13: +13 (56 -> 69). C1 conv BIFs, C2 numeric BIFs, C3 tuple
+    // BIFs, C4 lists/string BIFs, C5 guard BIFs, C6 ~s, C7 remote
+    // fun capture, C8 try..of, C9 spawn_link/monitor, K2 maps
+    // (sorted assoc-list, muse #26801 ruling A). Rust baselines:
+    // the frozen Python translator refuses all thirteen (BIFs 4011,
+    // remote calls 4010, maps 4001/4010, try..of and fun capture
+    // unimplemented there). The PLAN's "56 -> 66 (+10)" counts the
+    // ten C1-C9 cases; the three K2 cases are the +3 the PLAN adds
+    // when ruling A lands, so the total is 69 (the a_temp known base
+    // defect is not counted in the gate calibre).
+    for n in [
+        "conv_bifs",
+        "num_bifs",
+        "tuple_bifs",
+        "list_bifs",
+        "str_tokens",
+        "guard_bifs",
+        "fmt_sw",
+        "fun_capture_remote",
+        "try_of",
+        "spawn_link_monitor",
+        "maps_basic",
+        "maps_literal",
+        "maps_nested",
+    ] {
         v.push(Case {
             name: n,
             src: format!("{}/exam/{}/{}.esa", REPO, n, n),

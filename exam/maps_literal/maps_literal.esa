@@ -1,0 +1,10 @@
+-module(maps_literal).
+-export([main/0]).
+
+%% G13 K2: map literal #{K => V}, map pattern #{K := P} = M, and
+%% the update syntax M#{K := V} (desugared to maps:update/3).
+main() ->
+    M = #{a => 7},
+    #{a := X} = M,
+    M2 = M#{a := 2},
+    io:format("~p ~p ~p~n", [maps:get(a, M), X, maps:get(a, M2)]).

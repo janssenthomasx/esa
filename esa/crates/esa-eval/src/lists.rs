@@ -2,7 +2,7 @@
 //! the file would otherwise exceed the 700-line cap).
 use crate::eval::{num_add, refusal, EvalErr, EvalResult, Evaluator};
 use crate::ev_match;
-use esa_ast::value::{ev_num, is_true, Env};
+use esa_ast::value::{ev_eq, ev_num, is_true, Env};
 use esa_ast::Value;
 
 impl Evaluator {
@@ -124,6 +124,91 @@ impl Evaluator {
             }
             return Some(Ok(Value::List(out)));
         }
+        // G13 (C4): lists:duplicate/2, keyfind/3, member/2, seq/2.
+        if module == "lists" && name == "duplicate" && arg_vals.len() == 2 {
+            return Some(match (&arg_vals[0], &arg_vals[1]) {
+                (Value::Int(n), x) => {
+                    if *n < 0 {
+                        refusal("4012", "lists:duplicate/2 negative count".to_string())
+                    } else {
+                        Ok(Value::List(vec![x.clone(); *n as usize]))
+                    }
+                }
+                _ => refusal("4012", "lists:duplicate/2 bad args".to_string()),
+            });
+        }
+        if module == "lists" && name == "keyfind" && arg_vals.len() == 3 {
+            return Some(match (&arg_vals[0], &arg_vals[1], &arg_vals[2]) {
+                (key, Value::Int(pos), Value::List(items)) => {
+                    if *pos < 1 {
+                        return Some(refusal(
+                            "4012",
+                            "lists:keyfind/3 position out of range".to_string(),
+                        ));
+                    }
+                    for t in items {
+                        match t {
+                            Value::Tuple(elems) => {
+                                if (*pos as usize) > elems.len() {
+                                    return Some(refusal(
+                                        "4012",
+                                        "lists:keyfind/3 position out of range".to_string(),
+                                    ));
+                                }
+                                if ev_eq(key, &elems[(*pos - 1) as usize]) {
+                                    return Some(Ok(t.clone()));
+                                }
+                            }
+                            _ => {
+                                return Some(refusal(
+                                    "4012",
+                                    "lists:keyfind/3 on non-tuple element".to_string(),
+                                ));
+                            }
+                        }
+                    }
+                    Ok(Value::Atom("false".to_string()))
+                }
+                _ => refusal("4012", "lists:keyfind/3 bad args".to_string()),
+            });
+        }
+        if module == "lists" && name == "member" && arg_vals.len() == 2 {
+            return Some(match &arg_vals[1] {
+                Value::List(items) => {
+                    Ok(Value::Atom(
+                        if items.iter().any(|x| ev_eq(&arg_vals[0], x)) {
+                            "true".to_string()
+                        } else {
+                            "false".to_string()
+                        },
+                    ))
+                }
+                _ => refusal("4012", "lists:member/2 on non-list".to_string()),
+            });
+        }
+        if module == "lists" && name == "seq" && arg_vals.len() == 2 {
+            return Some(match (&arg_vals[0], &arg_vals[1]) {
+                (Value::Int(a), Value::Int(b)) => {
+                    let mut out = Vec::new();
+                    let mut n = *a;
+                    while n <= *b {
+                        out.push(Value::Int(n));
+                        n += 1;
+                    }
+                    Ok(Value::List(out))
+                }
+                _ => refusal("4012", "lists:seq/2 bad args".to_string()),
+            });
+        }
+        // G13 (C7): lists:reverse/1 (needed by remote fun capture).
+        if module == "lists" && name == "reverse" && arg_vals.len() == 1 {
+            return Some(match &arg_vals[0] {
+                Value::List(items) => {
+                    Ok(Value::List(items.iter().rev().cloned().collect()))
+                }
+                _ => refusal("4012", "lists:reverse/1 on non-list".to_string()),
+            });
+        }
         None
     }
 
@@ -151,6 +236,82 @@ impl Evaluator {
                     Ok(Value::List(out))
                 }
                 _ => refusal("4012", "string:concat/2 on non-list".to_string()),
+            });
+        }
+        // G13 (C4): string:tokens/2 — split on any separator char,
+        // dropping empty tokens (native string:tokens/2).
+        if module == "string" && name == "tokens" && arg_vals.len() == 2 {
+            return Some(match (&arg_vals[0], &arg_vals[1]) {
+                (Value::List(items), Value::List(seps)) => {
+                    let mut sep = std::collections::HashSet::new();
+                    for s in seps {
+                        match s {
+                            Value::Int(n) => {
+                                sep.insert(*n as u8);
+                            }
+                            _ => {
+                                return Some(refusal(
+                                    "4012",
+                                    "string:tokens/2 separators must be chars".to_string(),
+                                ));
+                            }
+                        }
+                    }
+                    let mut out: Vec<Value> = Vec::new();
+                    let mut cur: Vec<Value> = Vec::new();
+                    for x in items {
+                        match x {
+                            Value::Int(n) if sep.contains(&(*n as u8)) => {
+                                if !cur.is_empty() {
+                                    out.push(Value::List(std::mem::take(&mut cur)));
+                                }
+                            }
+                            Value::Int(_) => cur.push(x.clone()),
+                            _ => {
+                                return Some(refusal(
+                                    "4012",
+                                    "string:tokens/2 on non-char list".to_string(),
+                                ));
+                            }
+                        }
+                    }
+                    if !cur.is_empty() {
+                        out.push(Value::List(cur));
+                    }
+                    Ok(Value::List(out))
+                }
+                (Value::Bytes(items), Value::List(seps)) => {
+                    let mut sep = std::collections::HashSet::new();
+                    for s in seps {
+                        match s {
+                            Value::Int(n) => {
+                                sep.insert(*n as u8);
+                            }
+                            _ => {
+                                return Some(refusal(
+                                    "4012",
+                                    "string:tokens/2 separators must be chars".to_string(),
+                                ));
+                            }
+                        }
+                    }
+                    let mut out: Vec<Value> = Vec::new();
+                    let mut cur: Vec<u8> = Vec::new();
+                    for b in items {
+                        if sep.contains(b) {
+                            if !cur.is_empty() {
+                                out.push(Value::Bytes(std::mem::take(&mut cur)));
+                            }
+                        } else {
+                            cur.push(*b);
+                        }
+                    }
+                    if !cur.is_empty() {
+                        out.push(Value::Bytes(cur));
+                    }
+                    Ok(Value::List(out))
+                }
+                _ => refusal("4012", "string:tokens/2 on non-string".to_string()),
             });
         }
         None

@@ -1,0 +1,239 @@
+//! Call lowering (split out of expr.rs, G13 C7): lower_call —
+//! local/remote/fun-var calls, the spawn_link arm, and the
+//! maps/BIF dispatch — plus zero_lit. lower_expr/lower_list/
+//! lower_binop stay in expr.rs.
+
+use crate::expr::VEnv;
+use crate::{ Translator, Writer };
+use esa_ast::{ Code, FnKey, Node, Refusal, Ty, Val, Value };
+
+impl Translator {
+    pub(crate) fn lower_call(
+        &mut self,
+        node: &Node,
+        env: &mut VEnv,
+        w: &mut Writer,
+        atoms: Option<&[(String, i64)]>,
+    ) -> Result<Val, Refusal> {
+        let (module, name, args) = match node {
+            Node::Call { module, name, args } => (module, name, args),
+            _ => unreachable!(),
+        };
+        if module.as_deref() == Some("io") && name == "format" {
+            return Err(Refusal::new(
+                "4012",
+                "io:format handled by print lowering".to_string(),
+            ));
+        }
+        if module.as_deref() == Some("lists") && name == "sum" {
+            return self.lower_lists_sum(node, env, w, atoms);
+        }
+        if module.as_deref() == Some("lists") && name == "foldl" {
+            return self.lower_lists_foldl(node, env, w, atoms);
+        }
+        if module.as_deref() == Some("lists") && name == "map" {
+            return self.lower_lists_map(node, env, w, atoms);
+        }
+        if module.as_deref() == Some("lists") && name == "filter" {
+            return self.lower_lists_filter(node, env, w, atoms);
+        }
+        // G12 (L11a): string:len/1 is length/1 on the char list;
+        // string:concat/2 is a runtime append of two char lists.
+        if module.as_deref() == Some("string") && name == "len" {
+            if args.len() != 1 {
+                return Err(Refusal::new(
+                    "4010",
+                    "string:len/1 takes 1 arg".to_string(),
+                ));
+            }
+            let v = self.lower_expr(&args[0], env, w, atoms, None)?;
+            return self.lower_length_value(v, w);
+        }
+        if module.as_deref() == Some("string") && name == "concat" {
+            return self.lower_string_concat(node, env, w, atoms);
+        }
+        // G13 (K2): maps:* remote calls (maps.rs). Returns the
+        // 4010 for an unknown maps function; anything else is
+        // handled there.
+        if module.as_deref() == Some("maps") {
+            return self.lower_maps_call(node, name, args, env, w, atoms);
+        }
+        // G13 (C1-C4): erlang/lists/string BIFs. Returns None for
+        // other remote calls (the generic refusal below).
+        if let Some(r) = self.lower_bif(module.as_deref(), name, node, args, env, w, atoms) {
+            return r;
+        }
+        if module.is_some() {
+            return Err(Refusal::new(
+                "4010",
+                format!(
+                    "unsupported remote call {}:{}/{}",
+                    module.as_ref().unwrap(),
+                    name,
+                    args.len()
+                ),
+            ));
+        }
+        if name == "length" {
+            let v = self.lower_expr(&args[0], env, w, atoms, None)?;
+            return self.lower_length_value(v, w);
+        }
+        if name == "byte_size" {
+            let v = self.lower_expr(&args[0], env, w, atoms, None)?;
+            if v.ty == Ty::Bytes {
+                return Ok(Val::new(
+                    Code::Str(format!("bytes_len(&{})", v.code.as_str())),
+                    Ty::I64,
+                    None,
+                ));
+            }
+            if let Ty::ByteSlice(_, _) = v.ty {
+                let ln = match &v.code {
+                    Code::Slice(_, _, ln) => ln.clone(),
+                    _ => unreachable!(),
+                };
+                return Ok(Val::new(Code::Str(ln), Ty::I64, None));
+            }
+            return Err(Refusal::new(
+                "4012",
+                "byte_size/1 on non-binary".to_string(),
+            ));
+        }
+        if name == "binary_to_list" {
+            let v = self.lower_expr(&args[0], env, w, atoms, None)?;
+            if let Ty::ByteSlice(_, len_opt) = v.ty {
+                let (arr, off, ln) = match &v.code {
+                    Code::Slice(a, o, l) => (a.clone(), o.clone(), l.clone()),
+                    _ => unreachable!(),
+                };
+                let len = len_opt.ok_or_else(|| {
+                    Refusal::new("4012", "binary_to_list/1 on unsupported value".to_string())
+                })?;
+                let parts: Vec<String> = (0..len)
+                    .map(|i| format!("{}[{} + {}]", arr, off, i))
+                    .collect();
+                return Ok(Val::new(
+                    Code::Pair(format!("[{}]", parts.join(", ")), ln),
+                    Ty::List(Box::new(Ty::I64), len),
+                    v.statik.clone(),
+                ));
+            }
+            if matches!(v.ty, Ty::List(_, _)) {
+                return Ok(v);
+            }
+            return Err(Refusal::new(
+                "4012",
+                "binary_to_list/1 on unsupported value".to_string(),
+            ));
+        }
+        if matches!(
+            name.as_str(),
+            "is_integer" | "is_float" | "is_atom" | "is_list" | "is_tuple" | "is_binary"
+        ) {
+            return Err(Refusal::new(
+                "4012",
+                "type test outside guard".to_string(),
+            ));
+        }
+        if name == "self" {
+            return Err(Refusal::new(
+                "3002",
+                "self() outside actor lowering".to_string(),
+            ));
+        }
+        if name == "spawn" {
+            return Err(Refusal::new(
+                "3002",
+                "spawn handled by actor lowering".to_string(),
+            ));
+        }
+        // G13 (C9): spawn_link is handled by the actor lowering
+        // exactly like spawn.
+        if name == "spawn_link" {
+            return Err(Refusal::new(
+                "3002",
+                "spawn_link handled by actor lowering".to_string(),
+            ));
+        }
+        // G5: link/monitor/trap_exit/exit (main/0 straight-line
+        // only; collect_mb refuses every other placement, 3004).
+        // Inside a round body exit/1 is skipped by lower_mb_round
+        // (its status is the clause exit status), so reaching here
+        // in a round is a nested exit -> 3004 via clause_exit_status
+        // pre-scan; here it can only be main/0 -> 4009.
+        if module.is_none() {
+            match name.as_str() {
+                "link" | "unlink" | "monitor" | "demonitor" | "process_flag" => {
+                    return self.lower_link_family(name, args, env, w);
+                }
+                "exit" => {
+                    if self.mb_in_round {
+                        return Ok(Val::new(
+                            Code::Str("0".to_string()),
+                            Ty::I64,
+                            Some(Value::Int(0)),
+                        ));
+                    }
+                    return Err(Refusal::new(
+                        "4009",
+                        "exit/1 only in actor server body".to_string(),
+                    ));
+                }
+                _ => {}
+            }
+        }
+        // G13 (C7): a call to a variable holding a fun inlines the
+        // fun body (params bound to the lowered args, body lowered
+        // as a synthetic begin in the cloned env). A bound non-fun
+        // value called as a function is 4007; an unbound name falls
+        // through to the module lookup below (4011 when unknown).
+        // (Variable names are capitalised, function names are not,
+        // so a fun variable can never shadow a local function.)
+        if module.is_none() {
+            if let Some(fv) = env.get(name.as_str()).cloned() {
+                if let Some(Value::Fun(params, body, _fenv)) = &fv.statik {
+                    if params.len() != args.len() {
+                        return Err(Refusal::new(
+                            "4007",
+                            "fun arity mismatch".to_string(),
+                        ));
+                    }
+                    let mut env2 = env.clone();
+                    for (p, a) in params.iter().zip(args.iter()) {
+                        let av = self.lower_expr(a, &mut env2, w, atoms, None)?;
+                        self.bind_pattern(p, &av, &mut env2, w, atoms)?;
+                    }
+                    let body_node = Node::Begin {
+                        body: body.clone(),
+                    };
+                    return self.lower_expr(&body_node, &mut env2, w, atoms, None);
+                }
+                return Err(Refusal::new(
+                    "4007",
+                    "calling a non-fun value".to_string(),
+                ));
+            }
+        }
+        let key: FnKey = (name.clone(), args.len());
+        if !self.has_fn(&key) {
+            return Err(Refusal::new(
+                "4011",
+                format!("unknown function {}/{}", name, args.len()),
+            ));
+        }
+        let info = self.fn_info(&key).clone();
+        let arg_pairs: Vec<(usize, Node)> =
+            args.iter().enumerate().map(|(j, a)| (j, a.clone())).collect();
+        self.lower_local_call(&info, &arg_pairs, env, w, atoms)
+    }
+
+    pub(crate) fn zero_lit(&self, t: &Ty) -> String {
+        if *t == Ty::F64 {
+            "0.0".to_string()
+        } else if *t == Ty::Bool {
+            "false".to_string()
+        } else {
+            "0".to_string()
+        }
+    }
+}

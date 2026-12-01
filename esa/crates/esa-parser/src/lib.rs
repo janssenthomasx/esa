@@ -32,11 +32,23 @@ pub fn tok_val_repr(t: &Tok) -> String {
 pub struct Parser {
     pub toks: Vec<Tok>,
     pub i: usize,
+    /// G13 (K2): fresh-temp counter for parser desugars (map
+    /// patterns); per source file.
+    pub tmp_n: usize,
 }
 
 impl Parser {
     pub fn new(toks: Vec<Tok>) -> Parser {
-        Parser { toks, i: 0 }
+        Parser { toks, i: 0, tmp_n: 0 }
+    }
+
+    /// G13 (K2): a fresh temp variable name for parser desugars.
+    /// Capitalised (a real variable, not `_`-prefixed) so the
+    /// emitter binds it.
+    pub fn fresh_tmp(&mut self) -> String {
+        let n = self.tmp_n;
+        self.tmp_n += 1;
+        format!("MapTmp{}", n)
     }
 
     pub fn peek(&self, off: usize) -> Tok {
@@ -241,6 +253,15 @@ impl Parser {
     }
 
     pub fn parse_match_or_expr(&mut self) -> Result<Node, Refusal> {
+        // G13 (K2): a map pattern `#{K := P, ...} = M` desugars to
+        // a begin block (see parse_map_pattern_match); it must be
+        // intercepted before parse_pattern, which has no `#` shape.
+        if self.at_op("#")
+            && self.peek(1).kind == TokKind::Op
+            && self.peek(1).as_str() == "{"
+        {
+            return self.parse_map_pattern_match();
+        }
         let save = self.i;
         match self.parse_pattern() {
             Ok(pat) => {
@@ -257,6 +278,57 @@ impl Parser {
                 self.parse_expr(0)
             }
         }
+    }
+
+    /// G13 (K2): `#{K := P, ...} = M` desugars to a begin block
+    /// that binds M to a fresh temp, binds each pattern P to
+    /// `maps:get(K, Temp)`, and yields the map itself (the value of
+    /// the original match). A `=>` entry is a literal shape, refused
+    /// 4012 (patterns use `:=`).
+    pub fn parse_map_pattern_match(&mut self) -> Result<Node, Refusal> {
+        self.next(); // `#`
+        self.eat_op("{")?;
+        let mut entries: Vec<(Node, Node)> = Vec::new();
+        if !self.at_op("}") {
+            loop {
+                let k = self.parse_expr(0)?;
+                if self.at_op("=>") {
+                    return Err(Refusal::new(
+                        "4012",
+                        "map pattern uses K := P, not K => V".to_string(),
+                    ));
+                }
+                self.eat_op(":=")?;
+                let pat = self.parse_pattern()?;
+                entries.push((k, pat));
+                if self.at_op(",") {
+                    self.next();
+                    continue;
+                }
+                break;
+            }
+        }
+        self.eat_op("}")?;
+        self.eat_op("=")?;
+        let rhs = self.parse_expr(0)?;
+        let tmp = self.fresh_tmp();
+        let mut body: Vec<Node> = Vec::new();
+        body.push(Node::Match {
+            pat: Box::new(Node::Var(tmp.clone())),
+            expr: Box::new(rhs),
+        });
+        for (k, pat) in entries {
+            body.push(Node::Match {
+                pat: Box::new(pat),
+                expr: Box::new(Node::Call {
+                    module: Some("maps".to_string()),
+                    name: "get".to_string(),
+                    args: vec![k, Node::Var(tmp.clone())],
+                }),
+            });
+        }
+        body.push(Node::Var(tmp));
+        Ok(Node::Begin { body })
     }
 
     pub fn parse_clause_body(&mut self) -> Result<CaseClause, Refusal> {

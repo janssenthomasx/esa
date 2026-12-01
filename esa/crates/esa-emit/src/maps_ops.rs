@@ -1,0 +1,470 @@
+//! maps:* operation lowerings (split out of maps.rs, G13 K2).
+//! from_list/put/update/remove/get/keys/values/to_list — each
+//! rebuilds the sorted assoc-list from the static value; the
+//! static-first core (map_static, render_static_value, the
+//! MapOut/pair struct registry) stays in maps.rs.
+
+use esa_ast::ty::Ty;
+use esa_ast::value::Env;
+use esa_ast::{Code, Node, Refusal, Val, Value};
+use crate::expr::VEnv;
+use crate::Writer;
+use crate::Translator;
+use esa_eval::maps::term_cmp;
+use std::cmp::Ordering;
+
+impl Translator {
+    /// maps:from_list/1: the argument must be a literal list of
+    /// {K, V} tuples. Each key/value is evaluated, the pairs are
+    /// sorted by key term order (stable) and deduplicated (later
+    /// wins) — the same order the evaluator produces — then each
+    /// surviving pair is lowered for its field type and code.
+    pub(crate) fn lower_maps_from_list(
+        &mut self,
+        arg: &Node,
+        sv: &Value,
+        env: &mut VEnv,
+        w: &mut Writer,
+        atoms: Option<&[(String, i64)]>,
+        eenv: &Env,
+    ) -> Result<Val, Refusal> {
+        let items = match arg {
+            Node::List { items, tail: None } => items,
+            _ => {
+                return Err(Refusal::new(
+                    "4012",
+                    "maps:from_list/1 needs a literal list of {K, V} tuples".to_string(),
+                ));
+            }
+        };
+        let mut pairs: Vec<(Value, Value, Node, Node)> = Vec::new();
+        for it in items {
+            let (k, v) = match it {
+                Node::Tuple(tv) if tv.len() == 2 => (&tv[0], &tv[1]),
+                _ => {
+                    return Err(Refusal::new(
+                        "4012",
+                        "maps:from_list/1 needs a list of {K, V} tuples".to_string(),
+                    ));
+                }
+            };
+            let mut e2 = eenv.clone();
+            let kv = self.ev.ev(k, &mut e2).map_err(|_| {
+                Refusal::new("4012", "maps: dynamic map key (no static value)".to_string())
+            })?;
+            let mut e2 = eenv.clone();
+            let vv = self.ev.ev(v, &mut e2).map_err(|_| {
+                Refusal::new(
+                    "4012",
+                    "maps: dynamic map value (no static value)".to_string(),
+                )
+            })?;
+            if matches!(kv, Value::Float(_)) {
+                return Err(Refusal::new(
+                    "4012",
+                    "maps: float map keys are not supported (no float-key semantics)"
+                        .to_string(),
+                ));
+            }
+            pairs.push((kv, vv, k.clone(), v.clone()));
+        }
+        pairs.sort_by(|a, b| term_cmp(&a.0, &b.0));
+        let mut dedup: Vec<(Value, Value, Node, Node)> = Vec::new();
+        for p in pairs {
+            if let Some(last) = dedup.last_mut() {
+                if term_cmp(&last.0, &p.0) == Ordering::Equal {
+                    *last = p;
+                    continue;
+                }
+            }
+            dedup.push(p);
+        }
+        if dedup.is_empty() {
+            return Err(Refusal::new(
+                "4012",
+                "maps: empty map has no determinable key/value types".to_string(),
+            ));
+        }
+        let mut kty: Option<Ty> = None;
+        let mut vty: Option<Ty> = None;
+        let mut codes: Vec<(String, String)> = Vec::new();
+        for (_, _, kn, vn) in &dedup {
+            let (kt, kc, _) = self.lower_map_kv(kn, true, env, w, atoms, eenv)?;
+            let (vt, vc, _) = self.lower_map_kv(vn, false, env, w, atoms, eenv)?;
+            match (&kty, &vty) {
+                (None, None) => {
+                    kty = Some(kt);
+                    vty = Some(vt);
+                }
+                (Some(a), Some(b)) if *a == kt && *b == vt => {}
+                _ => {
+                    return Err(Refusal::new(
+                        "4012",
+                        "maps: mixed key/value types in one map (one pair struct per map)"
+                            .to_string(),
+                    ));
+                }
+            }
+            codes.push((kc, vc));
+        }
+        let (kty, vty) = (kty.unwrap(), vty.unwrap());
+        let pair_name = self.map_pair_struct(&kty, &vty)?;
+        let cap = codes.len();
+        let mapout = self.map_out_struct(&pair_name, cap)?;
+        let parts: Vec<String> = codes
+            .iter()
+            .map(|(k, v)| format!("{} {{ k: {}, v: {} }}", pair_name, k, v))
+            .collect();
+        let code = format!("{} {{ vals: [{}], n: {} }}", mapout, parts.join(", "), cap);
+        Ok(Val::new(
+            Code::Str(code),
+            Ty::Struct(mapout),
+            Some(sv.clone()),
+        ))
+    }
+
+    /// maps:put/3 and maps:update/3: rebuild the map from the
+    /// original map's pair fields, replacing (or adding) one pair.
+    /// The result pairs come from the tracer's static value, so the
+    /// order matches the sorted map.
+    pub(crate) fn lower_maps_put_update(
+        &mut self,
+        name: &str,
+        k_node: &Node,
+        v_node: &Node,
+        m_node: &Node,
+        sv: &Value,
+        env: &mut VEnv,
+        w: &mut Writer,
+        atoms: Option<&[(String, i64)]>,
+        eenv: &Env,
+    ) -> Result<Val, Refusal> {
+        let orig = self.lower_expr(m_node, env, w, atoms, None)?;
+        if !self.is_map_out_ty(&orig.ty) {
+            return Err(Refusal::new(
+                "4012",
+                format!("maps:{}/3 on non-map", name),
+            ));
+        }
+        let orig_pairs = match &orig.statik {
+            Some(Value::List(items)) => items.clone(),
+            _ => {
+                return Err(Refusal::new(
+                    "4012",
+                    format!(
+                        "maps:{} requires a statically known map (dynamic maps are not supported)",
+                        name
+                    ),
+                ));
+            }
+        };
+        let (pair_name, kty, vty) = self.map_pair_of(&orig)?;
+        let (nkt, nkc, _) = self.lower_map_kv(k_node, true, env, w, atoms, eenv)?;
+        let (nvt, nvc, _) = self.lower_map_kv(v_node, false, env, w, atoms, eenv)?;
+        if nkt != kty || nvt != vty {
+            return Err(Refusal::new(
+                "4012",
+                format!(
+                    "maps:{} key/value type does not match the map's key/value type",
+                    name
+                ),
+            ));
+        }
+        let orig_tmp = self.materialize(orig.code.as_str(), w);
+        let result_pairs = match sv {
+            Value::List(items) => items.clone(),
+            _ => {
+                return Err(Refusal::new(
+                    "4012",
+                    "maps: bad map result".to_string(),
+                ));
+            }
+        };
+        let mut codes: Vec<(String, String)> = Vec::new();
+        for rp in &result_pairs {
+            let (rk, rv) = match rp {
+                Value::Tuple(p) if p.len() == 2 => (&p[0], &p[1]),
+                _ => {
+                    return Err(Refusal::new(
+                        "4012",
+                        "maps: bad map result".to_string(),
+                    ));
+                }
+            };
+            let mut idx: Option<usize> = None;
+            for (i, op) in orig_pairs.iter().enumerate() {
+                if let Value::Tuple(p) = op {
+                    if term_cmp(&p[0], rk) == Ordering::Equal {
+                        idx = Some(i);
+                        break;
+                    }
+                }
+            }
+            match idx {
+                Some(i) => {
+                    let oc = format!("{}.vals[{}].k", orig_tmp, i);
+                    let ov = match &orig_pairs[i] {
+                        Value::Tuple(p) => &p[1],
+                        _ => unreachable!(),
+                    };
+                    if *ov == *rv {
+                        codes.push((oc, format!("{}.vals[{}].v", orig_tmp, i)));
+                    } else {
+                        codes.push((oc, nvc.clone()));
+                    }
+                }
+                None => {
+                    codes.push((nkc.clone(), nvc.clone()));
+                }
+            }
+        }
+        let cap = codes.len();
+        let mapout = self.map_out_struct(&pair_name, cap)?;
+        let parts: Vec<String> = codes
+            .iter()
+            .map(|(k, v)| format!("{} {{ k: {}, v: {} }}", pair_name, k, v))
+            .collect();
+        let code = format!("{} {{ vals: [{}], n: {} }}", mapout, parts.join(", "), cap);
+        Ok(Val::new(
+            Code::Str(code),
+            Ty::Struct(mapout),
+            Some(sv.clone()),
+        ))
+    }
+
+    /// maps:remove/2: rebuild the map from the original map's pair
+    /// fields, dropping one pair (a missing key rebuilds the same
+    /// map — remove is a no-op there, as in Erlang).
+    pub(crate) fn lower_maps_remove(
+        &mut self,
+        k_node: &Node,
+        m_node: &Node,
+        sv: &Value,
+        env: &mut VEnv,
+        w: &mut Writer,
+        atoms: Option<&[(String, i64)]>,
+        eenv: &Env,
+    ) -> Result<Val, Refusal> {
+        let orig = self.lower_expr(m_node, env, w, atoms, None)?;
+        if !self.is_map_out_ty(&orig.ty) {
+            return Err(Refusal::new(
+                "4012",
+                "maps:remove/2 on non-map".to_string(),
+            ));
+        }
+        let orig_pairs = match &orig.statik {
+            Some(Value::List(items)) => items.clone(),
+            _ => {
+                return Err(Refusal::new(
+                    "4012",
+                    "maps:remove/2 requires a statically known map (dynamic maps are not supported)"
+                        .to_string(),
+                ));
+            }
+        };
+        let (pair_name, _, _) = self.map_pair_of(&orig)?;
+        let mut e2 = eenv.clone();
+        let _ = self.ev.ev(k_node, &mut e2).map_err(|_| {
+            Refusal::new("4012", "maps: dynamic map key (no static value)".to_string())
+        })?;
+        let orig_tmp = self.materialize(orig.code.as_str(), w);
+        let result_pairs = match sv {
+            Value::List(items) => items.clone(),
+            _ => {
+                return Err(Refusal::new(
+                    "4012",
+                    "maps: bad map result".to_string(),
+                ));
+            }
+        };
+        let mut codes: Vec<(String, String)> = Vec::new();
+        for rp in &result_pairs {
+            let rk = match rp {
+                Value::Tuple(p) if p.len() == 2 => &p[0],
+                _ => {
+                    return Err(Refusal::new(
+                        "4012",
+                        "maps: bad map result".to_string(),
+                    ));
+                }
+            };
+            let mut idx: Option<usize> = None;
+            for (i, op) in orig_pairs.iter().enumerate() {
+                if let Value::Tuple(p) = op {
+                    if term_cmp(&p[0], rk) == Ordering::Equal {
+                        idx = Some(i);
+                        break;
+                    }
+                }
+            }
+            let i = match idx {
+                Some(i) => i,
+                None => {
+                    return Err(Refusal::new(
+                        "4012",
+                        "maps: remove result key not in original map".to_string(),
+                    ));
+                }
+            };
+            codes.push((
+                format!("{}.vals[{}].k", orig_tmp, i),
+                format!("{}.vals[{}].v", orig_tmp, i),
+            ));
+        }
+        let cap = codes.len();
+        let mapout = self.map_out_struct(&pair_name, cap)?;
+        let parts: Vec<String> = codes
+            .iter()
+            .map(|(k, v)| format!("{} {{ k: {}, v: {} }}", pair_name, k, v))
+            .collect();
+        let code = format!("{} {{ vals: [{}], n: {} }}", mapout, parts.join(", "), cap);
+        Ok(Val::new(
+            Code::Str(code),
+            Ty::Struct(mapout),
+            Some(sv.clone()),
+        ))
+    }
+
+    /// maps:get/2 and maps:get/3: a nested map result is the pair's
+    /// v field (a MapOut value); anything else is rendered from
+    /// the tracer's static result. A missing key under get/3 yields
+    /// the default (the tracer already returned it); under get/2
+    /// the tracer already refused.
+    pub(crate) fn lower_maps_get(
+        &mut self,
+        k_node: &Node,
+        m_node: &Node,
+        sv: &Value,
+        has_default: bool,
+        env: &mut VEnv,
+        w: &mut Writer,
+        atoms: Option<&[(String, i64)]>,
+        eenv: &Env,
+    ) -> Result<Val, Refusal> {
+        let orig = self.lower_expr(m_node, env, w, atoms, None)?;
+        if !self.is_map_out_ty(&orig.ty) {
+            return Err(Refusal::new(
+                "4012",
+                "maps:get on non-map".to_string(),
+            ));
+        }
+        let orig_pairs = match &orig.statik {
+            Some(Value::List(items)) => items.clone(),
+            _ => {
+                return Err(Refusal::new(
+                    "4012",
+                    "maps:get requires a statically known map (dynamic maps are not supported)"
+                        .to_string(),
+                ));
+            }
+        };
+        let mut e2 = eenv.clone();
+        let kval = self.ev.ev(k_node, &mut e2).map_err(|_| {
+            Refusal::new("4012", "maps: dynamic map key (no static value)".to_string())
+        })?;
+        let (_, _, vty) = self.map_pair_of(&orig)?;
+        let mut idx: Option<usize> = None;
+        for (i, op) in orig_pairs.iter().enumerate() {
+            if let Value::Tuple(p) = op {
+                if term_cmp(&p[0], &kval) == Ordering::Equal {
+                    idx = Some(i);
+                    break;
+                }
+            }
+        }
+        match idx {
+            Some(i) => {
+                if self.is_map_out_ty(&vty) {
+                    let orig_tmp = self.materialize(orig.code.as_str(), w);
+                    let nested_pairs = match &orig_pairs[i] {
+                        Value::Tuple(p) => p[1].clone(),
+                        _ => unreachable!(),
+                    };
+                    Ok(Val::new(
+                        Code::Str(format!("{}.vals[{}].v", orig_tmp, i)),
+                        vty,
+                        Some(nested_pairs),
+                    ))
+                } else {
+                    self.render_static_value(sv, env, w, atoms)
+                }
+            }
+            None => {
+                if has_default {
+                    self.render_static_value(sv, env, w, atoms)
+                } else {
+                    Err(Refusal::new(
+                        "4012",
+                        "maps:get/2 key not present".to_string(),
+                    ))
+                }
+            }
+        }
+    }
+
+    /// maps:keys/1 and maps:values/1: the result is a static list
+    /// of scalars, rendered through the literal machinery. A string
+    /// key/value makes the result a list of char lists, which has
+    /// no runtime array form (same limit as string:tokens/2).
+    pub(crate) fn lower_maps_keys_values(
+        &mut self,
+        name: &str,
+        sv: &Value,
+        env: &mut VEnv,
+        w: &mut Writer,
+        atoms: Option<&[(String, i64)]>,
+    ) -> Result<Val, Refusal> {
+        match self.render_static_value(sv, env, w, atoms) {
+            Ok(v) => Ok(v),
+            Err(_) => Err(Refusal::new(
+                "4012",
+                format!(
+                    "maps:{} result has no emittable form (string keys/values in the result)",
+                    name
+                ),
+            )),
+        }
+    }
+
+    /// maps:to_list/1: the result is a list whose elements are the
+    /// map's pair structs — the MapOut's own vals array, with the
+    /// map's length. Printing goes through the static value (a list
+    /// of tuples renders from the static value, never by indexing
+    /// the array).
+    pub(crate) fn lower_maps_to_list(
+        &mut self,
+        m_node: &Node,
+        sv: &Value,
+        env: &mut VEnv,
+        w: &mut Writer,
+        atoms: Option<&[(String, i64)]>,
+    ) -> Result<Val, Refusal> {
+        let orig = self.lower_expr(m_node, env, w, atoms, None)?;
+        if !self.is_map_out_ty(&orig.ty) {
+            return Err(Refusal::new(
+                "4012",
+                "maps:to_list/1 on non-map".to_string(),
+            ));
+        }
+        let (pair_name, _, _) = self.map_pair_of(&orig)?;
+        let cap = match sv {
+            Value::List(items) => items.len(),
+            _ => {
+                return Err(Refusal::new(
+                    "4012",
+                    "maps: bad map result".to_string(),
+                ));
+            }
+        };
+        let orig_tmp = self.materialize(orig.code.as_str(), w);
+        Ok(Val::new(
+            Code::Pair(
+                format!("{}.vals", orig_tmp),
+                format!("{}.n", orig_tmp),
+            ),
+            Ty::List(Box::new(Ty::Struct(pair_name)), cap),
+            Some(sv.clone()),
+        ))
+    }
+
+}

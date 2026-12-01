@@ -1,0 +1,10 @@
+-module(fmt_sw).
+-export([main/0]).
+
+%% G13 C6: io:format ~s (the _string flag is now honoured: a
+%% static printable char list renders bare, without quotes) next
+%% to ~p (which still quotes it) and ~w.
+main() ->
+    A = "hello",
+    B = [119, 111, 114, 108, 100],
+    io:format("~s ~s ~p~n", [A, B, A]).

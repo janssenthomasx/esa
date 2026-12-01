@@ -79,6 +79,9 @@ pub enum Node {
     },
     Try {
         body: Vec<Node>,
+        /// `of` clauses (`try Body of Pat -> ... end`); empty for a
+        /// plain `try Body catch ... end` (G13 C8).
+        of_clauses: Vec<CaseClause>,
         catch_body: Vec<Node>,
     },
     Send {
