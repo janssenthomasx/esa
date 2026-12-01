@@ -12,6 +12,7 @@ pub mod actor_mb;
 pub mod actor_mb_emit;
 pub mod actor_mb_msg;
 pub mod actor_mb_recv;
+pub mod actor_mb_spawn;
 pub mod actor_mb_value;
 pub mod binfn;
 pub mod bind;

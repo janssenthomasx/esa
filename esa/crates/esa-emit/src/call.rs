@@ -153,8 +153,100 @@ impl Translator {
                     Code::Pair(a, l) => (a.clone(), l.clone()),
                     _ => unreachable!(),
                 };
+                // D2 (G8): build-exe requires the array argument to
+                // be exactly the traced size. Literals are padded in
+                // lower_list; a shorter variable cannot be padded, so
+                // refuse loudly instead of emitting a .sla that fails
+                // type-checking.
+                let want_n = match &want {
+                    Ty::List(_, n) => *n,
+                    _ => unreachable!(),
+                };
+                let got_n = match &v.ty {
+                    Ty::List(_, n) => *n,
+                    _ => unreachable!(),
+                };
+                if got_n < want_n && !arr.starts_with('[') {
+                    return Err(Refusal::new(
+                        "4012",
+                        "list argument shorter than the traced parameter size".to_string(),
+                    ));
+                }
                 sla_args.push(arr);
                 sla_args.push(ln);
+                continue;
+            }
+            // D1 (G8): a tagged-tuple parameter travels as (tag,
+            // payload). The tag is the callee's input-atom code for
+            // the leading atom (the same table the callee's case
+            // compares against); the payload is lowered as an
+            // expression and coerced to the traced payload type. A
+            // value that already is a (tag, payload) pair (passed
+            // through from another tuple parameter) is forwarded as
+            // is. Anything else is refused loudly.
+            if let Some(Ty::TupleVal(ts)) = want_t.clone() {
+                if ts.len() != 2 || ts[0] != Ty::Atom {
+                    return Err(Refusal::new(
+                        "4012",
+                        "tuple parameter without a leading tag atom is not supported"
+                            .to_string(),
+                    ));
+                }
+                let pt = ts[1].clone();
+                if !matches!(a, Node::Tuple(_)) {
+                    let v = self.lower_expr(a, env, w, atoms, None)?;
+                    if let Ty::TupleVal(_) = v.ty {
+                        if let Code::Pair(t, p) = &v.code {
+                            sla_args.push(t.clone());
+                            sla_args.push(p.clone());
+                            continue;
+                        }
+                    }
+                    return Err(Refusal::new(
+                        "4012",
+                        "tuple parameter got a non-tuple value".to_string(),
+                    ));
+                }
+                let items = match a {
+                    Node::Tuple(items) => items,
+                    _ => unreachable!(),
+                };
+                if items.len() != 2 {
+                    return Err(Refusal::new(
+                        "4012",
+                        "tuple argument must be a 2-tuple".to_string(),
+                    ));
+                }
+                let tag_name = match &items[0] {
+                    Node::Atom(tn) => tn.clone(),
+                    _ => {
+                        return Err(Refusal::new(
+                            "4012",
+                            "tuple argument must start with a tag atom".to_string(),
+                        ))
+                    }
+                };
+                sla_args.push(self.input_atom_code(info, &tag_name).to_string());
+                // An atom payload takes the callee's input-atom code
+                // (the same convention as a bare atom argument — see
+                // the Atom branch below): the payload is dead in the
+                // error clause, and any atom the callee actually
+                // compares against is in its input table.
+                if let Node::Atom(pa) = &items[1] {
+                    sla_args.push(self.input_atom_code(info, pa).to_string());
+                    continue;
+                }
+                let pv = self.lower_expr(&items[1], env, w, atoms, None)?;
+                let pv = self.coerce(&pv, &pt)?;
+                match &pv.code {
+                    Code::Str(s) => sla_args.push(s.clone()),
+                    _ => {
+                        return Err(Refusal::new(
+                            "4012",
+                            "tuple payload is not a scalar value".to_string(),
+                        ))
+                    }
+                }
                 continue;
             }
             if want_t == Some(Ty::Atom) {

@@ -246,23 +246,40 @@ impl Translator {
                 _ => Ty::I64,
             };
             et = join_types(&et, &tail_ty)?;
-            let arr = match &tv {
-                Value::List(tv_items) => {
-                    let mut parts: Vec<String> =
-                        head.iter().map(|h| h.code.as_str().to_string()).collect();
-                    for x in tv_items {
-                        parts.push(py_str_value(x));
+            let mut parts: Vec<String> =
+                head.iter().map(|h| h.code.as_str().to_string()).collect();
+            let n = head.len()
+                + match &tv {
+                    Value::List(tv_items) => {
+                        for x in tv_items {
+                            parts.push(py_str_value(x));
+                        }
+                        tv_items.len()
                     }
-                    format!("[{}]", parts.join(", "))
+                    _ => {
+                        return Err(Refusal::new(
+                            "4012",
+                            "cons onto non-list".to_string(),
+                        ))
+                    }
+                };
+            // D2 (G8): pad a list literal passed to a list parameter
+            // up to the wanted size (build-exe requires the array
+            // argument to be exactly the declared size). The length
+            // stays the true length; the padded slots are dead.
+            if let Some(Ty::List(wet, wn)) = want {
+                if *wn > n {
+                    let zero = match **wet {
+                        Ty::F64 => "0.0",
+                        Ty::Bool => "false",
+                        _ => "0",
+                    };
+                    for _ in n..*wn {
+                        parts.push(zero.to_string());
+                    }
                 }
-                _ => {
-                    return Err(Refusal::new("4012", "cons onto non-list".to_string()));
-                }
-            };
-            let n = head.len() + match &tv {
-                Value::List(tv_items) => tv_items.len(),
-                _ => 0,
-            };
+            }
+            let arr = format!("[{}]", parts.join(", "));
             return Ok(Val::new(
                 Code::Pair(arr, n.to_string()),
                 Ty::List(Box::new(et), n),
@@ -291,6 +308,31 @@ impl Translator {
                 .collect::<Vec<_>>()
                 .join(", ")
         );
+        // D2 (G8): pad a list literal passed to a list parameter up
+        // to the wanted size (build-exe requires the array argument
+        // to be exactly the declared size). The length string stays
+        // the true length; the padded slots are dead.
+        let arr = if let Some(Ty::List(wet, wn)) = want {
+            if *wn > elems.len() {
+                let zero = match **wet {
+                    Ty::F64 => "0.0",
+                    Ty::Bool => "false",
+                    _ => "0",
+                };
+                let mut parts: Vec<String> = elems
+                    .iter()
+                    .map(|e| e.code.as_str().to_string())
+                    .collect();
+                for _ in elems.len()..*wn {
+                    parts.push(zero.to_string());
+                }
+                format!("[{}]", parts.join(", "))
+            } else {
+                arr
+            }
+        } else {
+            arr
+        };
         let static_v = self.ev.ev(node, &mut Env::new()).ok();
         Ok(Val::new(
             Code::Pair(arr, elems.len().to_string()),

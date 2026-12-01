@@ -1035,3 +1035,13 @@ muse #25235（2026-12-01 ~03:22 CST）裁定：主推 A+B+C 定案开工；D（�
   （末位参数定模式），正负例须分两次跑；手动 `sa sla test`
   须 `SA_PLUGIN_DEV=1` 且 PATH 含 /tools/zig，否则报
   unknown command / zig cc 找不到。
+
+## G8（#25909，2026-12-01）：参数运行时表示（D：L4+L5）+ L15 专用码
+
+- 裁定（muse #25909，2026-12-01 10:58 CST）：范围定 D 一件（D1 清 L4、D2 清 L5），L6/L8 顺带解了先报 muse、不自行扩面；表示方向批准 tuple (tag, payload)、list (arr, len)，与现有 struct 编码共存，撞墙改形写进 RESULT 即可不必中途停等；L15 并入 G8（neg_actor_norecv 的 4012 换专用码，登记进诊断表，负例仍 41 不增）。预期正例 42→45、负例 41 不变。收条 #25913 已发。10:59 巡查派的首个实现工只做了只读调研即被巡查超时掐断，未改代码；主会话 11:04 补派续接。
+- D1（L4）：tuple 参数 (tag, payload)。`sla_params` 为 TupleVal([Atom, pt]) 参数发双参 `<nm>_tag: i64, <nm>_v: <pt>`；`scalar_clause_env` 绑 Var 为 `Code::Pair(tag, v)`；`lower_local_call` 新增 TupleVal 分支：字面量 `{Tag, Payload}` 编码为 `input_atom_code(Tag)` + payload（coerce 到 pt），已是 TupleVal 的 Var 原样转发，其余形拒 4012；`case_tuple_pattern` 新增 TupleVal 分支：`{Atom, P}` 查 tag 码绑 P 为 payload，`{_, P}` 通配，arity ≠ 2 / 首元非 atom 拒 4014；`case_clause` 加守卫：TupleVal 配非 tuple pattern 拒 4014。tag 码调用点与 case 共用被调函数的 input_atom_codes 表；表中无的 atom（如 error payload `boom`）落 other 码。atom payload 节点直接取被调函数的 input_atom_code（首版走通用 lower_expr 撞 4011 `atom boom has no code table here`，已修）。新例 tuple_param（`unwrap({ok,5})` → 5，`unwrap({error,boom})` → 0），原生金样两次一致。
+- D2（L5）：list 参数 (arr, len)。调用点本来已推两个实参，签名侧补齐：`sla_params` 为 List 参数发 `<nm>: [e; n], <nm>_len: i64`；`scalar_clause_env` 绑 Var 为 `Code::Pair(nm, nm_len)`，case/lists:sum/length 均见合法列表值；`lower_local_call` List 分支加护栏：较短非字面量数组且尺寸 < trace 尺寸时拒 4012。字面量补零：`sa sla test` 接受短数组字面量但 `sa build-exe` 拒绝（空 `[]` 报 `Cannot infer empty array literal type`，`[1, 2]` 报 TypeMismatch）——`lower_list`（plain 与 cons-tail 两路）在 want 为 List(et, n) 时按元素类型补零至 n，长度串仍记真实长度。`head2([])` 生成 `head2([0, 0, 0], 0)`。新例 list_param_head（`7`、`0`）、list_param_sum（`6`、`0`），原生金样各两次一致。
+- L15：新码 3005（`send to spawned function without receive`）。`collect_mb` 末尾检查：spawn 目标 kind 非 actor_server 且 pid 变量在模块内被用作 send 目标（递归 node_children 查 `Node::Send { to: Var(pid) }`）即拒 3005；G3 server 排除；spawn 后不发消息仍保持原 4012。登记：EXPECTED.md 第 35 行 + 注释、neg .esa 头注释、actor_mb.rs 模块文档、sim/README.md。负例仍 41。
+- 拆分（700 行上限）：actor_mb.rs 被 3005 检查顶到 746 行——检查 + 两个 helper 移入新文件 actor_mb_spawn.rs（62 行），actor_mb.rs 剩 691 行；lib.rs 加 `pub mod actor_mb_spawn;`。纯移动，逻辑一字未改。
+- 已知限制：① tuple payload 为 atom 且在被调函数内被比较——若该 atom 从未出现在 pattern 里，落 other 码，比较恒假；本门例 payload 为 I64，`boom` 只作 dead 值；② 只以 `[]` 调用的函数 trace 出 List(e, 0)，`[]` 字面量无法被 build-exe 定型，本门无此例；③ L6/L8 未顺带解，无扩面事项。
+- 验证（25027，全量跑两次）：**esa-check exam 45/45 PASS、neg 41/41**（neg_actor_norecv 3005），ALL CHECKS PASS；`cargo build --offline` **零警告**；每文件 ≤700 行（最大 actor_mb.rs 691）；`sa sla test sim/actor_sim.sla`：ok，1 passed。3 个新例全部走已审阅的 Rust 期望输出（冻结 Python 翻译器对两种形都拒 4012）。

@@ -1,0 +1,14 @@
+-module(tuple_param).
+-export([main/0]).
+
+%% G8 D1: Var 参数 + case-on-tuple（L4）。X 是调用方传入的 tuple，
+%% 以 (tag, payload) 进函数，case 按 tag 分派。
+unwrap(X) ->
+    case X of
+        {ok, V} -> V;
+        {error, _} -> 0
+    end.
+
+main() ->
+    io:format("~p~n", [unwrap({ok, 5})]),
+    io:format("~p~n", [unwrap({error, boom})]).

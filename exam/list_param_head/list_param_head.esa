@@ -1,0 +1,14 @@
+-module(list_param_head).
+-export([main/0]).
+
+%% G8 D2: 列表型标量函数参数（L5）。L 以 (arr, len) 进函数，
+%% case 按长度分派。
+head2(L) ->
+    case L of
+        [] -> 0;
+        [H|_] -> H
+    end.
+
+main() ->
+    io:format("~p~n", [head2([7, 8, 9])]),
+    io:format("~p~n", [head2([])]).

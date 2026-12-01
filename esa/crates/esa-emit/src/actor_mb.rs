@@ -42,7 +42,8 @@
 //!   no match still reports a loud 3001 deadlock instead of hanging
 //!   the test run.)
 //! - new codes: 3003 selective-receive sub-form, 3004
-//!   link/monitor/trap sub-form. 3002 keeps its old meanings.
+//!   link/monitor/trap sub-form, 3005 send to a spawned function
+//!   without receive. 3002 keeps its old meanings.
 use crate::{ node_children, Translator };
 use esa_ast::{ FnKey, Node, Refusal, Ty };
 use std::collections::{HashMap, HashSet};
@@ -378,6 +379,9 @@ impl Translator {
                 }
             }
         }
+        // G8 L15: send to a spawned function without receive -> 3005
+        // (see check_spawn_sends in actor_mb_spawn.rs).
+        self.check_spawn_sends()?;
         Ok(())
     }
 

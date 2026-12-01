@@ -110,6 +110,16 @@ impl Translator {
         let mut conds: Vec<String> = Vec::new();
         let mut env2 = env.clone();
         let pat = &cl.pat;
+        // D1 (G8): a (tag, payload) parameter value can only be
+        // taken apart by a tuple pattern — any other pattern would
+        // read its pair code as a plain string (panic) or bind the
+        // whole tuple as a scalar, so refuse loudly instead.
+        if matches!(scr.ty, Ty::TupleVal(_)) && !matches!(pat, Node::Tuple(_)) {
+            return Err(Refusal::new(
+                "4014",
+                "tuple parameter value needs a tuple pattern in case".to_string(),
+            ));
+        }
         match pat {
             Node::Var(v) => {
                 if v != "_" {
@@ -179,6 +189,62 @@ impl Translator {
         env2: &mut VEnv,
         info: &FnInfo,
     ) -> Result<(), Refusal> {
+        // D1 (G8): a tagged-tuple parameter arrives as a (tag,
+        // payload) pair. `{Atom, P}` checks the tag code (the
+        // callee's input-atom table — the same table the call site
+        // encodes the tag with) and binds P to the payload; a `_`
+        // tag matches anything. Only 2-tuples with a leading tag
+        // atom are supported; anything else is refused loudly.
+        if let Ty::TupleVal(ts) = &scr.ty {
+            if ts.len() != 2 || ts[0] != Ty::Atom {
+                return Err(Refusal::new(
+                    "4014",
+                    "tuple parameter without a tag atom is not supported in case".to_string(),
+                ));
+            }
+            let pt = ts[1].clone();
+            let (tag_code, payload_code) = match &scr.code {
+                Code::Pair(t, p) => (t.clone(), p.clone()),
+                _ => {
+                    return Err(Refusal::new(
+                        "4012",
+                        "tuple parameter value is not a (tag, payload) pair".to_string(),
+                    ))
+                }
+            };
+            if items.len() != 2 {
+                return Err(Refusal::new(
+                    "4014",
+                    "tuple parameter case pattern must have 2 elements".to_string(),
+                ));
+            }
+            match &items[0] {
+                Node::Var(v) if v == "_" => {}
+                Node::Atom(a) => {
+                    let code = self.input_atom_code_pub(info, a);
+                    conds.push(format!("{} == {}", tag_code, code));
+                }
+                _ => {
+                    return Err(Refusal::new(
+                        "4014",
+                        "tuple parameter case pattern must start with an atom or _".to_string(),
+                    ))
+                }
+            }
+            let statik_payload = match &scr.statik {
+                Some(Value::Tuple(v)) => v.get(1).cloned(),
+                _ => None,
+            };
+            self.case_value_pattern(
+                &items[1],
+                &payload_code,
+                pt,
+                statik_payload,
+                conds,
+                env2,
+            )?;
+            return Ok(());
+        }
         let base = scr.code.as_str().to_string();
         let statik_tuple: Option<Vec<Value>> = match &scr.statik {
             Some(Value::Tuple(v)) => Some(v.clone()),

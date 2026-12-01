@@ -187,3 +187,44 @@
   正常返回（exe rc=0），原生普通进程是被杀死（原因 boom）、`-s`
   直跑进程则因 trap=true 活下来；三者口径差异为 documented
   deviation，见上。
+
+## G8（#25909，2026-12-01）
+
+### D1：tuple 参数 (tag, payload)（清 L4）
+
+- 新例 tuple_param：`unwrap(X)`，X 是调用方传入的 tuple；
+  `{ok, V} -> V`、`{error, _} -> 0` 两路，原生金样 `5`、`0`。
+- 表示：调用点把字面量 `{Tag, Payload}` 编码为
+  `input_atom_code(Tag)` + payload（按 trace 的 payload 类型
+  coerce）；已是 TupleVal 的 Var 原样转发；其余形拒 4012。
+  函数签名 `unwrap(x_tag: i64, x_v: i64)`；case 按 tag 分派，
+  `{Atom, P}` 查 tag 码、绑定 P 为 payload，`{_, P}` 通配；
+  非 tuple pattern 守卫拒 4014。
+- tag 码表：调用点与 case 共用被调函数的
+  `input_atom_codes`（collect_input_atoms 自子句参数 + case
+  pattern 收集）；表中无的 atom（如 error 的 payload `boom`）
+  落 `other_atom_code`，与任何字面 tag 均不相等。
+
+### D2：list 参数 (arr, len)（清 L5）
+
+- 新例 list_param_head：`head2(L)`，`[] -> 0`、`[H|_] -> H`
+  两路，原生金样 `7`、`0`；list_param_sum：`sum_list(L)` 即
+  `lists:sum(L)`，原生金样 `6`、`0`。
+- 表示：签名 `head2(l: [i64; 3], l_len: i64)`；case 按 `l_len`
+  分派；`lists:sum` / `length` 沿用 (arr, len) 对。
+- 字面量补零：`sa build-exe` 要求数组实参恰好等于声明尺寸，
+  故调用点把较短的字面量按 trace 尺寸补零（`[]` -> `[0, 0, 0]`，
+  长度串仍记真实长度）；非字面量短数组拒 4012。
+- 已知限制：只以 `[]` 调用的函数 trace 出 List(e, 0)，`[]`
+  字面量无法被 build-exe 定型——本门无此例，记 RESULT。
+
+### L15：neg_actor_norecv 4012 -> 3005
+
+- 向无 receive 的 spawn 函数发消息，专用码 3005；G3 server
+  不受影响（actor_server 排除）；spawn 后不发消息仍保持原
+  4012（另一构形，不在本门）。
+
+- 基线来源（esa-check per-case）：3 例全部走已审阅的 Rust
+  期望输出（`esa/expected-rust/<例>.sla`），分叉原因：冻结
+  Python 翻译器对两种形都拒 4012（TupleVal 无渲染；列表参数
+  无数组对），无法表达。

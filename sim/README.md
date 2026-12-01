@@ -54,7 +54,8 @@ Erlang actor（spawn / send `!` / receive / link / monitor / trap_exit）
   到 main 时 panic 而非杀死 main（记 RESULT-gate5.md）。
 - 节点分布：无落点，遇见即记 expect.refused，不静默改义。
 - 子集外形一律响亮拒绝：新码 3003（选择性接收子形越界）、3004
-  （link/monitor/trap 子形越界）；3002 保留旧义。
+  （link/monitor/trap 子形越界）、3005（向无 receive 的 spawn
+  函数发消息）；3002 保留旧义。
 
 ## 文件
 

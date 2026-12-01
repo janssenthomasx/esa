@@ -32,7 +32,7 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_actor_after.esa -> ERLSA-3003
 - neg_actor_self.esa -> ERLSA-3002
 - neg_actor_link.esa -> ERLSA-3004
-- neg_actor_norecv.esa -> ERLSA-4012
+- neg_actor_norecv.esa -> ERLSA-3005
 - neg_exit.esa -> ERLSA-4009
 - neg_error_call.esa -> ERLSA-4009
 - neg_catch_throw.esa -> ERLSA-4006
@@ -85,10 +85,11 @@ Gate 3 notes (2026-11-30, #24598):
   the number varies per run; only the `<0.N.0>` shape is stable.
 - neg_actor_link: `link/1` -> 4011 ("unknown function link/1").
   Native golden: linked.
-- neg_actor_norecv: spawn of a non-server fn + send -> 4012
-  ("cannot render type Unknown"). The 4012 code is an opaque
-  type-render failure, not a dedicated actor code; registered here
-  to guard against regressing to silent wrong code. Native golden: work.
+- neg_actor_norecv: spawn of a non-server fn + send -> 3005
+  ("send to spawned function worker without receive"). G8 L15:
+  the dedicated code replaces the opaque 4012 ("cannot render
+  type Unknown") the case used to produce. Spawn without a send
+  is a different shape and keeps 4012. Native golden: work.
 - neg_exit: `exit/1` -> parser 4009 ("exit/1 not supported"). The
   exit call sits in a worker (exit(normal) directly in main makes
   `erl -s` hang: init waits and never reaches `init stop`).

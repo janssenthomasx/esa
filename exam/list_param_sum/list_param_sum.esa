@@ -1,0 +1,10 @@
+-module(list_param_sum).
+-export([main/0]).
+
+%% G8 D2: lists:sum 作用在列表型标量函数参数上（L5）。
+sum_list(L) ->
+    lists:sum(L).
+
+main() ->
+    io:format("~p~n", [sum_list([1, 2, 3])]),
+    io:format("~p~n", [sum_list([])]).

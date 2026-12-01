@@ -116,6 +116,22 @@ impl Translator {
         names
     }
 
+    /// Length parameter name for a list parameter `nm` (D2, G8):
+    /// the (arr, len) pair is declared `<nm>: [T; N], <nm>_len: i64`.
+    pub(crate) fn list_len_name(nm: &str) -> String {
+        format!("{}_len", nm)
+    }
+
+    /// Tag parameter name for a tagged-tuple parameter `nm` (D1, G8):
+    /// the (tag, payload) pair is declared `<nm>_tag: i64, <nm>_v: T`.
+    pub(crate) fn tuple_tag_name(nm: &str) -> String {
+        format!("{}_tag", nm)
+    }
+
+    pub(crate) fn tuple_val_name(nm: &str) -> String {
+        format!("{}_v", nm)
+    }
+
     pub(crate) fn sla_params(&self, key: &FnKey, info: &FnInfo) -> Result<Vec<(String, String)>, Refusal> {
         let names = self.sla_param_names(key, info);
         let mut params = Vec::new();
@@ -136,7 +152,25 @@ impl Translator {
                     .get(j)
                     .cloned()
                     .unwrap_or(Ty::I64);
-                params.push((nm.clone(), sla_type(&t)?));
+                match &t {
+                    // D2 (G8): a list parameter travels as (arr, len)
+                    // — the call site already pushes the pair (see
+                    // lower_local_call); the signature declares both.
+                    Ty::List(_, _) => {
+                        params.push((nm.clone(), sla_type(&t)?));
+                        params.push((Self::list_len_name(nm), "i64".to_string()));
+                    }
+                    // D1 (G8): a tagged-tuple parameter travels as
+                    // (tag, payload) — the call site pushes the tag
+                    // code plus the payload (see lower_local_call).
+                    Ty::TupleVal(ts)
+                        if ts.len() == 2 && ts[0] == Ty::Atom =>
+                    {
+                        params.push((Self::tuple_tag_name(nm), "i64".to_string()));
+                        params.push((Self::tuple_val_name(nm), sla_type(&ts[1])?));
+                    }
+                    _ => params.push((nm.clone(), sla_type(&t)?)),
+                }
             }
         }
         Ok(params)
@@ -279,7 +313,34 @@ impl Translator {
                 .unwrap_or(Ty::I64);
             if let Node::Var(v) = p {
                 if v != "_" {
-                    env.insert(v.clone(), Val::new(Code::Str(nm.clone()), t, None));
+                    // D2 (G8): a list parameter is bound as the
+                    // (array, length) pair its two SLA parameters
+                    // carry, so case-on-list / lists:sum / length see
+                    // a proper list value.
+                    // D1 (G8): a tagged-tuple parameter is bound as
+                    // the (tag, payload) pair, so case-on-tuple sees
+                    // a proper tagged value.
+                    let val = match &t {
+                        Ty::List(_, _) => Val::new(
+                            Code::Pair(nm.clone(), Self::list_len_name(nm)),
+                            t.clone(),
+                            None,
+                        ),
+                        Ty::TupleVal(ts)
+                            if ts.len() == 2 && ts[0] == Ty::Atom =>
+                        {
+                            Val::new(
+                                Code::Pair(
+                                    Self::tuple_tag_name(nm),
+                                    Self::tuple_val_name(nm),
+                                ),
+                                t.clone(),
+                                None,
+                            )
+                        }
+                        _ => Val::new(Code::Str(nm.clone()), t.clone(), None),
+                    };
+                    env.insert(v.clone(), val);
                 }
             }
         }

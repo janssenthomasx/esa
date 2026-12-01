@@ -322,5 +322,19 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G8: +3 (42 -> 45). Parameter runtime representation (D):
+    // D1 tuple parameter as (tag, payload), D2 list parameter as
+    // (arr, len). Rust baselines: the frozen Python translator
+    // refuses both shapes 4012 (TupleVal has no rendering; a list
+    // parameter has no array pair).
+    for n in ["tuple_param", "list_param_head", "list_param_sum"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }
