@@ -1,0 +1,15 @@
+-module(dual_float).
+-export([main/0]).
+
+%% G9 L8: dual 参数的值槽——float 支体里用值（算术 + 比较）。
+%% 旧形：float 值在 i64 槽里以 0 传入，describe(2.5) 得 1.0。
+%% f64 不走 stdout（G1 所限）：裸调用进 @test 断言 3.5，
+%% 打印只走 == 比较（bool）。
+describe(X) when is_float(X) -> X + 1.0;
+describe(X) when is_integer(X) -> X + 1;
+describe(_) -> 0.
+
+main() ->
+    describe(2.5),
+    io:format("~p~n", [describe(2.5) == 3.5]),
+    io:format("~p~n", [describe(3) == 4.0]).

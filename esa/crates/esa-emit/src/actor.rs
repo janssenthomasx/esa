@@ -93,13 +93,12 @@ impl Translator {
             if pid_idx.contains(&j) {
                 continue;
             }
-            if let Some(kind) = info.is_int_param(j) {
+            if info.is_int_param(j).is_some() {
+                // G9 (L8): dual parameter as a triple (flag, int
+                // slot, float slot) — same as sla_params.
                 params.push(format!("is_{}: bool", nm));
-                params.push(format!(
-                    "{}: {}",
-                    nm,
-                    if kind == "is_integer" { "i64" } else { "f64" }
-                ));
+                params.push(format!("{}_i: i64", nm));
+                params.push(format!("{}_f: f64", nm));
                 continue;
             }
             let t = info.param_types.get(j).cloned().unwrap_or(Ty::I64);

@@ -26,6 +26,18 @@ impl Shape {
     }
 }
 
+/// Field typing join for `derive_input_layout`'s call-site-value
+/// fill-in (G9 L6). Same as `join_types`, except an Atom joins into
+/// I64 (atom-as-code: struct fields store atoms as their global
+/// codes). Atom vs F64 and every other conflict still refuse 4011
+/// via `join_types`.
+fn join_field_types(a: &Ty, b: &Ty) -> Result<Ty, Refusal> {
+    if matches!((a, b), (Ty::Atom, Ty::I64) | (Ty::I64, Ty::Atom)) {
+        return Ok(Ty::I64);
+    }
+    join_types(a, b)
+}
+
 impl Translator {
     // ---------- struct layout derivation ----------
     pub fn derive_input_layout(&mut self, key: &FnKey) -> Result<(), Refusal> {
@@ -81,7 +93,19 @@ impl Translator {
                 };
                 t = Some(match t {
                     None => tt,
-                    Some(prev) => join_types(&prev, &tt)?,
+                    // G9 (L6): an atom value joins into I64 here — an
+                    // atom stored in a struct field is its global code
+                    // (see sla_literal: a non-Bool Atom renders as its
+                    // code), so a field that holds an int at one call
+                    // site and an atom at another (e.g. div_safe's
+                    // second element: i64 in the ok branch, atom in
+                    // the error branch) is an i64 field. This is
+                    // deliberately NOT a change to the global
+                    // join_types lattice: an atom code colliding with
+                    // an integer literal would silently mistranslate
+                    // comparisons elsewhere; only this call-site-value
+                    // typing point converges Atom into I64.
+                    Some(prev) => join_field_types(&prev, &tt)?,
                 });
             }
             if let Some(t) = t {

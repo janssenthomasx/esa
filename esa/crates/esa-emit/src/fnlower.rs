@@ -3,7 +3,7 @@
 //! _lower_binmatch_fn/_lower_actor_*_fn family plus _lower_body/_lower_stmt/
 //! _lower_return/_lower_guard/_lower_case_* helpers).
 use crate::expr::VEnv;
-use crate::{ Translator, Writer };
+use crate::{ node_children, Translator, Writer };
 use esa_ast::{ Code, FnClause, FnInfo, FnKey, Node, Refusal, Ty, Val };
 use esa_ast::ty::{ float_lit, sla_type };
 use std::collections::{ HashMap };
@@ -132,20 +132,67 @@ impl Translator {
         format!("{}_v", nm)
     }
 
+    /// Int-slot name for a dual parameter `nm` (G9 L8): the
+    /// (flag, int slot, float slot) triple is declared
+    /// `is_<nm>: bool, <nm>_i: i64, <nm>_f: f64`.
+    pub(crate) fn dual_int_name(nm: &str) -> String {
+        format!("{}_i", nm)
+    }
+
+    /// Float-slot name for a dual parameter `nm` (G9 L8).
+    pub(crate) fn dual_float_name(nm: &str) -> String {
+        format!("{}_f", nm)
+    }
+
+    /// The type guard this clause pins on `var`, if any: scans the
+    /// clause guard for `is_integer(var)` / `is_float(var)` (G9 L8).
+    /// A clause with no type guard on the var returns None; the var
+    /// is then left unbound in the clause env, so any use of it is
+    /// refused 4011 ("unbound variable") by the ordinary lowering
+    /// path instead of silently reading the wrong slot.
+    pub(crate) fn clause_dual_kind(cl: &FnClause, var: &str) -> Option<&'static str> {
+        fn walk(node: &Node, var: &str) -> Option<&'static str> {
+            if let Node::Call { module, name, args } = node {
+                if module.is_none() && (name == "is_integer" || name == "is_float") {
+                    if let Some(Node::Var(v)) = args.first() {
+                        if v == var {
+                            return Some(if name == "is_integer" {
+                                "is_integer"
+                            } else {
+                                "is_float"
+                            });
+                        }
+                    }
+                }
+            }
+            for child in node_children(node) {
+                if let Some(k) = walk(&child, var) {
+                    return Some(k);
+                }
+            }
+            None
+        }
+        let guard = cl.guard.as_ref()?;
+        for t in guard {
+            if let Some(k) = walk(t, var) {
+                return Some(k);
+            }
+        }
+        None
+    }
+
     pub(crate) fn sla_params(&self, key: &FnKey, info: &FnInfo) -> Result<Vec<(String, String)>, Refusal> {
         let names = self.sla_param_names(key, info);
         let mut params = Vec::new();
         for (j, nm) in names.iter().enumerate() {
-            if let Some(kind) = info.is_int_param(j) {
+            if info.is_int_param(j).is_some() {
+                // G9 (L8): a dual parameter travels as a triple —
+                // the flag plus one slot per type. The old single
+                // slot took its type from the last-appearing guard,
+                // so a float value arrived as 0 in an i64 slot.
                 params.push((format!("is_{}", nm), "bool".to_string()));
-                params.push((
-                    nm.clone(),
-                    if kind == "is_integer" {
-                        "i64".to_string()
-                    } else {
-                        "f64".to_string()
-                    },
-                ));
+                params.push((Self::dual_int_name(nm), "i64".to_string()));
+                params.push((Self::dual_float_name(nm), "f64".to_string()));
             } else {
                 let t = info
                     .param_types
@@ -285,7 +332,7 @@ impl Translator {
         let mut dual: HashMap<String, String> = HashMap::new();
         for (j, p) in cl.args.iter().enumerate() {
             let nm = &names[j];
-            if let Some(_kind) = info.is_int_param(j) {
+            if info.is_int_param(j).is_some() {
                 let var_name = match p {
                     Node::Var(v) => v.clone(),
                     _ => nm.clone(),
@@ -293,15 +340,36 @@ impl Translator {
                 dual.insert(var_name, format!("is_{}", nm));
                 if let Node::Var(v) = p {
                     if v != "_" {
-                        let t = if info.is_int_param(j).unwrap() == "is_integer" {
-                            Ty::I64
-                        } else {
-                            Ty::F64
-                        };
-                        env.insert(
-                            v.clone(),
-                            Val::new(Code::Str(nm.clone()), t, None),
-                        );
+                        // G9 (L8): the value slot is chosen by THIS
+                        // clause's own type guard, not by the last
+                        // guard in the function (the old code read
+                        // the global last guard, so a float clause
+                        // read the i64 slot). A clause with no type
+                        // guard on the var leaves it unbound here;
+                        // any use is then refused 4011 as unbound.
+                        match Self::clause_dual_kind(cl, v) {
+                            Some("is_integer") => {
+                                env.insert(
+                                    v.clone(),
+                                    Val::new(
+                                        Code::Str(Self::dual_int_name(nm)),
+                                        Ty::I64,
+                                        None,
+                                    ),
+                                );
+                            }
+                            Some("is_float") => {
+                                env.insert(
+                                    v.clone(),
+                                    Val::new(
+                                        Code::Str(Self::dual_float_name(nm)),
+                                        Ty::F64,
+                                        None,
+                                    ),
+                                );
+                            }
+                            _ => {}
+                        }
                     }
                 }
                 continue;

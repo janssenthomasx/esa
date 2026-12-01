@@ -1,0 +1,12 @@
+-module(neg_dual_unguarded_use).
+-export([main/0]).
+
+%% 无类型守卫的子句使用 dual 值 -> 4011。
+%% X 在第一子句有 is_integer 守卫、第二子句有 is_float 守卫，
+%% 第三子句无守卫却用了 X：值槽无法确定，响亮拒。
+describe(X) when is_integer(X) -> X + 1;
+describe(X) when is_float(X) -> X + 1.0;
+describe(X) -> X.
+
+main() ->
+    io:format("~p~n", [describe(3)]).

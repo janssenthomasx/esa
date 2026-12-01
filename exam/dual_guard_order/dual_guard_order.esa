@@ -1,0 +1,14 @@
+-module(dual_guard_order).
+-export([main/0]).
+
+%% G9 L8: 守卫顺序翻转——is_integer 子句在前、is_float 在后；
+%% 值与分派都不应依赖守卫顺序。
+%% 旧形：最后守卫 is_float 定 f64 槽，int 实参错位。
+describe(X) when is_integer(X) -> X + 1;
+describe(X) when is_float(X) -> X + 1.0;
+describe(_) -> 0.
+
+main() ->
+    describe(2.5),
+    io:format("~p~n", [describe(2.5) == 3.5]),
+    io:format("~p~n", [describe(3) == 4.0]).

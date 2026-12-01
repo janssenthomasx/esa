@@ -25,7 +25,7 @@ fn is_zero(x: i64) -> i64 {
     return 2;
 }
 
-fn describe(is_x: bool, x: i64) -> i64 {
+fn describe(is_x: bool, x_i: i64, x_f: f64) -> i64 {
     if (!is_x) {
         return 1;
     };
@@ -48,9 +48,9 @@ fn main() -> i32 {
     println("true");
     let t4 = is_zero(4);
     println("false");
-    let t5 = describe(false, 0);
+    let t5 = describe(false, 0, 2.5);
     println("float");
-    let t6 = describe(true, 3);
+    let t6 = describe(true, 3, 3.0);
     println("int");
     return 0;
 }
@@ -62,7 +62,7 @@ fn main() -> i32 {
     if in_range(50) != 2 { panic(104); };
     if is_zero(0) != 1 { panic(105); };
     if is_zero(4) != 2 { panic(106); };
-    if describe(false, 0) != 1 { panic(107); };
-    if describe(true, 3) != 2 { panic(108); };
+    if describe(false, 0, 2.5) != 1 { panic(107); };
+    if describe(true, 3, 3.0) != 2 { panic(108); };
 }
 

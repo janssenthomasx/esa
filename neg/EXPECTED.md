@@ -56,6 +56,8 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_recv_value_server.esa -> ERLSA-3002
 - neg_recv_value_server_call.esa -> ERLSA-3002
 
+- neg_dual_unguarded_use.esa -> ERLSA-4011
+
 Batch 2 notes (2026-11-30):
 - neg_record_field: record field access `P#person.name` (constructor
   `-record(person, {name})` in the same module). The parser refuses any
@@ -200,3 +202,11 @@ Gate 6 notes (2026-12-01, #25113):
   3002. The server body must be a single receive statement; a Match
   whose RHS is a receive is not one (lower_expr refuses the receive
   outside main/0). Native golden: pong / done.
+
+Gate 9 notes (2026-12-01, #26273):
+- neg_dual_unguarded_use: a dual-param function whose third clause
+  has no type guard on X but uses X in its body -> 4011. The value
+  slot cannot be determined without a guard (int slot vs float slot);
+  the old code bound it silently to the last guard's slot. Clauses
+  that bind the var but never use it are unaffected. No native golden
+  file (refusal case; Erlang itself prints 4).

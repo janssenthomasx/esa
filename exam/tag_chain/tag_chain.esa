@@ -1,0 +1,15 @@
+-module(tag_chain).
+-export([main/0]).
+
+%% G9 L6: tagchain——tag 的输入字段在两路调用点取值为 i64 与 atom，
+%% 共享字段定型合为 i64（atom 落码）。
+%% 旧形：4011「type conflict I64 vs Atom」。
+div_safe(_, 0) -> {error, zero_div};
+div_safe(A, B) -> {ok, A div B}.
+
+tag({ok, V}) -> V;
+tag({error, _}) -> 0.
+
+main() ->
+    io:format("~p~n", [tag(div_safe(10, 2))]),
+    io:format("~p~n", [tag(div_safe(10, 0))]).

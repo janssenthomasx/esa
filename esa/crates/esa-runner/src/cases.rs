@@ -91,7 +91,12 @@ pub fn cases() -> Vec<Case> {
             src: format!("{}/exam/guard/guard_case.esa", REPO),
             golden: format!("{}/exam/guard/golden.txt", REPO),
             gen_dir: format!("{}/exam/guard/gen", REPO),
-            baseline: Baseline::Python,
+            // Rust (G9 L8): the frozen Python translator emits the
+            // old single-slot dual form; the Rust output uses the
+            // (flag, int slot, float slot) triple. The Rust baseline
+            // was reviewed byte-by-byte — the diff is the triple
+            // only (signature, slot reads, call-site triples).
+            baseline: Baseline::Rust,
         },
         Case {
             name: "list_ops",
@@ -328,6 +333,21 @@ pub fn cases() -> Vec<Case> {
     // refuses both shapes 4012 (TupleVal has no rendering; a list
     // parameter has no array pair).
     for n in ["tuple_param", "list_param_head", "list_param_sum"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
+    // G9: +3 (45 -> 48). Value-representation typing (L6 + L8):
+    // L6 tagchain field typing (Atom joins into I64 as code),
+    // L8 dual-param triple slots (int slot, float slot, flag).
+    // Rust baselines: the frozen Python translator refuses the
+    // tagchain shape 4011 and mistranslates dual float values
+    // (passes 0 in the i64 slot) the same way the old Rust code did.
+    for n in ["tag_chain", "dual_float", "dual_guard_order"] {
         v.push(Case {
             name: n,
             src: format!("{}/exam/{}/{}.esa", REPO, n, n),

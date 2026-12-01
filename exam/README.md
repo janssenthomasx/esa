@@ -228,3 +228,71 @@
   期望输出（`esa/expected-rust/<例>.sla`），分叉原因：冻结
   Python 翻译器对两种形都拒 4012（TupleVal 无渲染；列表参数
   无数组对），无法表达。
+
+## G9（#26273，2026-12-01；通过——L6/L8 一族收干净，见 RESULT-gate9.md）
+
+### L8：dual 参数三槽表示（已完成并验证）
+
+- 新例 dual_float：`describe(X)`，`is_float` 分支返回
+  `X + 1.0`、`is_integer` 分支返回 `X + 1`，另有通配分支；
+  原生金样 `true`、`true`（两路 `==` 断言）。
+  dual_guard_order：同一函数、守卫顺序调换（`is_integer`
+  在前、`is_float` 在后），同金样。两例的 float 值均由
+  @test 裸调用断言（`describe(2.5) != 3.5` 即 panic）——
+  main 的 `==` 打印在翻译时被静态折叠为常量串，不携带
+  值判读，只做逐字节对拍。
+- 表示：签名 `(is_<nm>: bool, <nm>_i: i64, <nm>_f: f64)`；
+  调用点三值齐推（int：`(true, n, float(n))`；float：
+  `(false, 0, f)`，int 槽死值；非静态 int/float 表达式同
+  理，`(code as f64)` / 原值直传；其余类型拒 4011）；
+  子句环境按**本子句**的类型守卫绑定值槽（`is_float` 读
+  `_f`、`is_integer` 读 `_i`）；无类型守卫的子句不绑定，
+  体内用该变量即由既有「unbound variable」4011 拒。
+  旧形：签名单槽取最后出现的守卫定型、调用点静态 float
+  值丢为 0——dual_float 修复前 @test panic 101，
+  dual_guard_order 修复前类型检查报错。
+- 负例 neg_dual_unguarded_use：第三子句 `describe(X) -> X.`
+  无守卫却用 X，拒 4011。
+- 基线来源：两新例走已审阅的 Rust 期望输出；guard 由
+  Python 基线改走 Rust 基线（冻结 Python 仍发旧单槽形，
+  与 Rust 输出的分叉仅为三槽表示，已逐字节审阅）；
+  clauses_guard 的 Rust 基线重生成（分叉仅为三槽表示：
+  签名 1 行、调用点 2 行、@test 2 行）。
+
+### L6：tagchain 字段定型（定型点已修；链式调用点经裁定 A 做 Res→TagIn 投影，已通）
+
+- 新例 tag_chain：`tag(div_safe(10, 2))` 与
+  `tag(div_safe(10, 0))`，原生金样 `5`、`0`。
+- 定型点修法（已落地）：`derive_input_layout` 的调用点
+  值回填 join 处，Atom 与 I64 合为 I64（atom 落码）；
+  Atom 与 F64 仍拒 4011；全局 `join_types` 一字不动。
+  修后翻译不再报 4011（fail-before 已验：旧二进制
+  `tag_chain FAIL [ERLSA-4011] type conflict I64 vs Atom`）。
+- **链式调用点**：`div_safe` 的结果是 Res 结构体值
+  （`Ty::Res`，不是 `Ty::Struct`），`lower_local_call`
+  的 struct 分支里 `matches!(v.ty, Ty::Struct(_))` 为假，
+  落进 other_tag 回退分支，发 `tag: other_tag`（3）+
+  全零字段，`tag/1` 无子句命中而 panic 500；直测已验
+  （`sa test` panic 500、exe rc=116，日志
+  /home/ctyun/g9-tagchain-failbefore.log）。此处曾误记为
+  `build_struct` 的回退，实测定位后纠正：`build_struct`
+  只处理元组字面量，调用点回退在 `lower_local_call`。
+  链式例触发 PLAN-gate9.md 停下条件 ②，已停下报 muse
+  （中继 #26353），muse 裁定选 A（#26374）：批准 G9 内做
+  Res → TagIn 投影转换（tag 按 atom 名取 Res.ok/err、字段
+  按名映射）；B 降语料、C 顺延均不取；约束①不许动 G4
+  match_depth classify(42) 依赖的 catch-all 静默回退路径
+  语义。投影落点 `lower_local_call` 的 struct 分支
+  （call.rs `project_res_to_tag_in`）：Res 值先 spill 到
+  temp，tag temp 初值取 error 码、`if tmp.ok` 时改 ok 码，
+  其余字段按名映射（`v <- tmp.v`）；目标字段无同名 Res
+  字段或类型不匹配响亮拒 4011。other_tag 回退分支一字
+  未动，match_depth 的 classify(42) 仍走它（全量复跑
+  match_depth PASS）。fail-after 已验：`tag_chain PASS`
+  （基线逐字节一致、@test 过、stdout 与金样逐字节一致）。
+- 基线来源：已审阅的 Rust 期望输出
+  （`esa/expected-rust/tag_chain.sla`），分叉原因：冻结
+  Python 翻译器对 tagchain 形拒 4011，无法表达。生成文本
+  已逐字节审过：投影仅改 main 与 @test 的两处调用点
+  （各 1 个 spill temp + 1 个 tag temp + 1 条 if），其余
+  （Res/TagIn 结构、div_safe、tag 体）与修前逐字节一致。

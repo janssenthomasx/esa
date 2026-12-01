@@ -29,6 +29,15 @@ impl Translator {
                     let v = self.lower_expr(a, env, w, atoms, None)?;
                     if matches!(v.ty, Ty::Struct(_)) {
                         sla_args.push(v.code.as_str().to_string());
+                    } else if v.ty == Ty::Res {
+                        // G9 (L6): Res -> TagIn projection (muse
+                        // #26374 ruling A). A Res value ({ok, V} /
+                        // {error, Atom} result shape) is not the
+                        // callee's input struct, so project it at
+                        // the boundary instead of falling through to
+                        // the other_tag fallback below.
+                        let proj = self.project_res_to_tag_in(info, &v, w)?;
+                        sla_args.push(proj);
                     } else {
                         // Non-literal, non-struct argument (e.g. a
                         // scalar like 42, or a variable): encode as the
@@ -62,25 +71,36 @@ impl Translator {
                 continue;
             }
             if info.is_int_param(j).is_some() {
+                // G9 (L8): a dual parameter travels as a triple
+                // (flag, int slot, float slot) — the call site pushes
+                // both representations. The old code pushed a single
+                // slot and dropped a static float value to 0.
                 let sv = self.ev.ev(a, &mut Env::new()).ok();
                 match &sv {
                     Some(Value::Int(n)) => {
                         sla_args.push("true".to_string());
                         sla_args.push(n.to_string());
+                        sla_args.push(float_lit(*n as f64));
                     }
-                    Some(Value::Float(_)) => {
+                    Some(Value::Float(f)) => {
                         sla_args.push("false".to_string());
                         sla_args.push("0".to_string());
+                        sla_args.push(float_lit(*f));
                     }
                     _ => {
                         let v = self.lower_expr(a, env, w, atoms, None)?;
                         if v.ty == Ty::I64 {
                             sla_args.push("true".to_string());
                             sla_args.push(v.code.as_str().to_string());
+                            sla_args.push(format!("({} as f64)", v.code.as_str()));
+                        } else if v.ty == Ty::F64 {
+                            sla_args.push("false".to_string());
+                            sla_args.push("0".to_string());
+                            sla_args.push(v.code.as_str().to_string());
                         } else {
                             return Err(Refusal::new(
                                 "4011",
-                                "dual param needs static int/float".to_string(),
+                                "dual param needs int/float value".to_string(),
                             ));
                         }
                     }
@@ -348,6 +368,88 @@ impl Translator {
 
     pub(crate) fn input_atom_code(&self, info: &esa_ast::FnInfo, atom_name: &str) -> i64 {
         info.input_atom_code(atom_name)
+    }
+
+    /// G9 (L6): project a Res value onto a tagged-tuple input
+    /// struct (TagIn). Emits `let tN = <res expr>;` plus a tag
+    /// temp into `w`, and returns the struct literal. The tag is
+    /// the callee's input-atom code for "ok" when res.ok, else
+    /// its code for "error" (an atom missing from the callee's
+    /// table yields its other_atom_code, which no clause
+    /// matches — the correct semantics for a branch the callee
+    /// does not have). The remaining target fields map by name
+    /// onto Res's fields (v <- v, err <- err); a target field
+    /// with no same-named Res field, or a type mismatch, is a
+    /// loud 4011, never a silent zero. This is a new conversion
+    /// at the Res -> TagIn boundary (muse #26374 ruling A); it
+    /// does not touch the catch-all other_tag fallback in
+    /// lower_local_call, which G4 match_depth's classify(42)
+    /// relies on.
+    pub(crate) fn project_res_to_tag_in(
+        &mut self,
+        info: &esa_ast::FnInfo,
+        v: &Val,
+        w: &mut Writer,
+    ) -> Result<String, Refusal> {
+        let struct_name = info.in_struct.clone().ok_or_else(|| {
+            Refusal::new(
+                "4011",
+                "Res projection without target struct".to_string(),
+            )
+        })?;
+        let target_fields = self.struct_fields(&struct_name)?;
+        let (tag_name, tag_ty) = target_fields.first().ok_or_else(|| {
+            Refusal::new(
+                "4011",
+                format!("Res projection target {} has no fields", struct_name),
+            )
+        })?;
+        if tag_name != "tag" || *tag_ty != Ty::I64 {
+            return Err(Refusal::new(
+                "4011",
+                format!(
+                    "Res projection target {} does not start with an i64 tag field",
+                    struct_name
+                ),
+            ));
+        }
+        let res_fields = self.struct_fields("Res")?;
+        let code = match &v.code {
+            Code::Str(s) => s.clone(),
+            _ => {
+                return Err(Refusal::new(
+                    "4011",
+                    "Res projection needs a scalar Res expression".to_string(),
+                ))
+            }
+        };
+        let tmp = self.tmp();
+        w.w(&format!("let {} = {};", tmp, code));
+        let ok_code = self.input_atom_code(info, "ok");
+        let err_code = self.input_atom_code(info, "error");
+        let tag_tmp = self.tmp();
+        w.w(&format!("let {} = {};", tag_tmp, err_code));
+        w.w(&format!("if {}.ok {{ {} = {}; }};", tmp, tag_tmp, ok_code));
+        let mut inits = vec![format!("tag: {}", tag_tmp)];
+        for (fname, ftype) in target_fields.iter().skip(1) {
+            let (_rname, rtype) = res_fields.iter().find(|(n, _)| n == fname).ok_or_else(|| {
+                Refusal::new(
+                    "4011",
+                    format!(
+                        "Res projection has no field {} for {}",
+                        fname, struct_name
+                    ),
+                )
+            })?;
+            if rtype != ftype {
+                return Err(Refusal::new(
+                    "4011",
+                    format!("Res projection field {} type mismatch", fname),
+                ));
+            }
+            inits.push(format!("{}: {}.{}", fname, tmp, fname));
+        }
+        Ok(format!("{} {{ {} }}", struct_name, inits.join(", ")))
     }
 
     pub fn zero_expr(&mut self, ftype: &Ty) -> String {
