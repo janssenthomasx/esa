@@ -1,0 +1,15 @@
+-module(neg_tagless_empty_list).
+-export([main/0]).
+
+%% L7 (G10): the [] clause shape from the G4 note. A bare []
+%% pattern mixed with tuple patterns is refused 4011 at layout
+%% (type conflict List vs TupleVal) before any fallback is emitted;
+%% locked in here as regression protection.
+describe([]) -> empty;
+describe({ok, V}) -> V + 1;
+describe(_) -> 0.
+
+main() ->
+    io:format("~p~n", [describe([])]),
+    io:format("~p~n", [describe({ok, 5})]),
+    io:format("~p~n", [describe(42)]).

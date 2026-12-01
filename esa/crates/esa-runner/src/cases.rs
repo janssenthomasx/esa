@@ -356,5 +356,19 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G10: +1 (48 -> 49). L7 other_tag fallback mis-trigger: a struct
+    // function with a tag-less guarded clause; tuple-literal call
+    // sites only (a non-struct call site is refused 4011, see
+    // neg_tagless_fallback). Rust baseline: the frozen Python
+    // translator cannot parse `=:=` guards (same as clauses_guard).
+    for n in ["tagless_guard"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

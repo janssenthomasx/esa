@@ -58,6 +58,10 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 
 - neg_dual_unguarded_use.esa -> ERLSA-4011
 
+- neg_tagless_fallback.esa -> ERLSA-4011
+- neg_tagless_literal.esa -> ERLSA-4011
+- neg_tagless_empty_list.esa -> ERLSA-4011
+
 Batch 2 notes (2026-11-30):
 - neg_record_field: record field access `P#person.name` (constructor
   `-record(person, {name})` in the same module). The parser refuses any
@@ -210,3 +214,8 @@ Gate 9 notes (2026-12-01, #26273):
   the old code bound it silently to the last guard's slot. Clauses
   that bind the var but never use it are unaffected. No native golden
   file (refusal case; Erlang itself prints 4).
+
+Gate 10 notes (2026-12-01, #26524):
+- neg_tagless_fallback: tag-less guarded clause (`{X, Y} when X =:= 0`) + scalar call site -> 4011. The other_tag fallback (zeroed fields) would spuriously match the guard clause instead of the catch-all; the old code emitted it silently (exe gave 1, native golden 0). No native golden file (refusal case; Erlang itself prints 0).
+- neg_tagless_literal: literal clause `describe(0)` (LitEq(f0, 0), no Tag condition) + scalar call site -> 4011. Same root cause, exercises the LitEq zero-satisfiability path. No native golden file (refusal case; Erlang itself prints 9).
+- neg_tagless_empty_list: the [] clause shape from the G4 L7 note. A bare [] pattern mixed with tuple patterns is refused 4011 at layout (type conflict List vs TupleVal), before any fallback is emitted; pre-existing behaviour, locked in here. No native golden file (refusal case; Erlang itself prints empty / 6 / 0).

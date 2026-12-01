@@ -1,0 +1,13 @@
+-module(neg_tagless_fallback).
+-export([main/0]).
+
+%% L7 (G10): tag-less guarded clause + non-struct call site -> 4011.
+%% describe({X, Y}) when X =:= 0 has no Tag condition and holds on
+%% zeroed fields, so the other_tag fallback for describe(42) would
+%% spuriously match it instead of the catch-all; refused loudly.
+describe({X, Y}) when X =:= 0 -> Y + 1;
+describe({ok, V}) -> V + 1;
+describe(_) -> 0.
+
+main() ->
+    io:format("~p~n", [describe(42)]).

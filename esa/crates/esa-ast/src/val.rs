@@ -91,6 +91,35 @@ pub enum Cond {
     AtomEq(String, String),
 }
 
+impl Cond {
+    /// Whether this condition holds when every struct field carries
+    /// its zero value (the other_tag fallback encoding: tag =
+    /// other_tag, i64 fields 0, f64 fields 0.0, list heads all 0).
+    /// Used by the G10 (L7) fallback guard: a clause whose
+    /// conditions are all zero-satisfiable would spuriously match a
+    /// fallback-encoded value. The comparison semantics mirror the
+    /// SLA the conditions lower to (structfn.rs): `inp.tag == n`,
+    /// `inp.f == v`, `inp.n == 0`, `inp.head[j] == v` (HeadEq floats
+    /// are cast to i64). Atom codes start at 1, so an AtomEq or a
+    /// HeadAtomEq can never hold on a zeroed field; a Tag condition
+    /// can never hold either, since other_tag is tag_atoms.len()+1.
+    pub fn zero_satisfied(&self, other_tag: i64) -> bool {
+        match self {
+            Cond::Tag(n) => *n == other_tag,
+            Cond::LenEq(_, n) => *n == 0,
+            Cond::LenGe(_, n) => *n <= 0,
+            Cond::HeadEq(_, _, Value::Int(m)) => *m == 0,
+            Cond::HeadEq(_, _, Value::Float(f)) => (*f as i64) == 0,
+            Cond::HeadEq(_, _, _) => true,
+            Cond::HeadAtomEq(_, _, _) => false,
+            Cond::LitEq(_, Value::Int(n)) => *n == 0,
+            Cond::LitEq(_, Value::Float(f)) => *f == 0.0,
+            Cond::LitEq(_, _) => true,
+            Cond::AtomEq(_, _) => false,
+        }
+    }
+}
+
 /// A varmap entry: ('whole', ...) or ('head', field, index, elem type).
 #[derive(Debug, Clone, PartialEq)]
 pub enum VarMapEntry {

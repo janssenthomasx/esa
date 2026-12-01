@@ -1,0 +1,13 @@
+-module(tagless_guard).
+-export([main/0]).
+
+%% L7 (G10): struct function with a tag-less guarded clause. Only
+%% tuple-literal call sites here: a non-struct call site would be
+%% refused 4011 (see neg_tagless_fallback).
+describe({X, Y}) when X =:= 0 -> Y + 1;
+describe({ok, V}) -> V + 1;
+describe(_) -> 0.
+
+main() ->
+    io:format("~p~n", [describe({0, 7})]),
+    io:format("~p~n", [describe({ok, 5})]).

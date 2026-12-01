@@ -1,0 +1,12 @@
+-module(neg_tagless_literal).
+-export([main/0]).
+
+%% L7 (G10): literal clause with no Tag condition (LitEq(f0, 0))
+%% + non-struct call site -> 4011. The zeroed fallback value would
+%% spuriously match the describe(0) clause instead of the catch-all.
+describe(0) -> 0;
+describe({ok, V}) -> V + 1;
+describe(_) -> 9.
+
+main() ->
+    io:format("~p~n", [describe(42)]).

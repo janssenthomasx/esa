@@ -296,3 +296,57 @@
   已逐字节审过：投影仅改 main 与 @test 的两处调用点
   （各 1 个 spill temp + 1 个 tag temp + 1 条 if），其余
   （Res/TagIn 结构、div_safe、tag 体）与修前逐字节一致。
+
+## G10（#26524，2026-12-01；通过——L7 一族收干净，见 RESULT-gate10.md）
+
+### L7：other_tag 回退误触发 → 响亮拒（已完成并验证）
+
+- 根因：`lower_local_call` 的 struct 分支（call.rs）对非元组
+  字面量、非 Struct/Res 的实参发 `tag: other_tag` + 全零字段
+  回退；某子句条件集非空、不含 Tag 条件、且在零值字段上全为
+  真时，回退值会命中该子句而非 catch-all，静默错译。
+  fail-before 已验：守卫变体旧二进制 exe 输出 `8/6/1/1`，
+  原生金样 `8/6/0/0`（`describe(42)` 与 `describe([1,2])`
+  均错为 1；`sa sla test` panic 103）；字面量变体
+  `describe(42)` 应得 9、回退值命中得 0。
+- 修法：回退发射前调 `check_fallback_safe`（call.rs，
+  `Cond::zero_satisfied` 在 esa-ast val.rs）：任一子句
+  「回退不安全」即响亮拒 4011（`other_tag fallback for
+  <fn>/<arity> would spuriously match tag-less clause <n> on
+  zeroed fields`），不发零值 struct。判定：条件集 = pattern
+  conds + 守卫存在性；条件集为空时末子句为 catch-all（安全）、
+  非末子句为无条件匹配（不安全）；含 Tag 条件安全
+  （tag=other_tag 永不等于真实 tag）；其余 pattern cond 按零值
+  可满足性精确判定——Tag→假；LenEq(n,0)/LitEq(0)/LenGe(n≤0)/
+  HeadEq(0)→真；LenEq(n>0)/LitEq(≠0)/AtomEq/HeadAtomEq→假；
+  未知形保守按真；全部为真即不安全，任一为假即安全；守卫一律
+  保守按可满足处理（`=:=` 混合 int/float 的 SLA 语义与
+  Erlang 求值语义有分歧，逐条求值可能漏判）。funref-only 函数
+  跳过 infer（clause_conds 为空）：查不到子句信息时按不安全
+  拒 4011——响亮拒，不是静默错译；实际中 funref-only 函数在
+  捕获点内联、不经过 `lower_local_call` 回退。约束①：catch-all
+  静默回退路径语义一字未动——call.rs diff 核查：删除仅 import
+  行与 6 行注释，else 回退体无改动；全量复跑 match_depth PASS
+  （classify(42) 仍走 catch-all）。
+- 考试例（新增 1 例）：tagless_guard——守卫变体，仅元组字面量
+  调用点，`describe({0,7})` → 8、`describe({ok,5})` → 6；
+  原生金样 `8`、`6`，两次跑逐字节一致。fail-after 已验：
+  `tagless_guard PASS`（基线逐字节一致、@test 过、stdout 与
+  金样逐字节一致）。负例（新增 3 例，均 4011）：
+  neg_tagless_fallback（守卫变体 + `describe(42)`）、
+  neg_tagless_literal（字面量变体 + `describe(42)`，覆盖
+  LitEq 零值判定）、neg_tagless_empty_list（`[]` 变体，布局层
+  4011 类型冲突已存在行为，锁定防回归）。
+- 基线来源：已审阅的 Rust 期望输出
+  （`esa/expected-rust/tagless_guard.sla`），分叉原因：冻结
+  Python 翻译器的解析器不能解析 `=:=` 守卫（同
+  clauses_guard），无法表达。生成文本已逐字节审过：第一子句
+  只查 `inp.x == 0`（守卫，无 Tag 条件）、第二子句查
+  `inp.tag == 1`、末子句 return 0；调用点元组字面量结构直传
+  （`{0,7}` → tag 2、`{ok,5}` → tag 1）。
+- 已知限制：① 守卫保守处理可能多拒：带守卫的子句即使守卫在
+  零值上必假，也按可满足计——宁可响亮拒，不可静默错译；②
+  funref-only 被调函数若走回退路径（实际不走），按不安全拒；
+  ③ 字面量变体的 path-[] 字段问题（顶层字面量模式产生 path
+  为 [] 的字段，元组字面量调用点经 build_struct 发非法 SLA）
+  留待后续门在布局层拒，本门不碰 build_struct。

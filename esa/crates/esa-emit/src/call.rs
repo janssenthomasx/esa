@@ -4,7 +4,7 @@
 use crate::expr::{ py_str_value, VEnv };
 use crate::{ Translator, Writer };
 use esa_ast::value::{ Env };
-use esa_ast::{ Code, Node, Refusal, Ty, Val, Value };
+use esa_ast::{ Code, FnInfo, Node, Refusal, Ty, Val, Value };
 use esa_ast::ty::{ float_lit };
 
 impl Translator {
@@ -39,6 +39,17 @@ impl Translator {
                         let proj = self.project_res_to_tag_in(info, &v, w)?;
                         sla_args.push(proj);
                     } else {
+                        // G10 (L7): before encoding a non-struct
+                        // value as other_tag + zeroed fields, check
+                        // whether any clause of the callee could
+                        // spuriously match the zeroed fields (a
+                        // clause whose conditions do not mention the
+                        // tag and hold on zeros). If so, refuse 4011
+                        // instead of silently mistranslating. The
+                        // catch-all path (G4 match_depth classify(42))
+                        // is untouched: it only applies when no clause
+                        // is fallback-unsafe.
+                        self.check_fallback_safe(info)?;
                         // Non-literal, non-struct argument (e.g. a
                         // scalar like 42, or a variable): encode as the
                         // "other" tag with zeroed fields. The other tag
@@ -46,12 +57,13 @@ impl Translator {
                         // clause tag, so dispatch can only reach a
                         // catch-all clause or the trailing panic — this
                         // is how match_depth's classify(42) reaches its
-                        // catch-all. Known limit (G4, recorded not
-                        // fixed): a clause whose conditions do not
-                        // mention the tag (e.g. a [] clause with
-                        // LenEq(n, 0)) can spuriously match the zeroed
-                        // fields; such shapes must be refused, not
-                        // silently encoded, if they ever arise.
+                        // catch-all. (G10 closed the G4 known
+                        // limit above: a clause whose conditions do not
+                        // mention the tag can no longer silently match
+                        // the zeroed fields — check_fallback_safe
+                        // refuses 4011 first. A [] clause shape is
+                        // refused even earlier, at layout, by a type
+                        // conflict.)
                         let flist = self.struct_fields(info.in_struct.as_ref().unwrap())?;
                         let mut inits = vec![format!("tag: {}", info.other_tag)];
                         for (fname, ftype) in flist.iter().skip(1) {
@@ -364,6 +376,58 @@ impl Translator {
         }
         let code = format!("{}({})", name, sla_args.join(", "));
         Ok(Val::new(Code::Str(code), ret.unwrap_or(Ty::Unknown), static_v))
+    }
+
+    /// G10 (L7): refuse the other_tag fallback when any clause of the
+    /// callee could spuriously match the zeroed fields. A clause is
+    /// fallback-unsafe when its condition set is non-empty, contains
+    /// no Tag condition, and every pattern condition holds on zeroed
+    /// fields (Cond::zero_satisfied); guards are treated
+    /// conservatively as satisfiable (their SLA semantics and Erlang
+    /// evaluation semantics differ on `=:=` over mixed int/float, so
+    /// per-guard evaluation could miss a match). A clause with no
+    /// conditions at all is the catch-all when it is the last clause
+    /// (safe: it is meant to catch fallback values, e.g. match_depth
+    /// classify(42)); anywhere else it matches unconditionally and is
+    /// unsafe. A clause with a Tag condition is always safe: the
+    /// fallback tag (other_tag) never equals a real clause tag.
+    /// Callees whose clause conditions were never inferred
+    /// (funref-only functions) are refused too: safety cannot be
+    /// shown. Returns Ok(()) when the fallback is safe to emit.
+    fn check_fallback_safe(&self, info: &FnInfo) -> Result<(), Refusal> {
+        let clauses = match self.module.get_func(&info.key) {
+            Some(cs) => cs,
+            None => {
+                return Err(Refusal::new(
+                    "4011",
+                    format!(
+                        "other_tag fallback for {}/{}: callee not found",
+                        info.key.0, info.key.1
+                    ),
+                ));
+            }
+        };
+        let n = clauses.len();
+        for (ci, cl) in clauses.iter().enumerate() {
+            let conds = info.clause_conds.get(ci).cloned().unwrap_or_default();
+            let has_guard = cl.guard.as_ref().map(|g| !g.is_empty()).unwrap_or(false);
+            let unsafe_clause = if conds.is_empty() && !has_guard {
+                // No conditions: catch-all only when last.
+                ci + 1 != n
+            } else {
+                conds.iter().all(|c| c.zero_satisfied(info.other_tag))
+            };
+            if unsafe_clause {
+                return Err(Refusal::new(
+                    "4011",
+                    format!(
+                        "other_tag fallback for {}/{} would spuriously match tag-less clause {} on zeroed fields",
+                        info.key.0, info.key.1, ci + 1
+                    ),
+                ));
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn input_atom_code(&self, info: &esa_ast::FnInfo, atom_name: &str) -> i64 {
