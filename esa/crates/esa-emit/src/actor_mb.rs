@@ -181,6 +181,10 @@ impl Translator {
                 }
             }
         }
+        // G12 (L12, muse #26741 ruling A): mb-context sends to a
+        // non-mailbox server with a reply awaited in main are
+        // refused 3002 here (see check_mb_g3_sends).
+        self.check_mb_g3_sends()?;
         // exit/1 is only allowed in mb-server bodies (validated
         // there by clause_exit_status, 3004 for bad placement). In
         // any other non-main function it must be refused 4009 here:

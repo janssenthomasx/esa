@@ -1,7 +1,9 @@
 -module(neg_string).
 -export([main/0]).
 
-%% 字符串内建函数面：string:concat/2 远程调用 -> 4010。
-%% 注：string:len/1 已由 neg_remote 以 4010 登记，本例登记 string 模块的另一形状。
+%% 字符串内建函数面：string:substr/3 远程调用 -> 4010。
+%% 注：string:len/1 与 string:concat/2 已由 G12 实现（见正例
+%% str_len_concat），本例改形为 string 模块的另一未覆盖形状。
+%% 原 string:concat/2 形已移至正例 str_len_concat。
 main() ->
-    io:format("~p~n", [string:concat("foo", "bar")]).
+    io:format("~p~n", [string:substr("hello", 2, 3)]).

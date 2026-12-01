@@ -1,0 +1,12 @@
+-module(listrec_len).
+-export([main/0]).
+
+%% G12 C1 (L10): length/1, lists:sum/1 and lists:map/2 accept a
+%% listrec out-struct result as a list value.
+double([]) -> [];
+double([H | T]) -> [H * 2 | double(T)].
+
+main() ->
+    io:format("~p~n", [length(double([1, 2, 3]))]),
+    io:format("~p~n", [lists:sum(double([1, 2, 3]))]),
+    io:format("~p~n", [lists:map(fun(X) -> X + 1 end, double([1, 2, 3]))]).

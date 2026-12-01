@@ -66,6 +66,12 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_nested_list_head.esa -> ERLSA-4014
 - neg_cons_non_scalar.esa -> ERLSA-4012
 
+- neg_map_value_type.esa -> ERLSA-4012
+- neg_pid_print.esa -> ERLSA-4013
+- neg_recv_bind.esa -> ERLSA-4011
+- neg_link_client.esa -> ERLSA-3004
+- neg_mb_g3_send.esa -> ERLSA-3002
+
 Batch 2 notes (2026-11-30):
 - neg_record_field: record field access `P#person.name` (constructor
   `-record(person, {name})` in the same module). The parser refuses any
@@ -77,9 +83,12 @@ Batch 2 notes (2026-11-30):
   First trigger is maps:from_list, refused 4010. The `#{...}` literal
   shape is already in neg_map (4001). Native golden:
   neg_map_get.golden.txt (1).
-- neg_string: `string:concat/2` -> 4010. `string:len/1` is already in
-  neg_remote (4010); this registers another string-module shape.
-  Native golden: neg_string.golden.txt ("foobar").
+- neg_string: `string:substr/3` -> 4010. G12 repurpose: the old
+  `string:concat/2` shape is now implemented (see positive case
+  str_len_concat); this registers another string-module shape.
+  `string:len/1` was in neg_remote (4010) until G12 repurposed
+  that case to `string:to_upper/1`. Native golden:
+  neg_string.golden.txt ("ell").
 - Negative goldens (`neg/<name>.golden.txt`) record what Erlang itself
   prints for the construct, i.e. the behaviour the refusal cannot reach.
 
@@ -228,3 +237,10 @@ Gate 11 notes (2026-12-01, #26588):
 - neg_deep_recursion: non-terminating recursion `loop() -> loop().` -> 4012 at the evaluator depth cap (200000 levels, G11 Item 4). The evaluator refuses instead of overflowing the stack; a terminating 100001-level recursion (x_sum100k) passes, so the cap is a safety bound, not a coverage limit. No native golden file (refusal case; Erlang itself loops forever).
 - neg_nested_list_head: nested list pattern `[[H]|T]` -> 4014. A list pattern whose head item is itself a list pattern is outside the scalar-pattern subset (G11 Item 2 covers one-level [H|T] only). No native golden file (refusal case; Erlang itself prints 1).
 - neg_cons_non_scalar: runtime cons whose head is a struct value (`[make(N)|Acc]` where make/1 returns a tuple) -> 4012. G11 Item 3 runtime cons only materialises scalar-element lists; struct-element cons stays refused. No native golden file (refusal case; Erlang itself prints [{1,1},{2,2},{3,3}]).
+
+Gate 12 notes (2026-12-01, #26721):
+- neg_map_value_type: `lists:map(fun(X) -> describe(X) end, [1,20,3])` where describe/1 returns int for X < 10 and float otherwise -> 4012. The dummy-element inference (I64) disagrees with the lowered body type (F64); the old code emitted it and the base type-checker rejected the .sla (TypeMismatch). No native golden file (refusal case; Erlang itself prints [1,20.0,3]).
+- neg_pid_print: printing a spawned pid variable `S` -> 4013. The old code refused 4011 "unbound variable" (spawn bindings never enter env); the code is now the accurate 4013. A pid's number is VM-assigned, so no golden can be byte-matched. No native golden file (refusal case; Erlang itself prints <0.N.0>).
+- neg_recv_bind: using a receive clause binding `X` after the receive -> 4011. Bindings do not leak out of the receive loop; take values out with `V = receive ... end` (G7-B). No native golden file (refusal case; Erlang itself prints 42).
+- neg_link_client: `link/1` inside a client function, pid passed in from main -> 3004. link/monitor/process_flag stay main/0 straight-line only. No native golden file (refusal case; Erlang itself prints boom).
+- neg_mb_g3_send: main (mailbox context) sends `{ping, self()}` to a G3 single-clause server and awaits the reply in main's receive -> 3002 (muse #26741 ruling A). The reply never enters mb_main, so the old code emitted it and the exe panicked 3001 at runtime. Fire-and-forget sends (no self(), or no later receive) are not blocked. No native golden file (refusal case; Erlang itself prints got).

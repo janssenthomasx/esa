@@ -1,0 +1,8 @@
+-module(str_len_concat).
+-export([main/0]).
+
+%% G12 C2 (L11a): string:len/1 and string:concat/2.
+main() ->
+    io:format("~p~n", [string:len("hello")]),
+    io:format("~p~n", [string:concat("foo", "bar")]),
+    io:format("~p~n", [string:len(string:concat("ab", "cd"))]).

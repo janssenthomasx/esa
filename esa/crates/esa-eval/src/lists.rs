@@ -126,4 +126,33 @@ impl Evaluator {
         }
         None
     }
+
+    /// Handle `string:len/1` and `string:concat/2` (G12 L11a).
+    /// Returns `Some(result)` when the (module, name, arity) is a
+    /// string call, `None` otherwise (the caller falls through to
+    /// the next remote-call branch).
+    pub(crate) fn ev_string_call(
+        &mut self,
+        module: &str,
+        name: &str,
+        arg_vals: &[Value],
+    ) -> Option<EvalResult<Value>> {
+        if module == "string" && name == "len" && arg_vals.len() == 1 {
+            return Some(match &arg_vals[0] {
+                Value::List(items) => Ok(Value::Int(items.len() as i64)),
+                _ => refusal("4012", "string:len/1 on non-list".to_string()),
+            });
+        }
+        if module == "string" && name == "concat" && arg_vals.len() == 2 {
+            return Some(match (&arg_vals[0], &arg_vals[1]) {
+                (Value::List(a), Value::List(b)) => {
+                    let mut out = a.clone();
+                    out.extend(b.iter().cloned());
+                    Ok(Value::List(out))
+                }
+                _ => refusal("4012", "string:concat/2 on non-list".to_string()),
+            });
+        }
+        None
+    }
 }

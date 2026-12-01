@@ -534,6 +534,21 @@ impl Translator {
         if module.as_deref() == Some("lists") && name == "filter" {
             return self.lower_lists_filter(node, env, w, atoms);
         }
+        // G12 (L11a): string:len/1 is length/1 on the char list;
+        // string:concat/2 is a runtime append of two char lists.
+        if module.as_deref() == Some("string") && name == "len" {
+            if args.len() != 1 {
+                return Err(Refusal::new(
+                    "4010",
+                    "string:len/1 takes 1 arg".to_string(),
+                ));
+            }
+            let v = self.lower_expr(&args[0], env, w, atoms, None)?;
+            return self.lower_length_value(v, w);
+        }
+        if module.as_deref() == Some("string") && name == "concat" {
+            return self.lower_string_concat(node, env, w, atoms);
+        }
         if module.is_some() {
             return Err(Refusal::new(
                 "4010",
@@ -547,24 +562,7 @@ impl Translator {
         }
         if name == "length" {
             let v = self.lower_expr(&args[0], env, w, atoms, None)?;
-            if matches!(v.ty, Ty::List(_, _)) {
-                let ln = match &v.code {
-                    Code::Pair(_, ln) => ln.clone(),
-                    _ => unreachable!(),
-                };
-                // G11 Item 5: the static value is only the true
-                // length when the length code is a plain integer
-                // literal; a runtime length (e.g. "t.n", "acc_len")
-                // must not claim a static value (the type size is
-                // the array size, not the runtime length).
-                let static_v = ln.parse::<i64>().ok().map(Value::Int);
-                return Ok(Val::new(
-                    Code::Str(ln),
-                    Ty::I64,
-                    static_v,
-                ));
-            }
-            return Err(Refusal::new("4012", "length/1 on non-list".to_string()));
+            return self.lower_length_value(v, w);
         }
         if name == "byte_size" {
             let v = self.lower_expr(&args[0], env, w, atoms, None)?;

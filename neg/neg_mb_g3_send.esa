@@ -1,0 +1,23 @@
+-module(neg_mb_g3_send).
+-export([main/0]).
+
+%% G12 C4 (L12, muse #26741 ruling A): main (mailbox context)
+%% sends {ping, self()} to a G3 single-clause server and awaits the
+%% reply in main's receive — the reply never enters mb_main, so the
+%% receive would wait forever (runtime panic 3001) -> 3002 at
+%% translation time. Fire-and-forget sends are not blocked.
+mbsrv() ->
+    receive
+        {task, N, From} -> From ! {res, N};
+        {stop, _} -> exit(normal)
+    end.
+gsrv() ->
+    receive
+        {ping, From} -> From ! pong
+    end.
+main() ->
+    M = spawn(fun() -> mbsrv() end),
+    G = spawn(fun() -> gsrv() end),
+    M ! {task, 5, self()},
+    G ! {ping, self()},
+    receive pong -> io:format("got~n", []) end.

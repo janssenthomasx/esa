@@ -1,0 +1,11 @@
+-module(neg_map_value_type).
+-export([main/0]).
+
+%% G12 C3 (L9): lists:map/2 fun body return type depends on the
+%% element value — describe/1 returns int for X < 10, float
+%% otherwise. A mixed native list cannot be held in one homogeneous
+%% array -> 4012.
+describe(X) when X < 10 -> X;
+describe(X) -> X * 1.0.
+main() ->
+    io:format("~p~n", [lists:map(fun(X) -> describe(X) end, [1, 20, 3])]).

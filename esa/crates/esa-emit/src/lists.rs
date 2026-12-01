@@ -8,6 +8,63 @@ use esa_ast::value::{ type_of_value, Env };
 use esa_ast::{ Code, Node, Refusal, Ty, Val, Value };
 
 impl Translator {
+    /// G12 (L10): accept a listrec / list-return out-struct value as
+    /// a list value. Returns (array code, length code, element type,
+    /// trace size) for a plain list Pair, or for a `{vals, n}`
+    /// out-struct (spilled to a temp first, so `.vals` / `.n` attach
+    /// to a variable rather than to a call expression). Returns None
+    /// for anything that is not a list value.
+    pub(crate) fn as_list_pair(
+        &mut self,
+        v: &Val,
+        w: &mut Writer,
+    ) -> Option<(String, String, Ty, usize)> {
+        if let Ty::List(e, n) = &v.ty {
+            if let Code::Pair(a, l) = &v.code {
+                return Some((a.clone(), l.clone(), (**e).clone(), *n));
+            }
+            return None;
+        }
+        if let Ty::Struct(sname) = &v.ty {
+            let fields = self.struct_fields(sname).ok()?;
+            if fields.len() == 2
+                && fields[0].0 == "vals"
+                && matches!(&fields[0].1, Ty::List(_, _))
+                && fields[1].0 == "n"
+                && matches!(&fields[1].1, Ty::I64)
+            {
+                let (et, n) = match &fields[0].1 {
+                    Ty::List(e, n) => ((**e).clone(), *n),
+                    _ => unreachable!(),
+                };
+                let tmp = self.tmp();
+                w.w(&format!("let {} = {};", tmp, v.code.as_str()));
+                return Some((format!("{}.vals", tmp), format!("{}.n", tmp), et, n));
+            }
+        }
+        None
+    }
+
+    /// G12 (L10/L11a): shared by length/1 and string:len/1. A
+    /// listrec out-struct value counts as a list value (via
+    /// as_list_pair); anything else is refused 4012.
+    pub(crate) fn lower_length_value(
+        &mut self,
+        v: Val,
+        w: &mut Writer,
+    ) -> Result<Val, Refusal> {
+        if let Some((_, ln, _, _)) = self.as_list_pair(&v, w) {
+            // G11 Item 5: the static value is only the true
+            // length when the length code is a plain integer
+            // literal; a runtime length (e.g. "t.n", "acc_len")
+            // must not claim a static value (the type size is
+            // the array size, not the runtime length).
+            let static_v = ln.parse::<i64>().ok().map(Value::Int);
+            return Ok(Val::new(Code::Str(ln), Ty::I64, static_v));
+        }
+        Err(Refusal::new("4012", "length/1 on non-list".to_string()))
+    }
+
     pub(crate) fn lower_lists_sum(
         &mut self,
         node: &Node,
@@ -31,18 +88,15 @@ impl Translator {
             let pat = pat.clone().unwrap();
             let filters: Vec<Node> = gens[1..].iter().map(|g| g.1.clone()).collect();
             let srcv = self.lower_expr(src, env, w, atoms, None)?;
-            let (arr, ln) = match &srcv.code {
-                Code::Pair(a, l) => (a.clone(), l.clone()),
-                _ => {
+            // G12 (L10): a listrec out-struct source is a list value too.
+            let (arr, ln, et, _) = match self.as_list_pair(&srcv, w) {
+                Some(p) => p,
+                None => {
                     return Err(Refusal::new(
                         "4012",
                         "list value is not an array pair".to_string(),
                     ));
                 }
-            };
-            let et = match &srcv.ty {
-                Ty::List(e, _) => (**e).clone(),
-                _ => unreachable!(),
             };
             let s = self.tmp();
             let idx = self.tmp();
@@ -81,18 +135,13 @@ impl Translator {
             return Ok(Val::new(Code::Str(s), Ty::I64, static_v));
         }
         let v = self.lower_expr(arg, env, w, atoms, None)?;
-        if !matches!(v.ty, Ty::List(_, _)) {
-            return Err(Refusal::new(
-                "4012",
-                "lists:sum/1 on non-list".to_string(),
-            ));
-        }
-        let (arr, ln) = match &v.code {
-            Code::Pair(a, l) => (a.clone(), l.clone()),
-            _ => {
+        // G12 (L10): a listrec out-struct argument is a list value too.
+        let (arr, ln, _et, _n) = match self.as_list_pair(&v, w) {
+            Some(p) => p,
+            None => {
                 return Err(Refusal::new(
                     "4012",
-                    "list value is not an array pair".to_string(),
+                    "lists:sum/1 on non-list".to_string(),
                 ));
             }
         };
@@ -208,21 +257,13 @@ impl Translator {
             }
         };
         let lv = self.lower_expr(lst, env, w, atoms, None)?;
-        let (et, n) = match &lv.ty {
-            Ty::List(e, n) => ((**e).clone(), *n),
-            _ => {
+        // G12 (L10): a listrec out-struct source is a list value too.
+        let (arr, ln, et, n) = match self.as_list_pair(&lv, w) {
+            Some(p) => p,
+            None => {
                 return Err(Refusal::new(
                     "4012",
                     format!("{} on non-list", arity_name),
-                ))
-            }
-        };
-        let (arr, ln) = match &lv.code {
-            Code::Pair(a, l) => (a.clone(), l.clone()),
-            _ => {
-                return Err(Refusal::new(
-                    "4012",
-                    "list value is not an array pair".to_string(),
                 ))
             }
         };
@@ -265,6 +306,25 @@ impl Translator {
             self.lower_expr(e, &mut env2, w, atoms, None)?;
         }
         let last = self.lower_expr(&body[body.len() - 1], &mut env2, w, atoms, None)?;
+        // G12 (L9): the result element type was inferred from a dummy
+        // element; if the lowered body actually has a different known
+        // scalar type, the result type depends on the element value
+        // (e.g. a guard-dispatched helper returning int for some
+        // values and float for others). A mixed native list cannot be
+        // held in one homogeneous array, so refuse loudly instead of
+        // emitting code the base type-checker rejects.
+        if map
+            && matches!(last.ty, Ty::I64 | Ty::F64 | Ty::Bool)
+            && last.ty != ret_et
+        {
+            return Err(Refusal::new(
+                "4012",
+                format!(
+                    "lists:map/2 fun body return type depends on element value (dummy element gives {:?}, body lowers as {:?})",
+                    ret_et, last.ty
+                ),
+            ));
+        }
         if !matches!(last.code, Code::Str(_)) {
             return Err(Refusal::new(
                 "4012",
@@ -325,24 +385,15 @@ impl Translator {
         // G4 item 3: foldl also accepts a `fun name/arity` capture now.
         let (params, body) = self.resolve_fun_arg(fun, 2, "lists:foldl/3")?;
         let lv = self.lower_expr(lst, env, w, atoms, None)?;
-        if !matches!(lv.ty, Ty::List(_, _)) {
-            return Err(Refusal::new(
-                "4012",
-                "lists:foldl/3 on non-list".to_string(),
-            ));
-        }
-        let (arr, ln) = match &lv.code {
-            Code::Pair(a, l) => (a.clone(), l.clone()),
-            _ => {
+        // G12 (L10): a listrec out-struct source is a list value too.
+        let (arr, ln, et, _n) = match self.as_list_pair(&lv, w) {
+            Some(p) => p,
+            None => {
                 return Err(Refusal::new(
                     "4012",
-                    "list value is not an array pair".to_string(),
+                    "lists:foldl/3 on non-list".to_string(),
                 ));
             }
-        };
-        let et = match &lv.ty {
-            Ty::List(e, _) => (**e).clone(),
-            _ => unreachable!(),
         };
         let av = self.lower_expr(acc, env, w, atoms, None)?;
         let accv = self.tmp();
@@ -380,5 +431,81 @@ impl Translator {
         w.close_nosemi();
         let static_v = self.ev.ev(node, &mut Env::new()).ok();
         Ok(Val::new(Code::Str(accv), av.ty, static_v))
+    }
+
+    /// G12 (L11a): string:concat/2 — runtime append of two char
+    /// lists. Both sides must lower as list values with the same
+    /// element type, and that type must be I64 (chars). The output
+    /// array is sized by the trace sizes; only the runtime lengths
+    /// are copied, so dynamic lists work too.
+    pub(crate) fn lower_string_concat(
+        &mut self,
+        node: &Node,
+        env: &mut VEnv,
+        w: &mut Writer,
+        atoms: Option<&[(String, i64)]>,
+    ) -> Result<Val, Refusal> {
+        let args = match node {
+            Node::Call { args, .. } => args,
+            _ => unreachable!(),
+        };
+        if args.len() != 2 {
+            return Err(Refusal::new(
+                "4010",
+                "string:concat/2 takes 2 args".to_string(),
+            ));
+        }
+        let a = self.lower_expr(&args[0], env, w, atoms, None)?;
+        let b = self.lower_expr(&args[1], env, w, atoms, None)?;
+        let (arr_a, len_a, et_a, n_a) = match self.as_list_pair(&a, w) {
+            Some(p) => p,
+            None => {
+                return Err(Refusal::new(
+                    "4012",
+                    "string:concat/2 on non-list".to_string(),
+                ));
+            }
+        };
+        let (arr_b, len_b, et_b, n_b) = match self.as_list_pair(&b, w) {
+            Some(p) => p,
+            None => {
+                return Err(Refusal::new(
+                    "4012",
+                    "string:concat/2 on non-list".to_string(),
+                ));
+            }
+        };
+        if et_a != et_b || !matches!(et_a, Ty::I64) {
+            return Err(Refusal::new(
+                "4012",
+                "string:concat/2 needs two char lists".to_string(),
+            ));
+        }
+        let out = self.tmp();
+        let idx = self.tmp();
+        w.w(&format!(
+            "let {} = [{}];",
+            out,
+            vec!["0"; n_a + n_b].join(", ")
+        ));
+        w.w(&format!("let {} = 0;", idx));
+        w.open(&format!("while {} < {}", idx, len_a));
+        w.w(&format!("{}[{}] = {}[{}];", out, idx, arr_a, idx));
+        w.w(&format!("{} = {} + 1;", idx, idx));
+        w.close_nosemi();
+        w.w(&format!("{} = 0;", idx));
+        w.open(&format!("while {} < {}", idx, len_b));
+        w.w(&format!(
+            "{}[{} + {}] = {}[{}];",
+            out, len_a, idx, arr_b, idx
+        ));
+        w.w(&format!("{} = {} + 1;", idx, idx));
+        w.close_nosemi();
+        let static_v = self.ev.ev(node, &mut Env::new()).ok();
+        Ok(Val::new(
+            Code::Pair(out, format!("({} + {})", len_a, len_b)),
+            Ty::List(Box::new(et_a), n_a + n_b),
+            static_v,
+        ))
     }
 }

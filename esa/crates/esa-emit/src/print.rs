@@ -256,6 +256,19 @@ impl Translator {
         if let Node::List { tail: None, .. } = node {
             return self.render_list_value(node, env, w, info, eval_env);
         }
+        // G12 (L13): a spawned pid variable is never bound into env
+        // (lower_main_stmt returns early on spawn matches), so printing
+        // it used to fail 4011 "unbound variable" — the wrong code.
+        // A pid's number is assigned by the VM and cannot be matched
+        // against a native golden, so pid printing is refused 4013.
+        if let Node::Var(vname) = node {
+            if self.spawn_map.iter().any(|(n, _)| n == vname) {
+                return Err(Refusal::new(
+                    "4013",
+                    "dynamic print of pid not supported".to_string(),
+                ));
+            }
+        }
         let atoms = info.atom_codes.clone();
         let v = self.lower_expr(node, env, w, Some(&atoms), None)?;
         if static_v.is_none() {

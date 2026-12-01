@@ -387,5 +387,19 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G12: +2 (54 -> 56). Fresh gap census (PLAN-gate12.md):
+    // C1 listrec out-struct as a list value (length/lists:sum/
+    // map source), C2 string:len/1 + string:concat/2. Rust
+    // baselines: the frozen Python translator refuses both shapes
+    // (listrec result is not a list there; string:* is 4010).
+    for n in ["listrec_len", "str_len_concat"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

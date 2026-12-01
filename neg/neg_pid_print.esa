@@ -1,0 +1,13 @@
+-module(neg_pid_print).
+-export([main/0]).
+
+%% G12 C5 (L13): printing a spawned pid variable -> 4013. A pid's
+%% number is assigned by the VM and cannot be matched against a
+%% native golden.
+srv() ->
+    receive
+        {stop} -> ok
+    end.
+main() ->
+    S = spawn(fun() -> srv() end),
+    io:format("~p~n", [S]).

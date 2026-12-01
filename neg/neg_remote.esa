@@ -1,5 +1,9 @@
 -module(neg_remote).
 -export([main/0]).
+
+%% G12 repurpose: the old shape was string:len/1, now implemented
+%% (see positive case str_len_concat). This case now registers
+%% string:to_upper/1, still an unsupported remote call -> 4010.
 main() ->
-    R = string:len("hello"),
+    R = string:to_upper("hello"),
     io:format("~p~n", [R]).

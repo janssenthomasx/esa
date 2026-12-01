@@ -1,8 +1,9 @@
 //! G5 mailbox emission: round functions, mb sends/replies, main-side
 //! receive scans, and the mailbox helper functions (see actor_mb.rs
 //! for the analysis pass and the subset rules).
+use crate::actor_mb::contains_call;
 use crate::expr::VEnv;
-use crate::{ Translator, Writer };
+use crate::{ node_children, Translator, Writer };
 use esa_ast::{ Code, FnKey, Node, Refusal, Ty, Val, Value };
 use std::collections::{ HashMap, HashSet };
 
@@ -347,6 +348,76 @@ impl Translator {
             }
             w.close();
         }
+    }
+
+    /// G12 (L12, muse #26741 ruling A): in a mailbox module, a send
+    /// from main/0 to a known non-mailbox server that carries self()
+    /// — followed by a receive in main — can never be answered: the
+    /// G3 server's reply does not enter mb_main, so the receive
+    /// waits forever and the program panics 3001 at runtime. Refuse
+    /// 3002 at translation time instead. Fire-and-forget sends (no
+    /// self() in the message, or no later receive in main) are not
+    /// blocked. B (interop) was deferred by the ruling; C (keep the
+    /// panic) was rejected. Called from collect_mb once mb_servers
+    /// is built; this file has room under the 700-line cap.
+    pub fn check_mb_g3_sends(&self) -> Result<(), Refusal> {
+        if self.mb_servers.is_empty() {
+            return Ok(());
+        }
+        let Some(main_clauses) =
+            self.module.get_func(&("main".to_string(), 0)).cloned()
+        else {
+            return Ok(());
+        };
+        let body = &main_clauses[0].body;
+        // Sends per statement (explicit stack walk; a send may sit
+        // inside a case branch of a main statement).
+        let mut sends: Vec<(usize, Node, Node)> = Vec::new();
+        for (i, stmt) in body.iter().enumerate() {
+            let mut stack = vec![stmt.clone()];
+            while let Some(n) = stack.pop() {
+                if let Node::Send { to, msg } = &n {
+                    sends.push((i, (**to).clone(), (**msg).clone()));
+                }
+                stack.extend(node_children(&n));
+            }
+        }
+        for (i, to, msg) in &sends {
+            let Node::Var(v) = to else { continue };
+            let Some((_, (srv, cargs))) =
+                self.spawn_map.iter().find(|(n, _)| n == v)
+            else {
+                continue;
+            };
+            let key = (srv.clone(), cargs.len());
+            if self.mb_servers.contains(&key) {
+                continue;
+            }
+            if !contains_call(msg, "self") {
+                continue;
+            }
+            let mut later_recv = false;
+            for stmt in &body[i + 1..] {
+                let mut stack = vec![stmt.clone()];
+                while let Some(n) = stack.pop() {
+                    if matches!(n, Node::Receive { .. }) {
+                        later_recv = true;
+                        break;
+                    }
+                    stack.extend(node_children(&n));
+                }
+                if later_recv {
+                    break;
+                }
+            }
+            if later_recv {
+                return Err(Refusal::new(
+                    "3002",
+                    "send from mailbox context to non-mailbox server with a reply awaited in main (L12)".to_string(),
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Lower a send to an mb-server from main/0: enqueue + run one

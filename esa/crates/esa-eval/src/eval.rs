@@ -655,6 +655,10 @@ impl Evaluator {
         if let Some(r) = self.ev_lists_call(&module, &name, &arg_vals) {
             return r;
         }
+        // G12 (L11a): string:len/1 and string:concat/2, same file.
+        if let Some(r) = self.ev_string_call(&module, &name, &arg_vals) {
+            return r;
+        }
         if module == "io" && name == "format" {
             return Ok(atom("ok"));
         }

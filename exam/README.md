@@ -422,3 +422,105 @@ cons + 深求值器 + list 返回 out-struct（已完成并验证）
   （全局码回退只覆盖表达式位置）；⑤ @test 对 Bool 比较
   断言的补全是 G11 的行为变化（dual 两例各 +2 行断言，
   基线已同步重生成）。
+
+## G12（#26721，2026-12-01；通过——新鲜缺口普查 L9–L17，见 RESULT-gate12.md）
+
+### 新鲜普查：11 个探针四段实测（已完成并验证）
+
+- 普查（PLAN-gate12.md，提交 8cd60c4）：11 个新探针
+  `p_*`（工作集 /home/ctyun/g12-probe/），每探针 esa 发射 +
+  `sa sla test` + build-exe + exe 运行四段，与 erlc/BEAM 原生
+  对照；L9–L14、L16、L17 全覆盖，另加 L12 对照探针与 L16
+  关机期探针。基线 53/54（仅 a_temp 已知底座缺陷）、负例
+  48/48。
+- C1 L10（实现）：listrec 结果作 list 值。根因：
+  listrec 调用返回 `Ty::Struct(out_name)`（`{vals, n}`），
+  而 length/lists:sum/map/filter/foldl 源端只接受
+  `Ty::List + Code::Pair`。修法：共享 helper `as_list_pair`
+ （lists.rs）——Pair 直接取；`{vals, n}` 形 out-struct 物化
+  到临时变量后取 `(tmp.vals, tmp.n)`；四处调用点共用。
+  考试例 listrec_len（length→3、lists:sum→12、map→[3,5,7]）。
+- C2 L11a（实现）：string:len/1 走 length 同款逻辑
+  （`lower_length_value`，lists.rs）；string:concat/2 运行时
+  拼接（`lower_string_concat`，lists.rs）——两端均取
+  `(arr, len)`，元素类型须同为 I64（字符），出数组按
+  trace 尺寸分配、按运行时长度先后拷贝。求值器同步支持
+  string:len/concat（esa-eval lists.rs `ev_string_call`），
+  否则静态打印拿不到 static 值。考试例 str_len_concat
+  （5、"foobar"、4）。负例改形：neg_string 改为
+  string:substr/3 → 4010；neg_remote 改为
+  string:to_upper/1 → 4010（原 string:len 形已实现）。
+- C3 L9（实现守卫）：map 的 fun 体返回值类型随元素值而变。
+  根因：`fun_result_type` 只在 dummy 元素上求值
+  （describe(0)=0 → I64），而体降低后 `last.ty` 是被调函数
+  的 trace 返回类型（F64）；旧代码照常发射，底座类型检查
+  拒（TypeMismatch）——漏网。修法：map 分支体降低后，
+  `last.ty` 为已知标量且与 `ret_et` 不一致时发射期响亮拒
+  4012。不做 join 为 f64 的实现：原生混合 list
+  `[1,20.0,3]` 无法以同质数组表示，join 会把 1 印成 1.0，
+  破坏逐字节对拍。负例 neg_map_value_type（4012）锁定。
+- C4 L12（实现守卫，muse #26741 裁定选 A）：mb 上下文发往
+  G3 server 且 main 等回复。根因：G3 server 的回复不进
+  mb_main，main 的 mb receive 永远等不到 → 运行时 panic
+  3001（普查唯一运行时失败；BEAM 印 got）。修法：
+  `check_mb_g3_sends`（actor_mb_emit.rs，collect_mb 在
+  mb_servers 建好后调用）：mb 模块内，main 直线内发往已知
+  非 mb server 的 spawn pid、消息含 `self()`、其后 main 内
+  有 receive 时，发射期响亮拒 3002；不含 `self()` 的
+  fire-and-forget 不拦（对照探针 p_l12d 全程跑通，exe 印
+  5 = BEAM）。B（实现互通）经裁定不在 G12 内决定（需先裁
+  回复路由语义）；C（维持 panic）否决。负例 neg_mb_g3_send
+  （3002）锁定。守卫是保守的：其后 receive 是否等该回复
+  不做形状匹配，命中即拒；后续门可按回复形状精化。
+- C5 L13（实现：错码修正）：打印 spawn pid 变量。根因：
+  `lower_main_stmt` 遇 spawn 匹配直接返回，不调
+  `bind_pattern`，pid 变量从未进 env，打印路径查不到而报
+  4011 unbound。修法：打印路径（print.rs
+  `render_print_arg`）在 `lower_expr` 前拦截 spawn_map 内
+  的变量，响亮拒 4013。不实现 pid 打印本身：pid 编号为
+  VM 分配，无法与原生金样逐字节对拍。负例 neg_pid_print
+  （4013）锁定。静态 atom 打印已通（探针 p_l13_atom_print
+  四段全绿，exe 印 foo = BEAM）。
+- C6 L14（保留拒绝）：receive 绑定不外泄。取值已有 G7-B
+  批准的 `V = receive ... end` 形；外泄需重构 sim 邮箱循环，
+  本门不动。负例 neg_recv_bind（4011）锁定。
+- C7 L11b（保留拒绝）：maps/records。maps 需表示形裁定
+  （关联表 / struct / 哈希三选一）；records 需 `-record`
+  属性解析与元组布局；均超出本门预算，作后门候选。现有
+  负例已锁仓（neg_map_get 4010、neg_record_field 4002、
+  neg_map 4001、neg_remote 4010）。
+- C8 L17（保留拒绝）：link/monitor/process_flag 仅 main
+  直线。pid 追踪穿过函数参数是跨函数分析，本门不动。
+  负例 neg_link_client（3004）锁定。
+- C9 L16（保留为 documented deviation）：关机期 after。
+  探针 p_l16_pending：原生三跑均为 main-done/timeout，esa
+  exe 仅印 main-done——sim 无关机阶段。加关机阶段是模型
+  改动，PLAN-gate7 已建议不动；该形状无法逐字节对拍，
+  不能做正例。
+- 考试例（新增 2 例）：listrec_len、str_len_concat（原生金
+  样各取自两次 BEAM 运行，一致）。负例（新增 5 例）：
+  neg_map_value_type（4012）、neg_pid_print（4013）、
+  neg_recv_bind（4011）、neg_link_client（3004）、
+  neg_mb_g3_send（3002）。neg_string 与 neg_remote 按
+  G5/G8 改形先例改形（仍 4010，数不变）。
+- 基线来源：已审阅的 Rust 期望输出
+  （`esa/expected-rust/listrec_len.sla`、
+  `str_len_concat.sla`），分叉原因：冻结 Python 翻译器
+  不能表达这两形（listrec 结果非 list；string:* 4010）。
+  生成文本已逐字节审过：listrec_len 的 `DoubleOut`
+  （`vals: [i64; 3]`、`n: i64`）、`t1.n`/`t2.vals` 取值、
+  map 的 `while t8 < t5.n` 循环；str_len_concat 的 concat
+  两段拷贝（`t1[t2]` + `t1[3 + t2]`）与 `(2 + 2)` 长度。
+- 横评扩展集（cross/，BENCH 式单次计时，2026-12-01
+  19:22:21–19:23:43 CST）：原 6 例仍全程跑通；新 6 例
+  x_listrec_len（发射 8 ms、build-exe 3004 ms、exe 7 ms、
+  stdout 3/12/[3,5,7] = BEAM）、x_str_ops（5/3071/7、
+  5/"foobar"/4 = BEAM）全程跑通；x_map_value_type（4012）、
+  x_mb_g3（3002）、x_pid_print（4013）、x_link_client
+  （3004）发射期响亮拒绝，BEAM 侧分别为 [1,20.0,3]、
+  got、<0.79.0>、boom。
+- 已知限制：① lists:sum 累加器仍为 i64（float 元素 list
+  求和属既有行为，不属 L10）；② L12 守卫保守（见 C4）；
+  ③ string:concat 只覆盖字符 list（元素类型不一致时拒
+  4012）；④ L9 守卫只覆盖 map 分支（filter 的条件类型
+  不一致仍走底座检查，邻接形状未动）。
