@@ -25,5 +25,7 @@ fn main() -> i32 {
 
 @test "dual_float.esa main values"() {
     if describe(false, 0, 2.5) != 3.5 { panic(101); };
+    if (describe(false, 0, 2.5) == 3.5) != true { panic(102); };
+    if (describe(true, 3, 3.0) == 4.0) != true { panic(103); };
 }
 

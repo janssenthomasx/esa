@@ -1,0 +1,14 @@
+-module(neg_cons_non_scalar).
+-export([main/0]).
+
+%% G11: runtime cons with a struct/tuple element has no array
+%% representation -> 4012. The head is a call returning a tagged
+%% tuple, so it lowers to a struct value and the element-type
+%% check in lower_runtime_cons refuses it.
+make(N) -> {N, N}.
+
+build(0, Acc) -> Acc;
+build(N, Acc) -> build(N - 1, [make(N) | Acc]).
+
+main() ->
+    io:format("~p~n", [length(build(3, []))]).

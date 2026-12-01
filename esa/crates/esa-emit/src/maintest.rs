@@ -4,7 +4,7 @@ use crate::expr::VEnv;
 use crate::testassert::{ collect_pat_vars, collect_ref_vars };
 use crate::{ Translator, Writer };
 use esa_ast::value::{ Env };
-use esa_ast::{ FnKey, Node, Refusal, Value };
+use esa_ast::{ FnKey, Node, Refusal, Ty, Value };
 use esa_ast::ty::{ float_lit };
 use std::collections::{ HashMap, HashSet };
 
@@ -290,6 +290,12 @@ impl Translator {
                                 if let Some(finfo) = finfo {
                                     if finfo.kind == "actor_client" {
                                         Some("0".to_string())
+                                    } else if finfo.ret_type == Some(Ty::Bool)
+                                        && (a == "true" || a == "false")
+                                    {
+                                        // G11 Item 2: a bool-returning
+                                        // function asserts literally.
+                                        Some(a.clone())
                                     } else if let Some((_, c)) = finfo.atom_codes.iter().find(|(n, _)| n == a) {
                                         Some(c.to_string())
                                     } else {

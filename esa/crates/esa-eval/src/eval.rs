@@ -17,7 +17,75 @@ impl From<Refusal> for EvalErr {
     }
 }
 
+/// Maximum evaluator recursion depth (G11 Item 4): deep-recursion
+/// programs (e.g. sum_to(100000): 100001 levels) need a complete
+/// trace; the cap stays as the loud-refusal bound for
+/// non-terminating programs (4012 "recursion too deep in
+/// evaluation"). The infer_params main run executes on a dedicated
+/// big-stack thread (run_main_trace below), so the cap is sized
+/// against that stack, not the 8 MiB main-thread stack.
+///
+/// Stack size for every thread that evaluates or lowers Erlang
+/// code (trace thread here, whole CLI run in esa-cli main): the
+/// debug build's evaluator frames run ~10-16 KiB per recursion
+/// level, so 100001 levels need >1 GiB (measured: 1 GiB
+/// overflows) and the 200000 cap needs ~3.2 GiB; 8 GiB leaves
+/// margin for the 150000-level calibration probe. The stack is
+/// virtual reservation — only touched pages commit (peak RSS at
+/// the cap is ~3.2 GiB on a 16 GiB box).
+pub const EVAL_STACK_SIZE: usize = 8 * 1024 * 1024 * 1024;
+pub const EVAL_MAX_DEPTH: usize = 200_000;
+
 pub type EvalResult<T> = Result<T, EvalErr>;
+
+/// Run main/0's trace evaluation on a dedicated thread with a 1 GiB
+/// stack (G11 Item 4), and return the collected trace. Deep
+/// recursion (100k+ levels) would overflow the default 8 MiB stack;
+/// the big-stack thread keeps the trace complete so param/return
+/// types and list sizes are real instead of Unknown. If the thread
+/// cannot spawn, fall back to the inline run (old behaviour: a
+/// partial trace, capped at EVAL_MAX_DEPTH). If the thread panics,
+/// return an empty trace: downstream inference then refuses loudly
+/// (4011 "no type for param") instead of crashing.
+pub fn run_main_trace(module: Module, body: &[Node]) -> Vec<(FnKey, TraceEntry)> {
+    let body = body.to_vec();
+    let module2 = module.clone();
+    let body2 = body.clone();
+    let spawned = std::thread::Builder::new()
+        .stack_size(EVAL_STACK_SIZE)
+        .spawn(move || {
+            let mut ev = Evaluator::new(module2);
+            let mut env = Env::new();
+            let _ = ev.ev_body(&body2, &mut env);
+            ev.trace
+        });
+    match spawned {
+        Ok(handle) => handle.join().unwrap_or_default(),
+        Err(_) => {
+            let mut ev = Evaluator::new(module);
+            let mut env = Env::new();
+            let _ = ev.ev_body(&body, &mut env);
+            ev.trace
+        }
+    }
+}
+
+/// Element type of an empty list is unknowable: normalize
+/// List(_, 0) to List(Unknown, 0) before the trace joins it, so
+/// a `[]` seed does not poison the element type (G11 Item 5:
+/// add_all/2 accumulates atoms onto `[]`; the old List(I64, 0)
+/// default made the trace claim I64 elements, and the list-return
+/// builder then refused 4011 on the Atom mismatch). Unknown is
+/// the join unit, so a later non-empty observation fixes the
+/// element type; a param that only ever sees `[]` stays
+/// List(Unknown, 0).
+fn trace_ty(t: Ty) -> Ty {
+    if let Ty::List(_, 0) = t {
+        Ty::List(Box::new(Ty::Unknown), 0)
+    } else {
+        t
+    }
+}
 
 pub(crate) fn refusal<T>(code: &str, msg: String) -> EvalResult<T> {
     Err(EvalErr::Ref(Refusal::new(code, msg)))
@@ -528,7 +596,7 @@ impl Evaluator {
                     )
                 }
             };
-            if self.depth > 200 {
+            if self.depth > EVAL_MAX_DEPTH {
                 return refusal("4012", "recursion too deep in evaluation".to_string());
             }
             // trace: record argument and result types (join failures pass)
@@ -536,6 +604,7 @@ impl Evaluator {
                 let ent = self.trace_entry(&key, arg_vals.len());
                 for (j, a) in arg_vals.iter().enumerate() {
                     if let Ok(t) = type_of_value(a) {
+                        let t = trace_ty(t);
                         if let Ok(joined) = join_types(&ent.args[j], &t) {
                             ent.args[j] = joined;
                         }
@@ -570,6 +639,7 @@ impl Evaluator {
                 {
                     let ent = self.trace_entry(&key, arg_vals.len());
                     if let Ok(t) = type_of_value(&r) {
+                        let t = trace_ty(t);
                         if let Ok(joined) = join_types(&ent.ret, &t) {
                             ent.ret = joined;
                         }

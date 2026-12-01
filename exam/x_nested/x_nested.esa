@@ -1,0 +1,12 @@
+-module(x_nested).
+-export([main/0]).
+
+%% CROSS-3: 200x200 nested loop sum of (i+j) rem 7 = 120000.
+inner(_I, 200, Acc) -> Acc;
+inner(I, J, Acc) -> inner(I, J + 1, Acc + (I + J) rem 7).
+
+outer(200, Acc) -> Acc;
+outer(I, Acc) -> outer(I + 1, inner(I, 0, Acc)).
+
+main() ->
+    io:format("~p~n", [outer(0, 0)]).

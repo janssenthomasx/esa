@@ -1,0 +1,9 @@
+-module(neg_nested_list_head).
+-export([main/0]).
+
+%% G11: nested list head pattern [[H]|T] has no array representation -> 4014.
+first([[H] | _T]) -> H;
+first(_) -> 0.
+
+main() ->
+    io:format("~p~n", [first([[7]])]).

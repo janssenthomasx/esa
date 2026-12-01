@@ -1,0 +1,244 @@
+//! Output layout derivation — split out of layout.rs (700-line file cap).
+use crate::layout::Shape;
+use crate::Translator;
+use esa_ast::{FnKey, Node, Refusal, Ty};
+
+impl Translator {
+    // ---------- output layout ----------
+    pub fn derive_output_layout(&mut self, key: &FnKey) -> Result<(), Refusal> {
+        let shapes = self.collect_result_shapes(key);
+        if shapes.is_empty() {
+            self.fn_info_mut(key).ret_type = None;
+            return Ok(());
+        }
+        let mut kinds: Vec<&str> = {
+            let mut k: Vec<&str> = shapes.iter().map(|s| s.kind()).collect();
+            k.sort();
+            k.dedup();
+            k
+        };
+        // G11 Item 2: a self-recursive call returning an atom counts
+        // as an atom shape (e.g. member/2's `false -> member(X, T)`
+        // branch), so a boolean-returning recursive function is not
+        // "mixed". Sound because a self-call returns exactly the
+        // function's own values — the Atom shapes listed here. Calls
+        // to other functions are NOT resolved (their atoms are
+        // unknown here); those stay "mixed" and refuse loudly.
+        if kinds == ["atom", "scalar"] {
+            let all_self_atom = shapes.iter().all(|s| match s {
+                Shape::Atom(_) => true,
+                Shape::Scalar(n) => match n {
+                    Node::Call {
+                        module,
+                        name,
+                        args,
+                    } if module.is_none() => {
+                        *name == key.0 && args.len() == key.1
+                    }
+                    _ => false,
+                },
+                _ => false,
+            });
+            if all_self_atom {
+                kinds = vec!["atom"];
+            }
+        }
+        if kinds == ["atom"] {
+            let mut atoms: Vec<String> = Vec::new();
+            for s in &shapes {
+                if let Shape::Atom(a) = s {
+                    if !atoms.contains(a) {
+                        atoms.push(a.clone());
+                    }
+                }
+            }
+            // G11 Item 2: a function returning only true/false is a
+            // boolean function (ret Bool), so callers can use it in
+            // case patterns and guards as a bool; any other atom
+            // stays Atom (rendered as its code).
+            let is_bool =
+                !atoms.is_empty() && atoms.iter().all(|a| a == "true" || a == "false");
+            let info = self.fn_info_mut(key);
+            info.out_scheme = Some("atom".to_string());
+            info.ret_type = Some(if is_bool { Ty::Bool } else { Ty::Atom });
+            for a in atoms {
+                if !info.atom_codes.iter().any(|(n, _)| n == &a) {
+                    let c = info.atom_codes.len() as i64 + 1;
+                    info.atom_codes.push((a, c));
+                }
+            }
+            return Ok(());
+        }
+        if kinds.iter().all(|k| *k == "tuple-atom" || *k == "atom") {
+            let mut atoms: Vec<String> = Vec::new();
+            for s in &shapes {
+                match s {
+                    Shape::TupleAtom(a, _) => {
+                        if !atoms.contains(a) {
+                            atoms.push(a.clone());
+                        }
+                    }
+                    Shape::Atom(a) => {
+                        if !atoms.contains(a) {
+                            atoms.push(a.clone());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let all_ok_err = atoms.iter().all(|a| a == "ok" || a == "error");
+            let has_ok_tuple = shapes.iter().any(|s| {
+                matches!(s, Shape::TupleAtom(a, _) if a == "ok")
+            });
+            if all_ok_err && has_ok_tuple {
+                self.add_struct(
+                    "Res",
+                    vec![
+                        ("ok".to_string(), Ty::Bool),
+                        ("v".to_string(), Ty::I64),
+                        ("err".to_string(), Ty::I64),
+                    ],
+                )?;
+                let info = self.fn_info_mut(key);
+                info.out_scheme = Some("res".to_string());
+                info.ret_type = Some(Ty::Res);
+                for s in &shapes {
+                    if let Shape::TupleAtom(a, rest) = s {
+                        if a == "error" && !rest.is_empty() {
+                            if let Node::Atom(r) = &rest[0] {
+                                self.res_err_code(r);
+                            }
+                        }
+                    }
+                }
+                return Ok(());
+            }
+            let out_name = self.out_struct_name(key);
+            self.add_struct(
+                &out_name,
+                vec![
+                    ("tag".to_string(), Ty::I64),
+                    ("v".to_string(), Ty::I64),
+                ],
+            )?;
+            let info = self.fn_info_mut(key);
+            info.out_struct = Some(out_name.clone());
+            info.ret_type = Some(Ty::Struct(out_name));
+            info.out_scheme = Some("tagged".to_string());
+            for a in atoms {
+                if !info.atom_codes.iter().any(|(n, _)| n == &a) {
+                    let c = info.atom_codes.len() as i64 + 1;
+                    info.atom_codes.push((a, c));
+                }
+            }
+            return Ok(());
+        }
+        if kinds == ["tuple-plain"] {
+            let arity = match &shapes[0] {
+                Shape::TuplePlain(items) => items.len(),
+                _ => unreachable!(),
+            };
+            for s in &shapes {
+                if let Shape::TuplePlain(items) = s {
+                    if items.len() != arity {
+                        return Err(Refusal::new(
+                            "4012",
+                            "result tuple arity differs".to_string(),
+                        ));
+                    }
+                }
+            }
+            let out_name = self.out_struct_name(key);
+            let rt = self.trace_get(key).map(|t| t.ret.clone());
+            let mut elem_types: Option<Vec<Ty>> = None;
+            if let Some(Ty::TupleVal(ts)) = rt {
+                if ts.len() == arity {
+                    elem_types = Some(ts);
+                }
+            }
+            let mut fields = Vec::new();
+            for i in 0..arity {
+                let ft = match &elem_types {
+                    Some(ts) => ts[i].clone(),
+                    None => Ty::I64,
+                };
+                fields.push((format!("f{}", i), ft));
+            }
+            self.add_struct(&out_name, fields)?;
+            let info = self.fn_info_mut(key);
+            info.out_struct = Some(out_name.clone());
+            info.ret_type = Some(Ty::Struct(out_name));
+            info.out_scheme = Some("plain".to_string());
+            return Ok(());
+        }
+        if kinds == ["scalar"] {
+            let ret = self.trace_get(key).map(|t| t.ret.clone());
+            // G11 Item 5: a scalar function returning a list returns
+            // the out-struct {vals, n} (the same convention
+            // listrec uses), so the caller gets both the array and
+            // its runtime length. The out-struct is only a return
+            // carrier: call sites spill it into a temp and hand out
+            // the (vals, n) pair (see lower_local_call).
+            if let Some(Ty::List(e, n)) = ret.clone() {
+                let out_name = self.out_struct_name(key);
+                self.add_struct(
+                    &out_name,
+                    vec![
+                        ("vals".to_string(), Ty::List(e, n)),
+                        ("n".to_string(), Ty::I64),
+                    ],
+                )?;
+                let info = self.fn_info_mut(key);
+                info.out_struct = Some(out_name.clone());
+                info.ret_type = Some(Ty::Struct(out_name));
+                info.out_scheme = Some("list".to_string());
+                return Ok(());
+            }
+            let info = self.fn_info_mut(key);
+            info.out_scheme = Some("scalar".to_string());
+            info.ret_type = ret;
+            return Ok(());
+        }
+        Err(Refusal::new(
+            "4012",
+            format!("mixed result shapes for {}/{}", key.0, key.1),
+        ))
+    }
+
+    fn collect_result_shapes(&self, key: &FnKey) -> Vec<Shape> {
+        let mut shapes = Vec::new();
+        if let Some(clauses) = self.module.get_func(key) {
+            for cl in clauses {
+                let last = &cl.body[cl.body.len() - 1];
+                shapes.extend(self.result_shapes_of(last));
+            }
+        }
+        shapes
+    }
+
+    fn result_shapes_of(&self, node: &Node) -> Vec<Shape> {
+        match node {
+            Node::Tuple(items) => {
+                if !items.is_empty() {
+                    if let Node::Atom(a) = &items[0] {
+                        return vec![Shape::TupleAtom(a.clone(), items[1..].to_vec())];
+                    }
+                }
+                vec![Shape::TuplePlain(items.clone())]
+            }
+            Node::Atom(a) => vec![Shape::Atom(a.clone())],
+            Node::Case { clauses, .. } => {
+                let mut out = Vec::new();
+                for cl in clauses {
+                    out.extend(self.result_shapes_of(&cl.body[cl.body.len() - 1]));
+                }
+                out
+            }
+            Node::Begin { body } => self.result_shapes_of(&body[body.len() - 1]),
+            _ => vec![Shape::Scalar(node.clone())],
+        }
+    }
+
+    // ---------- input atom tables ----------
+
+}

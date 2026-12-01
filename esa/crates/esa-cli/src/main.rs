@@ -1,6 +1,16 @@
 //! esa CLI: translate one Erlang source file to SLA.
 //! Mirrors Python translator/erl2sla.py emit() + main().
+//!
+//! The whole run executes on a dedicated big-stack thread (G11
+//! Item 4): lowering evaluates main/0 on the calling thread too
+//! (@test replay, static tails), and deep-recursion programs
+//! (build(1000, []) is 1000 levels) overflow the default 8 MiB
+//! main-thread stack — measured 2026-12-01 18:2x CST. The size is
+//! esa-eval's EVAL_STACK_SIZE (8 GiB, shared with the trace
+//! thread); if the thread cannot spawn, fall back to the inline
+//! run (old behaviour).
 use esa_ast::Refusal;
+use esa_emit::EVAL_STACK_SIZE;
 use esa_emit::Translator;
 use esa_parser::parse_source;
 use std::env;
@@ -22,10 +32,21 @@ fn emit(src_path: &str, out_path: &str) -> Result<String, Refusal> {
 }
 
 fn main() {
+    let code = match std::thread::Builder::new()
+        .stack_size(EVAL_STACK_SIZE)
+        .spawn(real_main)
+    {
+        Ok(handle) => handle.join().unwrap_or(1),
+        Err(_) => real_main(),
+    };
+    exit(code);
+}
+
+fn real_main() -> i32 {
     let argv: Vec<String> = env::args().collect();
     if argv.len() < 2 {
         eprintln!("usage: esa <file.esa> [-o <file.sla>]");
-        exit(1);
+        return 1;
     }
     let src = argv[1].clone();
     let mut out: Option<String> = None;
@@ -36,7 +57,7 @@ fn main() {
             i += 2;
         } else {
             eprintln!("unknown option {}", argv[i]);
-            exit(1);
+            return 1;
         }
     }
     let out = match out {
@@ -49,10 +70,11 @@ fn main() {
     match emit(&src, &out) {
         Ok(_) => {
             println!("wrote {}", out);
+            0
         }
         Err(r) => {
             eprintln!("[ERLSA-{}] {}", r.code, r.msg);
-            exit(2);
+            2
         }
     }
 }

@@ -3,7 +3,7 @@
 //! (700-line file cap).
 use crate::expr::VEnv;
 use crate::{ Translator, Writer };
-use esa_ast::{ FnInfo, Node, Refusal, Ty, Val, Value };
+use esa_ast::{Code, FnInfo, Node, Refusal, Ty, Val, Value};
 use std::collections::HashMap;
 
 impl Translator {
@@ -127,7 +127,7 @@ impl Translator {
             let atoms = info.atom_codes.clone();
             let v = self.lower_expr(expr, env, w, Some(&atoms), None)?;
             self.bind_pattern(pat, &v, env, w, Some(&atoms))?;
-            let code = self.ret_code(&v, info)?;
+            let code = self.ret_code(&v, info, w)?;
             let code = self.mb_ret_wrap(info, &code);
             w.w(&format!("return {};", code));
             return Ok(());
@@ -138,13 +138,28 @@ impl Translator {
         Ok(())
     }
 
-    pub(crate) fn ret_code(&mut self, v: &Val, info: &FnInfo) -> Result<String, Refusal> {
+    pub(crate) fn ret_code(
+        &mut self,
+        v: &Val,
+        info: &FnInfo,
+        w: &mut Writer,
+    ) -> Result<String, Refusal> {
         let scheme = info.out_scheme.clone().unwrap_or_else(|| "scalar".to_string());
+        // G11 Item 5: a function ending in `Var = <list expr>`
+        // returns the out-struct, built from the bound pair.
+        if scheme == "list" {
+            return self.build_list_return_struct(v, info, w);
+        }
         if matches!(scheme.as_str(), "res" | "tagged" | "plain") {
             return Ok(v.code.as_str().to_string());
         }
         if scheme == "atom" {
             if let Some(Value::Atom(a)) = &v.statik {
+                // G11 Item 2: a boolean function renders true/false
+                // literally, not as atom codes.
+                if info.ret_type == Some(Ty::Bool) && (a == "true" || a == "false") {
+                    return Ok(a.clone());
+                }
                 if let Some((_, c)) = info.atom_codes.iter().find(|(n, _)| n == a) {
                     return Ok(c.to_string());
                 }
@@ -156,6 +171,78 @@ impl Translator {
             return Ok(self.coerce(v, &rt)?.code.as_str().to_string());
         }
         Ok(v.code.as_str().to_string())
+    }
+
+    /// Build the out-struct `{vals, n}` for a list-returning scalar
+    /// function (G11 Item 5) from a lowered (array, length) pair.
+    /// The array is ALWAYS copied into a fresh array of the out
+    /// size — never aliased. The source may be a temp holding
+    /// another call's out-struct (`.vals`): aliasing it would give
+    /// two owners of one array, and both temps dropping frees it
+    /// twice (measured 2026-12-01 18:26 CST: bubble/strcat/wordfreq
+    /// exe aborted rc=134 "double free or corruption"). A larger
+    /// source array, a non-list value, or an element-type mismatch
+    /// refuses loudly — never a panic, never a silent truncation.
+    pub(crate) fn build_list_return_struct(
+        &mut self,
+        v: &Val,
+        info: &FnInfo,
+        w: &mut Writer,
+    ) -> Result<String, Refusal> {
+        let out_name = info.out_struct.clone().ok_or_else(|| {
+            Refusal::new("4012", "list return without out struct".to_string())
+        })?;
+        let fields = self.struct_fields(&out_name)?;
+        let (vet, n) = match &fields[0].1 {
+            Ty::List(e, n) => ((**e).clone(), *n),
+            _ => {
+                return Err(Refusal::new(
+                    "4012",
+                    "list return struct has no list vals field".to_string(),
+                ))
+            }
+        };
+        let (arr, ln) = match &v.code {
+            Code::Pair(a, l) => (a.clone(), l.clone()),
+            _ => {
+                return Err(Refusal::new(
+                    "4012",
+                    "list return value is not an array pair".to_string(),
+                ))
+            }
+        };
+        let (vet2, m) = match &v.ty {
+            Ty::List(e, n) => ((**e).clone(), *n),
+            _ => {
+                return Err(Refusal::new(
+                    "4012",
+                    "list return value is not a list".to_string(),
+                ))
+            }
+        };
+        if vet2 != vet {
+            return Err(Refusal::new(
+                "4011",
+                "list return element type mismatch".to_string(),
+            ));
+        }
+        if m > n {
+            return Err(Refusal::new(
+                "4011",
+                "list return larger than out struct".to_string(),
+            ));
+        }
+        let tmp = self.tmp();
+        let zero = self.zero_lit(&vet);
+        let zeros: Vec<String> = (0..n).map(|_| zero.clone()).collect();
+        w.w(&format!("let {} = [{}];", tmp, zeros.join(", ")));
+        let idx = self.tmp();
+        w.w(&format!("let {} = 0;", idx));
+        w.open(&format!("while {} < {}", idx, ln));
+        w.w(&format!("{}[{}] = {}[{}];", tmp, idx, arr, idx));
+        w.w(&format!("{} = {} + 1;", idx, idx));
+        w.close_nosemi();
+        Ok(format!("{} {{ vals: {}, n: {} }}", out_name, tmp, ln))
     }
 
     pub(crate) fn lower_return_value(
@@ -182,6 +269,14 @@ impl Translator {
         }
         if let Node::Atom(a) = node {
             if matches!(scheme.as_str(), "tagged" | "atom") {
+                // G11 Item 2: a boolean function renders true/false
+                // literally, not as atom codes.
+                if scheme == "atom"
+                    && info.ret_type == Some(Ty::Bool)
+                    && (a == "true" || a == "false")
+                {
+                    return Ok(a.clone());
+                }
                 let code = info
                     .atom_codes
                     .iter()
@@ -198,13 +293,40 @@ impl Translator {
                 return Ok(code.to_string());
             }
         }
-        let want = self.ret_want(info);
+        // G11 Item 5: a list-returning function lowers its return
+        // expression against the list type (so literals are padded
+        // to the out size), then builds the out-struct from the
+        // resulting pair instead of coercing (which cannot turn a
+        // pair into a struct, and whose as_str() panicked).
+        let want = if scheme == "list" {
+            self.list_ret_want(info)
+        } else {
+            self.ret_want(info)
+        };
         let mut v = self.lower_expr(node, env, w, Some(&atoms), want.as_ref())?;
+        if scheme == "list" {
+            return self.build_list_return_struct(&v, info, w);
+        }
         if let Some(rt) = &info.ret_type {
             let rt = rt.clone();
             v = self.coerce(&v, &rt)?;
         }
         Ok(v.code.as_str().to_string())
+    }
+
+    /// The list type a list-returning function lowers its return
+    /// expression against: the element type and size of its
+    /// out-struct's vals field.
+    pub(crate) fn list_ret_want(&self, info: &FnInfo) -> Option<Ty> {
+        if info.out_scheme.as_deref() != Some("list") {
+            return None;
+        }
+        let out_name = info.out_struct.as_ref()?;
+        let fields = self.struct_fields(out_name).ok()?;
+        match &fields[0].1 {
+            Ty::List(e, n) => Some(Ty::List(e.clone(), *n)),
+            _ => None,
+        }
     }
 
     pub(crate) fn build_return_struct(

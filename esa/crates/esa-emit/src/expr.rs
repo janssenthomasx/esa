@@ -106,9 +106,22 @@ impl Translator {
                         ));
                     }
                 }
-                Err(Refusal::new(
-                    "4011",
-                    format!("atom {} has no code table here", name),
+                // G11 Item 2/5: an atom value with no local code
+                // table (e.g. an element of a list a function
+                // returns, like sentence()'s words) takes the
+                // GLOBAL atom code — the only numbering shared
+                // across functions (the actor-message precedent).
+                // Consumers compare it the same way: list-pattern
+                // literal heads and `==` both read the global
+                // code, so the value round-trips. A case pattern
+                // on a plain atom still uses the enclosing
+                // function's input table (known limitation, see
+                // RESULT-gate11.md).
+                let c = self.atom_code_global(name);
+                Ok(Val::new(
+                    Code::Str(c.to_string()),
+                    Ty::Atom,
+                    Some(atom(name)),
                 ))
             }
             Node::Var(v) => env
@@ -229,10 +242,15 @@ impl Translator {
             _ => unreachable!(),
         };
         if let Some(tail_node) = tail {
-            let tv = self
-                .ev
-                .ev(tail_node, &mut Env::new())
-                .map_err(|_| Refusal::new("4012", "non-static list tail".to_string()))?;
+            // G11 Item 3: a tail that is not statically evaluable is
+            // built at runtime (allocate, write the heads, while-copy
+            // the tail) instead of refusing 4012.
+            let tv = match self.ev.ev(tail_node, &mut Env::new()) {
+                Ok(tv) => tv,
+                Err(_) => {
+                    return self.lower_runtime_cons(items, tail_node, env, w, atoms, want);
+                }
+            };
             let mut head: Vec<Val> = Vec::new();
             for x in items {
                 head.push(self.lower_expr(x, env, w, atoms, None)?);
@@ -340,7 +358,6 @@ impl Translator {
             static_v,
         ))
     }
-
     pub(crate) fn lower_binop(
         &mut self,
         op: &str,
@@ -530,15 +547,21 @@ impl Translator {
         }
         if name == "length" {
             let v = self.lower_expr(&args[0], env, w, atoms, None)?;
-            if let Ty::List(_, n) = v.ty {
+            if matches!(v.ty, Ty::List(_, _)) {
                 let ln = match &v.code {
                     Code::Pair(_, ln) => ln.clone(),
                     _ => unreachable!(),
                 };
+                // G11 Item 5: the static value is only the true
+                // length when the length code is a plain integer
+                // literal; a runtime length (e.g. "t.n", "acc_len")
+                // must not claim a static value (the type size is
+                // the array size, not the runtime length).
+                let static_v = ln.parse::<i64>().ok().map(Value::Int);
                 return Ok(Val::new(
                     Code::Str(ln),
                     Ty::I64,
-                    Some(Value::Int(n as i64)),
+                    static_v,
                 ));
             }
             return Err(Refusal::new("4012", "length/1 on non-list".to_string()));

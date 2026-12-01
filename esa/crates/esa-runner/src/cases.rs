@@ -370,5 +370,22 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G11: +5 (49 -> 54). Cross-eval 4012 gaps, now implemented:
+    // accumulator return derivation (sum100k/nested), deep
+    // evaluator (strcat/bubble sizes), scalar list patterns +
+    // runtime cons + list-returning scalar fns
+    // (bubble/wordfreq). Rust baselines: the frozen Python
+    // translator refuses all five (4012) the same way the old
+    // Rust code did; each .esa is byte-identical to its cross/
+    // source (muse #26503: no reshaping).
+    for n in ["x_sum100k", "x_nested", "x_strcat", "x_bubble", "x_wordfreq"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

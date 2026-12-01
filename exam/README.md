@@ -350,3 +350,75 @@
   ③ 字面量变体的 path-[] 字段问题（顶层字面量模式产生 path
   为 [] 的字段，元组字面量调用点经 build_struct 发非法 SLA）
   留待后续门在布局层拒，本门不碰 build_struct。
+
+## G11（#26588，2026-12-01；通过——横评 5 个 4012 缺口
+簇收干净，见 RESULT-gate11.md）
+
+### 横评 5 例：累加器推导 + 标量 list 模式 + 运行时
+cons + 深求值器 + list 返回 out-struct（已完成并验证）
+
+- 根因：5 个横评程序在 2026-12-01 15:47 的横评中均被
+  4012 响亮拒绝（CROSS-esa.md）：x_sum100k/x_nested/
+  x_strcat——累加器基子句返裸参数 Acc，无字面量可定其
+  类型（`cannot render type Unknown`）；x_bubble——
+  `[B | pass([A | T])]` 把递归结果作 list 尾，struct
+  lowering 不支持以 list 尾作值；x_wordfreq——返回 list
+  的辅助函数 `add_all/2` 被当作 struct fn，要求 arity 1。
+  另两个子根因在 G11 探针中定位：p_build_list 在
+  `lower_return_value`（stmt.rs:207）PANIC（`Val.code
+  is not a plain string`）；atom `the` 无局部码表时
+  `lower_expr` 拒 4011；空 list trace 类型 `List(I64,0)`
+  与 atom 元素 join 后毒化 `add_all` 的 Acc 参数类型。
+- 修法：Item 1——retderive.rs 保守返回类型推导（只推非
+  list 返回，基子句返裸参数时从递归子句反推，不一致即
+  弃权响亮拒 4012；推导须与 trace 一致）；Item 2——
+  scalarpat.rs 标量 list 模式解构（多参数 list 模式函数
+  走 `(arr, len)` 表示，子句头读 `arr[j]`；atom 无局部码
+  表时取全局码；空 list trace 归一化为 `List(Unknown,0)`）；
+  Item 3——cons.rs 运行时 list cons（非静态尾分配新数组 +
+  while 复制，尺寸优先 `want`、其次静态类型尺寸，皆无仍拒
+  4012；非标量元素仍拒）；Item 4——求值器深度上限 200 →
+  200000，求值栈 8 GiB（trace 线程 + esa-cli 主线程）；
+  Item 5——list 返回的标量函数走 out-struct `{vals, n}`
+  （与 listrec 同约定），`build_list_return_struct` 恒复制
+  到全新数组、永不别名（修 double free）。
+- 尾视图缺陷（验证中发现并修复）：初版尾绑定 `(arr,
+  len-k)` 与参数数组共基址，递归时 `p1[0]` 仍读首元素——
+  实测 x_wordfreq exe `1` / `90`（BEAM `8` / `20`）、
+  x_bubble `935300`（BEAM `3299003`）。修法：
+  `emit_tail_copies` 在子句体开始时把尾物化为偏移复制
+  （新数组 + while 复制 `arr[k..]`），变量重绑定到新数组。
+  `bind.rs` 的 body 内 list 模式尾绑定本就是响亮拒 4012，
+  无同款 bug。约束①：catch-all 回退一字未动，全量复跑
+  match_depth PASS。
+- 考试例（新增 5 例）：x_sum100k（`sum_to(100000, 0)` →
+  5000050000）、x_nested（`outer(0, 0)` → 120000）、
+  x_strcat（`build(1000, [], 0)` → 长度 2000、字节和 %
+  100000 = 95000）、x_bubble（排序后 `wsum % 1000000007`
+  → 3299003）、x_wordfreq（distinct 8、the 20 次）。exam/
+  下 .esa 与 cross/ 源逐字节一致（`cmp` 已验），原生金样
+  取自 BEAM 输出。fail-after 已验：横评复跑 3（2026-12-01
+  18:32 CST）6/6 全程跑通、stdout 与 BEAM 逐字节一致；
+  esa-check 全量 5 例均 PASS。负例（新增 3 例）：
+  neg_deep_recursion（4012，非终止递归）、
+  neg_nested_list_head（4014，嵌套 list 模式 `[[H]|T]`）、
+  neg_cons_non_scalar（4012，头为 struct 值的运行时 cons）。
+- 基线来源：已审阅的 Rust 期望输出
+  （`esa/expected-rust/x_*.sla`），分叉原因：冻结 Python
+  翻译器不能表达这些形（累加器裸参数返回、list 模式
+  arity 2、运行时 cons、深 trace）。生成文本已逐字节审过：
+  x_sum100k 的 `sum_to(n: i64, acc: i64) -> i64`（基子句
+  `return acc`）；x_wordfreq 的 `member` 尾复制 t19 +
+  `x == p1[0]` 递归、`count_the` 守卫 `p0[0] == 1`（`the`
+  的全局码）；x_bubble 的 `pass` 尾复制 t8（`l[2..]`）+
+  两分支 cons；x_strcat 的 `BuildOut { vals: [i64; 2000],
+  n: i64 }`（基子句复制 acc → t1，递归子句 t3[0]=97、
+  t3[1]=98）。
+- 已知限制：① 尾复制是 O(n) 物化（每层递归复制整个尾；
+  未做 (arr, off, len) 三元偏移视图）；② Item 1 推导只
+  覆盖非 list 返回；③ Item 3 尺寸来源有限（优先 `want`、
+  其次静态类型尺寸，皆无仍拒 4012；非标量元素 cons 仍拒）；
+  ④ case 模式里的裸 atom 仍用 enclosing 函数的 input 表
+  （全局码回退只覆盖表达式位置）；⑤ @test 对 Bool 比较
+  断言的补全是 G11 的行为变化（dual 两例各 +2 行断言，
+  基线已同步重生成）。

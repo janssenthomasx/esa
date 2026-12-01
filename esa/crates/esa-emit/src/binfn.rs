@@ -27,10 +27,11 @@ impl Translator {
             .join(", ");
         out.open(&format!("fn {}({}) -> {}", key.0, sig, ret));
         for (ci, cl) in clauses.iter().enumerate() {
-            let (mut env, dual) = self.scalar_clause_env(key, info, cl, &names);
+            let (mut env, dual, tails) = self.scalar_clause_env(key, info, cl, &names)?;
             let conds = self.scalar_clause_conds(key, info, cl, &mut env, &dual, &names)?;
             let is_last = ci == clauses.len() - 1;
             if conds.is_empty() && is_last {
+                self.emit_tail_copies(&tails, &mut env, out);
                 self.lower_body(&cl.body, &mut env.clone(), out, info, &dual)?;
             } else {
                 out.open(&format!(
@@ -41,6 +42,7 @@ impl Translator {
                         conds.join(" && ")
                     }
                 ));
+                self.emit_tail_copies(&tails, &mut env, out);
                 self.lower_body(&cl.body, &mut env.clone(), out, info, &dual)?;
                 out.close();
             }

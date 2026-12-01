@@ -1,0 +1,9 @@
+-module(neg_deep_recursion).
+-export([main/0]).
+
+%% G11: non-terminating recursion must refuse 4012 at the evaluator
+%% depth cap (200000), not hang and not crash.
+loop() -> loop().
+
+main() ->
+    loop().

@@ -119,7 +119,7 @@ impl Translator {
         };
         out.open(&format!("fn {}({}) -> {}", key.0, params.join(", "), ret));
         for (ci, cl) in clauses.iter().enumerate() {
-            let (mut env, dual) = self.scalar_clause_env(key, info, cl, &names);
+            let (mut env, dual, tails) = self.scalar_clause_env(key, info, cl, &names)?;
             for j in &pid_idx {
                 if let Node::Var(v) = &cl.args[*j] {
                     env.remove(v);
@@ -128,6 +128,7 @@ impl Translator {
             let conds = self.scalar_clause_conds(key, info, cl, &mut env, &dual, &names)?;
             let is_last = ci == clauses.len() - 1;
             if conds.is_empty() && is_last {
+                self.emit_tail_copies(&tails, &mut env, out);
                 self.lower_actor_client_body(&cl.body, &mut env, out, info)?;
             } else {
                 out.open(&format!(
@@ -138,6 +139,7 @@ impl Translator {
                         conds.join(" && ")
                     }
                 ));
+                self.emit_tail_copies(&tails, &mut env, out);
                 self.lower_actor_client_body(&cl.body, &mut env, out, info)?;
                 out.close();
             }

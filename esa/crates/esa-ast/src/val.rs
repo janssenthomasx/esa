@@ -141,7 +141,9 @@ pub struct FnInfo {
     /// param idx -> "is_integer" / "is_float" (dual params).
     pub is_int_param: Vec<(usize, String)>,
     pub actor: bool,
-    /// out_scheme: "atom" | "res" | "tagged" | "plain" | "scalar".
+    /// out_scheme: "atom" | "res" | "tagged" | "plain" | "scalar" |
+    /// "list" (a scalar function returning a list via the out-struct
+    /// {vals, n}, G11 Item 5).
     pub out_scheme: Option<String>,
     /// Input-atom codes (call sites + case patterns share codes).
     pub input_atom_codes: Vec<(String, i64)>,

@@ -62,6 +62,10 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_tagless_literal.esa -> ERLSA-4011
 - neg_tagless_empty_list.esa -> ERLSA-4011
 
+- neg_deep_recursion.esa -> ERLSA-4012
+- neg_nested_list_head.esa -> ERLSA-4014
+- neg_cons_non_scalar.esa -> ERLSA-4012
+
 Batch 2 notes (2026-11-30):
 - neg_record_field: record field access `P#person.name` (constructor
   `-record(person, {name})` in the same module). The parser refuses any
@@ -219,3 +223,8 @@ Gate 10 notes (2026-12-01, #26524):
 - neg_tagless_fallback: tag-less guarded clause (`{X, Y} when X =:= 0`) + scalar call site -> 4011. The other_tag fallback (zeroed fields) would spuriously match the guard clause instead of the catch-all; the old code emitted it silently (exe gave 1, native golden 0). No native golden file (refusal case; Erlang itself prints 0).
 - neg_tagless_literal: literal clause `describe(0)` (LitEq(f0, 0), no Tag condition) + scalar call site -> 4011. Same root cause, exercises the LitEq zero-satisfiability path. No native golden file (refusal case; Erlang itself prints 9).
 - neg_tagless_empty_list: the [] clause shape from the G4 L7 note. A bare [] pattern mixed with tuple patterns is refused 4011 at layout (type conflict List vs TupleVal), before any fallback is emitted; pre-existing behaviour, locked in here. No native golden file (refusal case; Erlang itself prints empty / 6 / 0).
+
+Gate 11 notes (2026-12-01, #26588):
+- neg_deep_recursion: non-terminating recursion `loop() -> loop().` -> 4012 at the evaluator depth cap (200000 levels, G11 Item 4). The evaluator refuses instead of overflowing the stack; a terminating 100001-level recursion (x_sum100k) passes, so the cap is a safety bound, not a coverage limit. No native golden file (refusal case; Erlang itself loops forever).
+- neg_nested_list_head: nested list pattern `[[H]|T]` -> 4014. A list pattern whose head item is itself a list pattern is outside the scalar-pattern subset (G11 Item 2 covers one-level [H|T] only). No native golden file (refusal case; Erlang itself prints 1).
+- neg_cons_non_scalar: runtime cons whose head is a struct value (`[make(N)|Acc]` where make/1 returns a tuple) -> 4012. G11 Item 3 runtime cons only materialises scalar-element lists; struct-element cons stays refused. No native golden file (refusal case; Erlang itself prints [{1,1},{2,2},{3,3}]).

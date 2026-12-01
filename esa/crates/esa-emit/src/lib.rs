@@ -1,10 +1,11 @@
 //! esa-emit: the Translator (Erlang AST -> SLA text).
 //! Mirrors Python Translator in translator/erl2sla.py.
-use esa_ast::value::Env;
 use esa_ast::{
     Code, Field, FnInfo, FnKey, Module, Node, Refusal, Ty, Val, Value,
 };
+use esa_eval::eval::run_main_trace;
 use esa_eval::eval::TraceEntry;
+pub use esa_eval::eval::EVAL_STACK_SIZE;
 use esa_eval::Evaluator;
 
 pub mod actor;
@@ -18,14 +19,20 @@ pub mod binfn;
 pub mod bind;
 pub mod call;
 pub mod case;
+pub mod cons;
 pub mod expr;
 pub mod fnlower;
 pub mod forms;
+pub mod kind;
 pub mod layout;
 pub mod listrec;
 pub mod lists;
+pub mod lit;
 pub mod maintest;
+pub mod outlayout;
 pub mod print;
+pub mod retderive;
+pub mod scalarpat;
 pub mod stmt;
 pub mod structfn;
 pub mod testassert;
@@ -263,90 +270,17 @@ impl Translator {
         Ok(())
     }
 
-    fn detect_kind(&self, key: &FnKey, clauses: &[esa_ast::FnClause]) -> String {
-        let (name, _arity) = key;
-        if name == "main" {
-            return "main".to_string();
-        }
-        let flat: Vec<&Node> = clauses
-            .iter()
-            .flat_map(|c| c.args.iter())
-            .collect();
-        if flat.iter().any(|p| matches!(p, Node::Bin { .. })) {
-            return "binmatch".to_string();
-        }
-        if flat
-            .iter()
-            .any(|p| matches!(p, Node::Tuple(_) | Node::List { .. }))
-        {
-            if clauses.len() == 2
-                && clauses[0].args.len() == 1
-                && matches!(&clauses[0].args[0], Node::List { items, tail: None } if items.is_empty())
-                && matches!(&clauses[1].args[0], Node::List { tail: Some(_), .. })
-            {
-                return "listrec".to_string();
-            }
-            return "struct".to_string();
-        }
-        // body is a binary construction?
-        for c in clauses {
-            for e in &c.body {
-                if matches!(e, Node::Bin { .. }) {
-                    return "binctor".to_string();
-                }
-            }
-        }
-        if self.is_actor_client(clauses) {
-            return "actor_client".to_string();
-        }
-        if self.is_actor_server(clauses) {
-            return "actor_server".to_string();
-        }
-        "scalar".to_string()
-    }
-
-    fn is_actor_server(&self, clauses: &[esa_ast::FnClause]) -> bool {
-        for c in clauses {
-            for e in &c.body {
-                if matches!(e, Node::Receive { .. }) {
-                    return true;
-                }
-            }
-        }
-        false
-    }
-
-    fn is_actor_client(&self, clauses: &[esa_ast::FnClause]) -> bool {
-        for c in clauses {
-            let mut arg_vars = Vec::new();
-            for a in &c.args {
-                if let Node::Var(v) = a {
-                    arg_vars.push(v.clone());
-                }
-            }
-            for e in &c.body {
-                if let Node::Send { to, .. } = e {
-                    if let Node::Var(v) = &**to {
-                        if arg_vars.contains(v) {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
-        false
-    }
-
     fn infer_params(&mut self) -> Result<(), Refusal> {
         // Trace-driven typing: run main/0 with the evaluator and record
         // the runtime types of every call. Keep whatever was traced
         // before a failure (the trace lives on the evaluator object).
         let main_key: FnKey = ("main".to_string(), 0);
         if let Some(clauses) = self.module.get_func(&main_key).cloned() {
-            let mut ev = Evaluator::new(self.module.clone());
-            let mut env = Env::new();
-            let _ = ev.ev_body(&clauses[0].body, &mut env);
-            self.trace = ev.trace;
+            // G11 Item 4: the trace evaluation runs on a dedicated
+            // 1 GiB-stack thread (run_main_trace), so deep-recursion
+            // programs complete their trace instead of stopping at
+            // the old 200-level cap with a partial trace.
+            self.trace = run_main_trace(self.module.clone(), &clauses[0].body);
         }
         // G4 item 3: functions referenced only via `fun name/arity`
         // have no direct call sites, hence no trace entry. Mark them
@@ -487,6 +421,17 @@ impl Translator {
             self.fn_info_mut(key).param_types.push(t);
         }
         self.derive_output_layout(key)?;
+        // G11 Item 1: if the trace return is Unknown (deep recursion
+        // truncated the trace), derive the scalar return type from
+        // the clause structure. List/non-scalar results are never
+        // derived here — only the trace can size them (Item 4).
+        let ret_unknown =
+            matches!(self.fn_info(key).ret_type, None | Some(Ty::Unknown));
+        if ret_unknown {
+            if let Some(t) = self.derive_scalar_ret(key) {
+                self.fn_info_mut(key).ret_type = Some(t);
+            }
+        }
         if self.fn_info(key).ret_type.is_none() {
             self.fn_info_mut(key).ret_type = Some(tr_ret);
         }

@@ -4,8 +4,8 @@
 //! _lower_return/_lower_guard/_lower_case_* helpers).
 use crate::expr::VEnv;
 use crate::{ node_children, Translator, Writer };
-use esa_ast::{ Code, FnClause, FnInfo, FnKey, Node, Refusal, Ty, Val };
-use esa_ast::ty::{ float_lit, sla_type };
+use esa_ast::{ FnClause, FnInfo, FnKey, Node, Refusal, Ty };
+use esa_ast::ty::sla_type;
 use std::collections::{ HashMap };
 
 const SLA_KEYWORDS: &[&str] = &[
@@ -289,10 +289,11 @@ impl Translator {
             .join(", ");
         out.open(&format!("fn {}({}) -> {}", key.0, sig, ret));
         for (ci, cl) in clauses.iter().enumerate() {
-            let (mut env, dual) = self.scalar_clause_env(key, info, cl, &names);
+            let (mut env, dual, tails) = self.scalar_clause_env(key, info, cl, &names)?;
             let conds = self.scalar_clause_conds(key, info, cl, &mut env, &dual, &names)?;
             let is_last = ci == clauses.len() - 1;
             if conds.is_empty() && is_last {
+                self.emit_tail_copies(&tails, &mut env, out);
                 self.lower_body(&cl.body, &mut env.clone(), out, info, &dual)?;
             } else {
                 out.open(&format!(
@@ -303,6 +304,7 @@ impl Translator {
                         conds.join(" && ")
                     }
                 ));
+                self.emit_tail_copies(&tails, &mut env, out);
                 self.lower_body(&cl.body, &mut env.clone(), out, info, &dual)?;
                 out.close();
             }
@@ -319,136 +321,6 @@ impl Translator {
         out.close_nosemi();
         out.w("");
         Ok(())
-    }
-
-    pub(crate) fn scalar_clause_env(
-        &self,
-        _key: &FnKey,
-        info: &FnInfo,
-        cl: &FnClause,
-        names: &[String],
-    ) -> (VEnv, HashMap<String, String>) {
-        let mut env: VEnv = HashMap::new();
-        let mut dual: HashMap<String, String> = HashMap::new();
-        for (j, p) in cl.args.iter().enumerate() {
-            let nm = &names[j];
-            if info.is_int_param(j).is_some() {
-                let var_name = match p {
-                    Node::Var(v) => v.clone(),
-                    _ => nm.clone(),
-                };
-                dual.insert(var_name, format!("is_{}", nm));
-                if let Node::Var(v) = p {
-                    if v != "_" {
-                        // G9 (L8): the value slot is chosen by THIS
-                        // clause's own type guard, not by the last
-                        // guard in the function (the old code read
-                        // the global last guard, so a float clause
-                        // read the i64 slot). A clause with no type
-                        // guard on the var leaves it unbound here;
-                        // any use is then refused 4011 as unbound.
-                        match Self::clause_dual_kind(cl, v) {
-                            Some("is_integer") => {
-                                env.insert(
-                                    v.clone(),
-                                    Val::new(
-                                        Code::Str(Self::dual_int_name(nm)),
-                                        Ty::I64,
-                                        None,
-                                    ),
-                                );
-                            }
-                            Some("is_float") => {
-                                env.insert(
-                                    v.clone(),
-                                    Val::new(
-                                        Code::Str(Self::dual_float_name(nm)),
-                                        Ty::F64,
-                                        None,
-                                    ),
-                                );
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-                continue;
-            }
-            let t = info
-                .param_types
-                .get(j)
-                .cloned()
-                .unwrap_or(Ty::I64);
-            if let Node::Var(v) = p {
-                if v != "_" {
-                    // D2 (G8): a list parameter is bound as the
-                    // (array, length) pair its two SLA parameters
-                    // carry, so case-on-list / lists:sum / length see
-                    // a proper list value.
-                    // D1 (G8): a tagged-tuple parameter is bound as
-                    // the (tag, payload) pair, so case-on-tuple sees
-                    // a proper tagged value.
-                    let val = match &t {
-                        Ty::List(_, _) => Val::new(
-                            Code::Pair(nm.clone(), Self::list_len_name(nm)),
-                            t.clone(),
-                            None,
-                        ),
-                        Ty::TupleVal(ts)
-                            if ts.len() == 2 && ts[0] == Ty::Atom =>
-                        {
-                            Val::new(
-                                Code::Pair(
-                                    Self::tuple_tag_name(nm),
-                                    Self::tuple_val_name(nm),
-                                ),
-                                t.clone(),
-                                None,
-                            )
-                        }
-                        _ => Val::new(Code::Str(nm.clone()), t.clone(), None),
-                    };
-                    env.insert(v.clone(), val);
-                }
-            }
-        }
-        (env, dual)
-    }
-
-    pub(crate) fn scalar_clause_conds(
-        &mut self,
-        _key: &FnKey,
-        info: &FnInfo,
-        cl: &FnClause,
-        env: &mut VEnv,
-        dual: &HashMap<String, String>,
-        names: &[String],
-    ) -> Result<Vec<String>, Refusal> {
-        let mut conds: Vec<String> = Vec::new();
-        for (j, p) in cl.args.iter().enumerate() {
-            let nm = &names[j];
-            match p {
-                Node::Var(_) => {}
-                Node::Int(n) => conds.push(format!("{} == {}", nm, n)),
-                Node::Float(f) => conds.push(format!("{} == {}", nm, float_lit(*f))),
-                Node::Atom(a) => {
-                    let code = self.input_atom_code_pub(info, a);
-                    conds.push(format!("{} == {}", nm, code));
-                }
-                _ => {
-                    return Err(Refusal::new(
-                        "4014",
-                        "unsupported scalar pattern".to_string(),
-                    ));
-                }
-            }
-        }
-        if let Some(guard) = &cl.guard {
-            for t in guard {
-                conds.push(self.lower_guard(t, env, dual)?);
-            }
-        }
-        Ok(conds)
     }
 
     pub(crate) fn input_atom_code_pub(&self, info: &FnInfo, atom_name: &str) -> i64 {
@@ -528,8 +400,25 @@ impl Translator {
             }
             let mut w2 = Writer::new();
             let mut l = self.lower_expr(l, env, &mut w2, None, None)?;
+            // G11: an operand that emits statements (a runtime cons,
+            // a list-returning call, lists:sum, ...) cannot live in
+            // a guard — this scratch writer is discarded, so the
+            // statements would vanish and the value would dangle.
+            // Refuse loudly instead of emitting broken SLA.
+            if !w2.lines.is_empty() {
+                return Err(Refusal::new(
+                    "4012",
+                    "statement-emitting expression in guard".to_string(),
+                ));
+            }
             let mut w3 = Writer::new();
             let mut r = self.lower_expr(r, env, &mut w3, None, None)?;
+            if !w3.lines.is_empty() {
+                return Err(Refusal::new(
+                    "4012",
+                    "statement-emitting expression in guard".to_string(),
+                ));
+            }
             if matches!(l.ty, Ty::I64 | Ty::F64) && matches!(r.ty, Ty::I64 | Ty::F64) {
                 let t = if l.ty == Ty::F64 || r.ty == Ty::F64 {
                     Ty::F64

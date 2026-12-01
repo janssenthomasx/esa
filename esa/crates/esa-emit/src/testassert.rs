@@ -94,6 +94,19 @@ impl Translator {
                 Ok(())
             }
             Value::Atom(a) => {
+                // G11 Item 2: a Bool-typed value holding true/false
+                // asserts against the literal, not the atom code
+                // (a bool-returning function renders true/false).
+                if v.ty == Ty::Bool && (a == "true" || a == "false") {
+                    *counter += 1;
+                    w.w(&format!(
+                        "if {} != {} {{ panic({}); }};",
+                        v.code.as_str(),
+                        a,
+                        counter
+                    ));
+                    return Ok(());
+                }
                 let key: Option<FnKey> = match node {
                     Node::Call { name, args, .. } => Some((name.clone(), args.len())),
                     _ => None,

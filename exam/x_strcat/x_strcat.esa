@@ -1,0 +1,12 @@
+-module(x_strcat).
+-export([main/0]).
+
+%% CROSS-5: "ab" x 1000 by consing (97, 98); length 2000,
+%% byte sum rem 100000 = 95000.
+build(0, Acc) -> Acc;
+build(N, Acc) -> build(N - 1, [97, 98 | Acc]).
+
+main() ->
+    S = build(1000, []),
+    io:format("~p~n", [length(S)]),
+    io:format("~p~n", [lists:sum(S) rem 100000]).
