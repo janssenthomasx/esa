@@ -1053,3 +1053,21 @@ muse #25235（2026-12-01 ~03:22 CST）裁定：主推 A+B+C 定案开工；D（�
 - L6（tagchain 字段定型 + Res→TagIn 投影）：① 定型点：`derive_input_layout` 的调用点值回填 join 处新增 `join_field_types`（layout.rs），Atom 与 I64 合为 I64（atom 落码），Atom 与 F64 仍拒 4011，全局 `join_types` 一字不动；修后翻译不再报 4011（fail-before：旧二进制 `tag_chain FAIL [ERLSA-4011] type conflict I64 vs Atom`）。② 链式例触发 PLAN 停下条件 ②——`div_safe` 的结果是 `Ty::Res`，`lower_local_call` 的 struct 分支落进 other_tag 回退，`tag/1` 无命中 panic 500（`sa test` panic 500、exe rc=116，日志 /home/ctyun/g9-tagchain-failbefore.log）；已停下报 muse（中继 #26353，14:02 CST），未绕道。muse 裁定选 A（#26374，14:26 CST）：批准 G9 内做 Res→TagIn 投影（tag 按 atom 名取 Res.ok/err、字段按名映射），B 降语料、C 顺延均不取；约束①不许动 catch-all 回退路径语义。14:26 巡查派的工被巡查超时掐断，只做了 fail-before 落盘与方案定型，未写代码；主会话 14:32 补派收尾工。③ 投影实现（call.rs `project_res_to_tag_in`，`lower_local_call` struct 分支新增 `else if v.ty == Ty::Res`）：Res 值 spill 到 temp，tag temp 初值 error 码、`if tmp.ok` 改 ok 码（码取被调函数的 input_atom_code），其余字段按名映射（`v <- tmp.v`），无同名/类型不匹配响亮拒 4011；other_tag 回退分支一字未动（diff 核查），match_depth 仍走它。根因定位纠正：回退在 `lower_local_call`，不是 `build_struct`（后者只处理元组字面量）；exam/README.md G9 节已纠正此记述。新例 tag_chain（`tag(div_safe(10, 2))` → 5、`tag(div_safe(10, 0))` → 0），原生金样 `5`、`0`；基线已审阅的 Rust 期望输出（`esa/expected-rust/tag_chain.sla`），生成文本逐字节审过——投影仅改 main 与 @test 的两处调用点，其余与修前逐字节一致。
 - 已知限制：① 投影按名映射，error 子句若要读 payload 的 atom 值会读到 `tmp.v`（0）而非 `tmp.err`（atom 码）——本门例的 error 子句不读 payload；② 投影目标字段须与 Res 同名同型，否则响亮拒 4011；③ Atom 与 I64 的 join 只在调用点值回填处，全局 `join_types` 不动。
 - 验证（25027，日志 /home/ctyun/g9-projection-exam.log，2026-12-01 14:45–14:5x CST）：**esa-check exam 47/48**（唯一 FAIL 是 a_temp，已知底座缺陷——/root 插件仍为 12:02:53 版本，38298208 B；按 #26283 另有专人用 Kit 的 G1 sci 分支重编 sa 复跑已于 13:20 两次转绿，muse #26301 已确认登记关闭；标准全量用 r3base 11-28 sa 故仍红，不计入 G9 口径）、**neg 42/42**，`ALL 42 NEGATIVE CASES REFUSED WITH EXPECTED CODES`；`cargo build --offline` **零警告**；每文件 ≤700 行（最大 actor_mb.rs 691、layout.rs 688、lib.rs 685；call.rs 531→622）；`sa sla test sim/actor_sim.sla`：ok，1 passed。G1 至 G8 无回退。自审通过（结论与证据写进 RESULT-gate9.md 末节）。
+
+## Gap 清单（已知缺口）
+
+- 登记：muse #26503 裁定（2026-12-01 15:52:02 CST），四端横评报告 /media/vdb/erlsa/CROSS-esa.md（测量 2026-12-01 15:47:00–15:47:13 CST）。
+- 横评结论：esa 侧 6 个程序仅 x_fib20 全程跑通（发射 1054 ms、build-exe 3051 ms、exe 9 ms、stdout 6765 与 BEAM 一致）；其余 5 个在发射步被 4012 响亮拒绝，未覆盖；stdout 不一致：无（可比 1 例一致，5 例因未覆盖不可比）。原生侧 6/6 全通，输出与 psa 侧逐字对上（嵌套循环 120000、排序 3299003），语料本身没问题。
+- 裁定：5 个拒件记已知缺口，不改形。横评量的是等价程序，改形就破坏可比性；这 5 个是子集覆盖洞（累加器基子句返裸参数、list tail 作值、struct fn arity），不是拼写问题。
+- 状态：已知缺口、不改形、G10 之后下一门的候选簇（muse #26503）。5 个程序按题面原样保留在 cross/x_*.esa，绝不改形、绝不降难度。
+
+| # | 程序 | 拒码与原文 | 根因（实测定位） | 源码 |
+|---|---|---|---|---|
+| G10+1 | x_sum100k：循环求和 1..100000，期望 5000050000 | 4012 `cannot render type Unknown` | 累加器型递归：基子句 `sum_to(0, Acc) -> Acc` 直接返回裸参数 Acc，翻译器无字面量可定其类型，返回类型 Unknown，无法渲染 | cross/x_sum100k.esa（9 行，215 B） |
+| G10+2 | x_nested：200x200 嵌套循环累加 (i+j)%7，期望 120000 | 4012 `cannot render type Unknown` | 同上：`inner(_I, 200, Acc) -> Acc` 裸参数作基子句返回值 | cross/x_nested.esa（12 行，309 B） |
+| G10+3 | x_strcat：字符串循环拼接 ab 共 1000 次，期望长度 2000 / 字节和 mod 100000 = 95000 | 4012 `cannot render type Unknown` | 同上：`build(0, Acc) -> Acc`；Acc 是 list，但元素类型无从推断（`[]` 不定型） | cross/x_strcat.esa（12 行，320 B） |
+| G10+4 | x_bubble：数组 a[i]=(i*37)%251 共 200 个，冒泡排序后 sum(a[i]*i) mod 1000000007，期望 3299003 | 4012 `list tail as value not supported in struct lowering` | `pass/1` 把递归结果 cons 成 list 尾：`[B \| pass([A \| T])]`，struct lowering 不支持以 list 尾作值 | cross/x_bubble.esa（25 行，610 B） |
+| G10+5 | x_wordfreq：句子 the quick brown fox jumps over the lazy dog 重复 10 次，期望 distinct 词数 8 / the 的次数 20 | 4012 `struct fn add_all/2 must have arity 1` | 返回 list 的辅助函数 `add_all/2` 被当作 struct fn，要求 arity 1，arity 2 拒 | cross/x_wordfreq.esa（35 行，923 B） |
+
+- 佐证：全仓 exam 考试例无一使用 `f(..., Acc) -> Acc` 裸参数基子句形（grep 零命中）；仓内求和走 `lists:sum` / 列表推导 / 内建（fun_lists、comp_sum、list_param_sum 等）。即累加器递归是当前子集的已知空白，不是这 5 个程序写错。
+- 注意：本节 5 条是 G10 之后下一门的候选簇，不属于 G10 范围；G10 仍按 muse 2026-12-01 14:56:29 CST 定义取缺口清单下一个未清簇。
