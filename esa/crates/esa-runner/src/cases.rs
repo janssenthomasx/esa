@@ -308,5 +308,19 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G7 item C: +3 (39 -> 42). Non-trap abnormal exit kills main:
+    // the linked worker's exit(boom) ends main with the reason code
+    // printed (ruling A); trap and normal-exit controls keep native
+    // goldens. Rust baselines: the frozen Python translator has no
+    // mailbox model (link/monitor/trap_exit are all refused there).
+    for n in ["kill_boom", "trap_boom", "link_normal"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

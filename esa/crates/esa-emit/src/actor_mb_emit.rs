@@ -326,9 +326,14 @@ impl Translator {
                         exit_tag, pidcode, r
                     ));
                 } else {
+                    // G7 item C: a non-trapping link whose worker dies
+                    // abnormally kills main with the same reason: print
+                    // the reason code (sim's own format, ruling A) and
+                    // end main at once (exe rc=0, runner requirement).
                     let normal = self.atom_code_global("normal");
                     w.open(&format!("if {}.reason != {}", r, normal));
-                    w.w(&format!("panic({});", crate::actor_mb::SIM_PANIC));
+                    w.w(&format!("println(\"killed: {{}}\", {}.reason);", r));
+                    w.w("return 0;");
                     w.close();
                 }
             }

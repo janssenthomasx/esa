@@ -1,0 +1,19 @@
+-module(trap_boom).
+-export([main/0]).
+
+%% G7-C trap_boom：trap 对照——link + trap，worker exit(boom)，
+%% main 收到 {'EXIT', W, boom} 继续跑（原生金样）。
+srv() ->
+    receive
+        {boom, _From} -> exit(boom)
+    end.
+
+main() ->
+    process_flag(trap_exit, true),
+    W = spawn(fun() -> srv() end),
+    link(W),
+    W ! {boom, self()},
+    receive {'EXIT', W, boom} -> io:format("exit-boom~n", []);
+            {'EXIT', W, _R} -> io:format("exit-other~n", [])
+    end,
+    io:format("done~n", []).

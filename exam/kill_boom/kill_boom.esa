@@ -1,0 +1,17 @@
+-module(kill_boom).
+-export([main/0]).
+
+%% G7-C kill_boom：link + worker exit(boom)，main 不 trap，
+%% 信号到 main 时 main 被同原因杀死：sim 打印 killed: <原因码>
+%% 后结束 main（裁定 A，golden 记 sim 输出；原生参照：退出码 1、
+%% init 行，记为 documented deviation）。send 后的语句不跑。
+srv() ->
+    receive
+        {boom, _From} -> exit(boom)
+    end.
+
+main() ->
+    W = spawn(fun() -> srv() end),
+    link(W),
+    W ! {boom, self()},
+    io:format("should-not-print~n", []).

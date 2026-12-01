@@ -974,3 +974,64 @@ muse #25235（2026-12-01 ~03:22 CST）裁定：主推 A+B+C 定案开工；D（�
   PASS、neg 41/41 拒码正确，ALL CHECKS PASS，FAIL 0（nohup
   /home/ctyun/g7-b-full3.log）。每文件 ≤700 行（最大 actor_mb.rs 687，
   lib.rs 683，actor_mb_emit.rs 611）。
+
+### C：非 trap 异常退出杀死 main（2026-12-01 ~07:00–08:15 CST）
+
+- 裁定（muse #25367）：A 案——杀死例用 sim 自定格式打印原因码、
+  golden 记 sim 输出，RESULT 注明原生参照（退出码 1、init 行）
+  为 documented deviation。放行（muse #25390，06:45:44）：
+  在盒上原树建 g7-c 分支干，不需要从别处取回（此前一工在本地
+  VM 里 git fetch 6300521 触发执行风险检查被拦，按用户 13:41
+  规矩问 muse #25386 后获放行）。
+- 设计：唯一改动点 `emit_mb_exit_propagation`
+  （esa-emit/src/actor_mb_emit.rs，~326 行；lower_mb_send 与 A
+  的 wait loop 共用该 helper，一次改动全覆盖）：非 trap 异常
+  分支 `panic(3001)` 改为 `println!("killed: {}", <r>.reason)`
+  + `return 0;`（main 立即结束，后续语句不跑；exe rc=0，
+  runner 才放过）。trap 分支、normal 分支、DOWN 入队一字不动。
+  原因码为 i64 atom 码（合裁定 A“打印原因码”）；`println("...",
+  args)` 支持 Rust 式 `{}` 占位（基线有先例）；main 返回 i32，
+  `return 0;` 合法（trap_exit.sla 有先例）。
+- 考试例（新增 3 例）：kill_boom（link + worker `exit(boom)`，
+  main 被杀，只出 `killed: 1`，末尾另有 `should-not-print`
+  证明 main 已死）、trap_boom（trap 对照，收 `{'EXIT', W,
+  boom}` 继续跑，原生金样 `exit-boom/done`）、link_normal
+  （normal 对照，link + 正常退出不受影响，原生金样
+  `work-done/done`）。负例无新增形状：C 不引入新拒构形；
+  `exit/1` 直接写 main 已拒 4009（既有 neg_exit，实测确认）。
+  原因码→atom 映射（按文件翻译顺序确定）：kill_boom boom=1、
+  normal=2；trap_boom boom=1（EXIT tag=2）；link_normal
+  normal=2（done tag=3）。
+- 原生参照实测（2026-12-01 07:11–07:16 CST，见 RESULT-gate7.md）：
+  平铺 `-s kill_boom main` 下 main 未被杀（打印
+  should-not-print 后 VM 挂起至超时）——实测证明 `-s` 求值进程
+  trap=true（self=<0.9.0>，trap=true），exit 信号变 mailbox
+  消息，是 `-s` 测量 artifact，非语义反例；阻塞变体与立即退
+  出/ack 后退出三探针同理；driver 证明（spawn_link 后 monitor）：
+  `main died: boom`，rc=0——普通进程确被杀死；`-s` 进程内直接
+  `exit(boom)`：VM 退出 rc=1，stdout `{"init terminating in
+  do_boot",boom}`——即裁定 A 说的“退出码 1、init 行”。
+- 影响面核实：旧基线无 `reason != <normal>` 形
+  （esa/expected-rust 与 esa/py-baseline 全 grep 无命中），
+  含 `panic(3001)` 的 15 个基线皆为邮箱溢出守卫与无匹配
+  receive 诊断，与退出传播无关——C 改动不碰任何旧基线。
+- rebase（B 先落地 d6fdcf0 后）：g7-c 基底 6300521 → rebase 到
+  master d6fdcf0，快进（C 在 g7-c 上尚无提交，先 stash WIP 再
+  rebase 再 pop）；唯一冲突 cases.rs（B 与 C 在同一锚点各加一
+  个 loop），手工合入：保留 B 的 client 循环，其后追加 C 的
+  kill 循环（39→42）；actor_mb_emit.rs 与 README 自动合入
+  （B 的 MbRet struct + mb_caller_var 与 C 的 killed 分支共存，
+  已核）。rebase 后 3 个 C 基线失效：diff 仅 B 的 MbRet
+  struct 5 行（与 G6 前例同款），已重生成并逐字节复核（各 +50
+  字节），再跑 3 例全过。
+- 验证（25027）：rebase 前（6300521+C，nohup
+  /home/ctyun/g7-c-fullcheck.log）exam 40/40 PASS、neg 40/40，
+  ALL CHECKS PASS；rebase 后（d6fdcf0+C，cargo build --offline
+  零警告，nohup /home/ctyun/g7-c-build3.log +
+  /home/ctyun/g7-c-fullcheck3.log）**esa-check exam 42/42
+  PASS、neg 41/41 拒码正确，ALL CHECKS PASS**；`sa sla test
+  sim/actor_sim.sla`：ok，1 passed；每文件 ≤700 行（最大
+  actor_mb.rs 687）。教训：`esa-check exam neg` 只跑 neg
+  （末位参数定模式），正负例须分两次跑；手动 `sa sla test`
+  须 `SA_PLUGIN_DEV=1` 且 PATH 含 /tools/zig，否则报
+  unknown command / zig cc 找不到。

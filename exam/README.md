@@ -133,3 +133,57 @@
   link/monitor 只在 main 直线代码内；receive 子句内绑定不
   外泄（与 case 同款）。
 - 负例 38 → 40，见 neg/EXPECTED.md「Gate 6 notes」。
+
+## G7（#25235，2026-12-01）
+
+### A：main 侧 receive-after 真等待（已落地，提交 6300521）
+
+- 详见 PROGRESS.md「G7」A 节：main 侧 after 真等待（K=100），考试集
+  35 → 37（+main_after_wait、main_after_inf）。
+
+### B：receive 取值式进 client 函数（已落地，提交 d6fdcf0）
+
+- 详见 PROGRESS.md「G7」B 节：receive 取值式进 client 函数
+  （MbRet 值语义），考试集 37 → 39（+client_recv、client_two），
+  负例 40 → 41。
+
+### C：非 trap 异常退出杀死 main（#25367 裁定 A，#25390 放行）
+
+- 新增 3 例，考试集 39 → 42：kill_boom（link + worker
+  exit(boom)，main 不 trap，main 被同原因杀死；sim 打印
+  `killed: 1` 后结束 main，send 后的语句不跑）、trap_boom（trap
+  对照，收 `{'EXIT', W, boom}` 继续跑，原生金样
+  exit-boom/done）、link_normal（normal 对照，link + 正常退出
+  不受影响，原生金样 work-done/done）。每例 `*.esa` +
+  `golden.txt`（trap_boom、link_normal 为原生 erl 金样，两次运行
+  逐字节一致）+ Rust 基线（见下）。
+- golden 口径（muse #25367 裁定 A）：kill_boom 的 golden 记 sim
+  输出（`killed: 1`），不是原生金样；RESULT-gate7.md 注明原生参照
+  为 documented deviation。
+- 原因码映射（按各文件翻译时序确定）：kill_boom：boom=1，
+  normal=2；trap_boom：boom=1（EXIT tag=2）；link_normal：
+  normal=2（done tag=3）。
+- 原生参照实测（2026-12-01 07:1x CST，25027）：普通进程
+  （spawn_link + monitor 驱动）下 link 的 worker exit(boom) 会
+  杀死 main，原因 boom（kill_driver：`main died: boom`）；直接
+  `-s` 运行的进程 trap=true（probe5：self=<0.9.0>
+  trap=true），故 plain `-s` 下 kill_boom 会活下来
+  （should-not-print / survived），这是 `-s` 测量的 artifact，
+  不是语义反例；`-s` 进程自身 exit(boom) 则虚拟机退出码 1，
+  stdout `{"init terminating in do_boot",boom}`、stderr
+  `init terminating in do_boot (boom)`。sim 是同步模型：send 时
+  round 即返回 exited，杀死在 send 点观测，无竞态。
+- 语义说明：改动点唯一——`emit_mb_exit_propagation` 非 trap 异常
+  分支：`panic(3001)` 改为打印 `killed: <原因码>` 后 `return 0`；
+  trap 分支、normal 分支、DOWN 入队一字不动；两个调用点
+  （`lower_mb_send` 与 A 的 wait loop）共用该 helper，一次改动全
+  覆盖。`exit/1` 直接写 main 仍拒 4009（neg_exit 已有），C 不引入
+  新拒构形，负例 41 不变。
+- 基线来源（esa-check per-case）：3 例全部走已审阅的 Rust
+  期望输出（`esa/expected-rust/<例>.sla`），分叉原因：冻结
+  Python 翻译器没有邮箱模型，link/monitor/trap_exit 在它那里
+  一律被拒，无法表达。
+- 已知限制（记 RESULT-gate7.md）：main 被杀后 sim 打印原因码并
+  正常返回（exe rc=0），原生普通进程是被杀死（原因 boom）、`-s`
+  直跑进程则因 trap=true 活下来；三者口径差异为 documented
+  deviation，见上。

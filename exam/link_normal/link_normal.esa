@@ -1,0 +1,16 @@
+-module(link_normal).
+-export([main/0]).
+
+%% G7-C link_normal：normal 对照——link + worker 正常退出，
+%% main 不 trap，normal 退出不杀 main（原生金样）。
+srv() ->
+    receive
+        {work, From} -> From ! done
+    end.
+
+main() ->
+    W = spawn(fun() -> srv() end),
+    link(W),
+    W ! {work, self()},
+    receive done -> io:format("work-done~n", []) end,
+    io:format("done~n", []).
