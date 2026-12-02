@@ -7,7 +7,7 @@
 // prints are inlined at each io:format site (static).
 
 fn main() -> i32 {
-    let t1 = [0, 0, 0];
+    let t1 = [[97], [98], [99]];
     println("[\"a\",\"b\",\"c\"]");
     return 0;
 }
