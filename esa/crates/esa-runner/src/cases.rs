@@ -519,5 +519,21 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G16: +2 (99 -> 101). K9 guard is_number (numeric call sites)
+    // and expression-position is_binary (guard_isnum_num,
+    // expr_isbinary). Guard-position is_binary stays refused 4003
+    // (neg_guard repurposed to it); the mixed numeric+atom
+    // is_number probe q_guard_isnumber stays a retained refusal
+    // (dual params cannot carry atoms — same pre-existing limit as
+    // is_integer with an atom call site). All Rust baselines.
+    for n in ["guard_isnum_num", "expr_isbinary"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

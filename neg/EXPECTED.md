@@ -113,9 +113,9 @@ Batch 2 notes (2026-11-30):
 - neg_record_field: see Gate 14 notes — repurposed in G14 C3
   (tuple field value -> 4012); the old 4002 shape (any `#`
   record syntax) is now positive coverage (exam rec_basic).
-- neg_guard (G13 C5): the old `is_list(X)` guard shape is now
-  implemented (see positive case guard_bifs), so this case was
-  repurposed to `is_number(X)` -> 4003 ("guard call is_number
+- neg_guard (G16 K9): the old `is_number(X)` guard shape is now
+  implemented (see positive case guard_isnum_num), so this case was
+  repurposed to `is_binary(X)` -> 4003 ("guard call is_binary
   not supported"). The code stays 4003; the shape changes (same
   G12 neg_string precedent). No native golden file (refusal case;
   Erlang itself prints 0).

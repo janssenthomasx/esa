@@ -141,10 +141,11 @@ impl Translator {
         // guard_type_pred now has their arms (a dual-slot param
         // is bound per-clause in env, so the test reads the
         // clause's own guard; a bare fun literal is answered
-        // directly). is_binary stays refused outside guards: a
-        // string literal is a char list in esa, so is_binary
-        // would need the Bytes/char-list distinction the
-        // tracer does not carry.
+        // directly). G16 (K9): is_binary joins them too — a Bytes
+        // value (binary literal or Bytes-typed variable) is true,
+        // a char list (a string literal) is false; the tracer
+        // carries the Bytes/char-list distinction in the type
+        // (Ty::Bytes vs Ty::List) and in the static value.
         if module.is_none()
             && matches!(
                 name.as_str(),
@@ -156,6 +157,7 @@ impl Translator {
                     | "is_integer"
                     | "is_float"
                     | "is_number"
+                    | "is_binary"
             )
         {
             if args.len() != 1 {
@@ -171,12 +173,6 @@ impl Translator {
                 ("false".to_string(), Some(Value::Atom("false".to_string())))
             };
             return Ok(Val::new(Code::Str(code), Ty::Bool, statik));
-        }
-        if matches!(name.as_str(), "is_binary") {
-            return Err(Refusal::new(
-                "4012",
-                "type test outside guard".to_string(),
-            ));
         }
         if name == "self" {
             return Err(Refusal::new(

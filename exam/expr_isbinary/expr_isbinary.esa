@@ -1,0 +1,7 @@
+-module(expr_isbinary).
+-export([main/0]).
+%% G16 K9: is_binary/1 in expression position.
+%% Native expects true, false.
+main() ->
+    io:format("~p~n", [is_binary(<<"a">>)]),
+    io:format("~p~n", [is_binary("a")]).

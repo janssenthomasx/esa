@@ -210,11 +210,15 @@ impl Translator {
 
     /// Emit `bytes_from_str` for a static string (a char list or a
     /// Bytes value) and return the Bytes code. Non-printable strings
-    /// are refused 4012.
+    /// are refused 4012. G16 (K2): the refusal message distinguishes
+    /// the value shape — a char list with control characters is not
+    /// a "string" in the caller's eyes (e.g. the list value [1,2]),
+    /// so it is reported as a char list, not as a non-printable
+    /// string; a Bytes value keeps the string message.
     pub(crate) fn bytes_from_static(&mut self, v: &Value, w: &mut Writer) -> Result<String, Refusal> {
-        let s = match v {
+        let (s, from_char_list) = match v {
             Value::Bytes(bs) => match std::str::from_utf8(bs) {
-                Ok(s) => s.to_string(),
+                Ok(s) => (s.to_string(), false),
                 Err(_) => {
                     return Err(Refusal::new(
                         "4012",
@@ -223,7 +227,7 @@ impl Translator {
                 }
             },
             _ => match char_list_to_string(v) {
-                Some(s) => s,
+                Some(s) => (s, true),
                 None => {
                     return Err(Refusal::new(
                         "4012",
@@ -235,7 +239,12 @@ impl Translator {
         if !s.chars().all(|c| (32..=126).contains(&(c as u32))) {
             return Err(Refusal::new(
                 "4012",
-                "non-printable string as map key/value".to_string(),
+                if from_char_list {
+                    "char list with non-printable characters as map key/value"
+                        .to_string()
+                } else {
+                    "non-printable string as map key/value".to_string()
+                },
             ));
         }
         let src = self.tmp();

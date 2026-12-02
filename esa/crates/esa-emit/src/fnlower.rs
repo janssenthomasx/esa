@@ -345,7 +345,15 @@ impl Translator {
         dual: &HashMap<String, String>,
     ) -> Result<String, Refusal> {
         if let Node::Call { module, name, args } = node {
-            if module.is_none() && (name == "is_integer" || name == "is_float") {
+            // G16 (K9): is_number joins is_integer/is_float on the
+            // dual-aware path. A dual param is always a number, so
+            // is_number reads "true" there (is_integer reads the
+            // flag, is_float its negation); a monomorphic param is
+            // decided from its env type (I64 or F64). An unknown
+            // variable is refused 4011, exactly like is_integer.
+            if module.is_none()
+                && (name == "is_integer" || name == "is_float" || name == "is_number")
+            {
                 if let Node::Var(a) = &args[0] {
                     if let Some(d) = dual.get(a) {
                         // The dual flag `is_<param>` means "the value is
@@ -358,7 +366,10 @@ impl Translator {
                         if name == "is_integer" {
                             return Ok(d.clone());
                         }
-                        return Ok(format!("(!{})", d));
+                        if name == "is_float" {
+                            return Ok(format!("(!{})", d));
+                        }
+                        return Ok("true".to_string());
                     }
                     if let Some(v) = env.get(a) {
                         if name == "is_integer" {
@@ -368,7 +379,14 @@ impl Translator {
                                 "false".to_string()
                             });
                         }
-                        return Ok(if v.ty == Ty::F64 {
+                        if name == "is_float" {
+                            return Ok(if v.ty == Ty::F64 {
+                                "true".to_string()
+                            } else {
+                                "false".to_string()
+                            });
+                        }
+                        return Ok(if matches!(v.ty, Ty::I64 | Ty::F64) {
                             "true".to_string()
                         } else {
                             "false".to_string()
@@ -554,6 +572,15 @@ impl Translator {
             "is_integer" => v.ty == Ty::I64,
             "is_float" => v.ty == Ty::F64,
             "is_number" => matches!(v.ty, Ty::I64 | Ty::F64),
+            // G16 (K9): is_binary — a Bytes value (a binary
+            // literal, or a variable typed Bytes) is a binary; a
+            // char list is not (a string literal is a char list in
+            // esa, so is_binary("a") is false). A dual param is
+            // never a binary (the dual early-return above answers
+            // "false" for it, like every other predicate).
+            "is_binary" => {
+                v.ty == Ty::Bytes || matches!(v.statik, Some(Value::Bytes(..)))
+            }
             // G13 (K2): a map is a MapOut out-struct. (A maps:get
             // that returns a nested map is not detected here — the
             // tracer types it as a list; use a variable for that.)
