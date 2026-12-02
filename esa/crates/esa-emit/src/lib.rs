@@ -3,6 +3,7 @@
 use esa_ast::{
     Code, Field, FnInfo, FnKey, Module, Node, Refusal, Ty, Val, Value,
 };
+use crate::link_params::LinkParam;
 use esa_eval::eval::run_main_trace;
 use esa_eval::eval::TraceEntry;
 pub use esa_eval::eval::EVAL_STACK_SIZE;
@@ -30,6 +31,7 @@ pub mod fnlower;
 pub mod forms;
 pub mod kind;
 pub mod layout;
+pub mod link_params;
 pub mod listrec;
 pub mod lists;
 pub mod lit;
@@ -107,6 +109,27 @@ pub struct Translator {
     pub mb_in_round: bool,
     pub mb_reply_vars: std::collections::HashSet<String>,
     pub mb_uses: bool,
+    /// G14 (C1): receive-clause bindings that leak out of a
+    /// statement-form receive in main/0. `recv_leak_names` is the
+    /// set of bound variable names used by later main statements
+    /// (computed by lower_main before lowering each receive);
+    /// `recv_leak_holders` maps each such name to its holder temp,
+    /// assigned inside the matched clause and read after the
+    /// receive. Both are empty unless a receive actually leaks.
+    pub recv_leak_names: std::collections::HashSet<String>,
+    pub recv_leak_holders: std::collections::HashMap<String, String>,
+    /// G14 (C2): link-family parameters of non-main functions
+    /// (keyed by function; see LinkParam). Computed in infer()
+    /// from the module AST; filled with monitor ids in collect_mb.
+    pub link_params: std::collections::HashMap<FnKey, Vec<LinkParam>>,
+    /// G14 (C2): first monitor ref id main/0 may use — one past
+    /// the ids pre-assigned to link-helper monitors, so helper and
+    /// main monitors never collide. Reset by reset_mb_main_state.
+    pub mb_mon_base: i64,
+    /// G14 (C2): the function currently being lowered (its body);
+    /// Some(("main", 0)) while lowering main/0 or its @test replay.
+    /// lower_link_family uses it to find a helper's table entry.
+    pub cur_fn: Option<FnKey>,
 }
 
 impl Translator {
@@ -141,6 +164,11 @@ impl Translator {
             mb_in_round: false,
             mb_reply_vars: std::collections::HashSet::new(),
             mb_uses: false,
+            recv_leak_names: std::collections::HashSet::new(),
+            recv_leak_holders: std::collections::HashMap::new(),
+            link_params: std::collections::HashMap::new(),
+            mb_mon_base: 1,
+            cur_fn: None,
         };
         tr.infer()?;
         Ok(tr)
@@ -265,6 +293,9 @@ impl Translator {
 
     // ---------- type inference ----------
     pub fn infer(&mut self) -> Result<(), Refusal> {
+        // G14 (C2): link-family parameters first — infer_fn_types
+        // needs the table to type pid parameters I64.
+        self.collect_link_params()?;
         self.fns = self
             .module
             .funcs
@@ -420,11 +451,18 @@ impl Translator {
             _ => {}
         }
         // scalar: param types from trace (or dual from guards)
+        // G14 (C2): link-target parameters are pids (i64 codes) —
+        // the trace cannot see them, so type them I64 directly.
+        let pid_params = self.pid_param_idxs(key);
         for j in 0..clauses[0].args.len() {
             if self.fn_info(key).is_int_param(j).is_some() {
                 continue; // dual, handled in sla_params
             }
-            let t = tr_args.get(j).cloned().unwrap_or(Ty::Unknown);
+            let t = if pid_params.contains(&j) {
+                Ty::I64
+            } else {
+                tr_args.get(j).cloned().unwrap_or(Ty::Unknown)
+            };
             if t == Ty::Unknown {
                 return Err(Refusal::new(
                     "4011",

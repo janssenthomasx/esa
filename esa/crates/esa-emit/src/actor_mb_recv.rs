@@ -7,6 +7,50 @@ use esa_ast::{ Code, Node, Refusal, Ty, Val };
 use std::collections::HashMap;
 
 impl Translator {
+    /// G14 (C1): the receive-clause bindings of `clauses` that are
+    /// used by `later` statements (the rest of main/0 after this
+    /// receive). A clause binds the unbound tuple-element variables
+    /// of its pattern (mirroring recv_clause_match: env-bound and
+    /// spawn-pid variables compare, they do not bind; a bare
+    /// variable pattern never binds here — recv_clause_match refuses
+    /// it 3003 unless it is env-bound or a pid). Only the
+    /// intersection with later references leaks; anything else stays
+    /// clause-scoped, so a receive nobody reads after emits
+    /// byte-identical text to before.
+    pub(crate) fn recv_leak_for(
+        &self,
+        clauses: &[esa_ast::CaseClause],
+        env: &VEnv,
+        later: &[Node],
+    ) -> std::collections::HashSet<String> {
+        let mut bound: std::collections::HashSet<String> =
+            std::collections::HashSet::new();
+        for cl in clauses {
+            if let Node::Tuple(items) = &cl.pat {
+                for el in items.iter().skip(1) {
+                    if let Node::Var(v) = el {
+                        if v != "_"
+                            && !env.contains_key(v)
+                            && self.pid_code(v).is_none()
+                        {
+                            bound.insert(v.clone());
+                        }
+                    }
+                }
+            }
+        }
+        if bound.is_empty() {
+            return bound;
+        }
+        let mut refs: std::collections::HashSet<String> =
+            std::collections::HashSet::new();
+        for st in later {
+            crate::testassert::collect_ref_vars(st, &std::collections::HashSet::new(), &mut refs);
+        }
+        bound.retain(|v| refs.contains(v));
+        bound
+    }
+
     /// Emit one scan of mailbox `mbvar` for receive `clauses` (with
     /// precomputed `plans` of (cond, binds)). `iq`/`mq`/`fq` are temp
     /// names declared by the caller (`let iq = ...`, `let fq =
@@ -46,10 +90,23 @@ impl Translator {
             w.w(&format!("{} = sim_remove({}, {});", mbvar, mbvar, iq));
             let mut cenv = env.clone();
             for (v, code) in binds {
-                cenv.insert(
-                    v.clone(),
-                    Val::new(Code::Str(code.clone()), Ty::I64, None),
-                );
+                // G14 (C1): a leaking binding is also written to
+                // its holder temp (declared by lower_mb_receive_main
+                // before the scan) so it survives the receive; the
+                // clause body reads the holder, not the slot.
+                if let Some(holder) = self.recv_leak_holders.get(v) {
+                    let holder = holder.clone();
+                    w.w(&format!("{} = {};", holder, code));
+                    cenv.insert(
+                        v.clone(),
+                        Val::new(Code::Str(holder), Ty::I64, None),
+                    );
+                } else {
+                    cenv.insert(
+                        v.clone(),
+                        Val::new(Code::Str(code.clone()), Ty::I64, None),
+                    );
+                }
             }
             match tv {
                 Some(tv) => {
@@ -103,6 +160,37 @@ impl Translator {
                 self.recv_clause_match(&cl.pat, cl.guard.as_deref(), &mq, env)?;
             plans.push((cond, binds));
         }
+        // G14 (C1): leaking bindings (see recv_leak_for, set by
+        // lower_main). A leaked variable must be bound by EVERY
+        // clause — Erlang refuses its later use otherwise — so a
+        // clause that does not bind it is a loud 4011, never a
+        // silent 0. Holders are declared before the scan (outside
+        // any wait loop) and cleared, with the env merge, below.
+        let leak: Vec<String> = {
+            let mut v: Vec<String> = self.recv_leak_names.iter().cloned().collect();
+            // Deterministic holder/temp numbering: a HashSet's order
+            // varies run to run, and the .sla must be byte-stable.
+            v.sort();
+            v
+        };
+        for v in &leak {
+            for (_, binds) in &plans {
+                if !binds.iter().any(|(bv, _)| bv == v) {
+                    return Err(Refusal::new(
+                        "4011",
+                        format!(
+                            "receive clause bindings differ: {} is not bound in every clause",
+                            v
+                        ),
+                    ));
+                }
+            }
+        }
+        let mut holders: HashMap<String, String> = HashMap::new();
+        for v in &leak {
+            holders.insert(v.clone(), self.tmp());
+        }
+        self.recv_leak_holders = holders;
         // G7 item A: after N / after infinity truly waits: each tick
         // drives one round per alive mb-server, then re-scans
         // mb_main; a match wins, else the after body runs (Ms) or a
@@ -116,6 +204,13 @@ impl Translator {
             _ => None,
         };
         w.w("// SEQ-SIM-MB: receive scan on mb_main (diagnostic 3001)");
+        // G14 (C1): leaking bindings start at 0; the matched clause
+        // overwrites the holder (see emit_mb_receive_scan). When the
+        // leak set is empty this emits nothing.
+        for v in &leak {
+            let h = self.recv_leak_holders.get(v).unwrap();
+            w.w(&format!("let {} = 0;", h));
+        }
         w.w(&format!("let {} = mb_main.head;", iq));
         w.w(&format!("let {} = false;", fq));
         match wait_limit {
@@ -192,8 +287,14 @@ impl Translator {
             }
         }
         w.close();
+        // G14 (C1): leaking bindings survive the receive through
+        // their holders (read after this point with the holder code).
         // Clause bindings are scoped to their clause (Erlang rule),
-        // like case_clause: nothing is merged back into env.
+        // like case_clause: nothing else is merged back into env.
+        for (v, h) in self.recv_leak_holders.clone() {
+            env.insert(v, Val::new(Code::Str(h), Ty::I64, None));
+        }
+        self.recv_leak_holders.clear();
         Ok(())
     }
 }

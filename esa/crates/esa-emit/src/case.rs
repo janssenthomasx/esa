@@ -43,7 +43,7 @@ impl Translator {
         // both branches.
         let mut first = true;
         let mut has_catch_all = false;
-        for cl in clauses {
+        for (ci, cl) in clauses.iter().enumerate() {
             let (conds, mut env2) = self.case_clause(cl, &scr, env, info, dual)?;
             let cond = if conds.is_empty() {
                 "true".to_string()
@@ -54,8 +54,18 @@ impl Translator {
                 w.open(&format!("if {}", cond));
                 first = false;
             } else if conds.is_empty() {
-                w.else_();
+                // G14 (C5): a catch-all that is not last cannot be
+                // an `else` — the clauses after it would need an
+                // `else if` past an `else`, which sa rejects. Emit
+                // `else if true` instead (Erlang semantics: the
+                // later clauses are unreachable, shadowed by it).
+                // Only a last catch-all becomes `else`.
                 has_catch_all = true;
+                if ci + 1 == clauses.len() {
+                    w.else_();
+                } else {
+                    w.else_if("true");
+                }
             } else {
                 w.else_if(&cond);
             }
@@ -83,6 +93,89 @@ impl Translator {
         let d = self.mb_ret_wrap(info, &d);
         w.w(&format!("return {};", d));
         Ok(())
+    }
+
+    /// G14 (C6): a case in value position (`X = case ... end`).
+    /// Lowers like lower_case_return (same else-if chain, same
+    /// mid-catch-all `else if true` rule) but assigns each clause
+    /// body's value to a fresh temp instead of returning it. The
+    /// body value is taken like the receive-value form
+    /// (lower_body_value, coerced to i64 — atom bodies coerce via
+    /// their code). A non-exhaustive chain (no catch-all anywhere)
+    /// keeps a panic(500) fallback; with a catch-all the chain is
+    /// exhaustive and the fallback is skipped (same sa
+    /// FallthroughForbidden reason as lower_case_return).
+    /// Only reachable from match right-hand sides (see the hooks in
+    /// lower_main_stmt / lower_stmt / lower_return / lower_tests);
+    /// a case nested deeper in an expression still refuses 4012
+    /// from lower_expr.
+    pub(crate) fn lower_case_value(
+        &mut self,
+        node: &Node,
+        env: &mut VEnv,
+        w: &mut Writer,
+        info: &FnInfo,
+        dual: &HashMap<String, String>,
+    ) -> Result<Val, Refusal> {
+        let (expr, clauses) = match node {
+            Node::Case { expr, clauses } => (expr, clauses),
+            _ => unreachable!(),
+        };
+        let atoms = info.atom_codes.clone();
+        let mut scr = self.lower_expr(expr, env, w, Some(&atoms), None)?;
+        if matches!(scr.ty, Ty::Res | Ty::Struct(_))
+            && !crate::is_simple_path(scr.code.as_str())
+        {
+            let tmp = self.tmp();
+            w.w(&format!("let {} = {};", tmp, scr.code.as_str()));
+            scr = Val::new(Code::Str(tmp), scr.ty, scr.statik);
+        }
+        let tv = self.tmp();
+        let fq = self.tmp();
+        w.w(&format!("let {} = 0;", tv));
+        // A clause body assigns to tv (it does not return, unlike
+        // lower_case_return), so control falls through to the code
+        // after the chain: a matched flag is needed, or the
+        // no-match panic below would fire on every run.
+        w.w(&format!("let {} = false;", fq));
+        let mut first = true;
+        let mut has_catch_all = false;
+        for (ci, cl) in clauses.iter().enumerate() {
+            let (conds, mut env2) = self.case_clause(cl, &scr, env, info, dual)?;
+            let cond = if conds.is_empty() {
+                "true".to_string()
+            } else {
+                conds.join(" && ")
+            };
+            if conds.is_empty() {
+                has_catch_all = true;
+            }
+            if first {
+                w.open(&format!("if {}", cond));
+                first = false;
+            } else if conds.is_empty() {
+                if ci + 1 == clauses.len() {
+                    w.else_();
+                } else {
+                    w.else_if("true");
+                }
+            } else {
+                w.else_if(&cond);
+            }
+            let vcode = self.lower_body_value(&cl.body, &mut env2, w, info, dual)?;
+            w.w(&format!("{} = {};", tv, vcode));
+            w.w(&format!("{} = true;", fq));
+        }
+        if !first {
+            w.close();
+        }
+        if !has_catch_all {
+            w.open(&format!("if !{}", fq));
+            let p = self.panic();
+            w.w(&format!("panic({});", p));
+            w.close();
+        }
+        Ok(Val::new(Code::Str(tv), Ty::I64, None))
     }
 
     pub fn lower_case_stmt(
@@ -113,7 +206,7 @@ impl Translator {
         // — see lower_case_return. Separate `if`s executed every
         // statically-true clause (a true guard plus a catch-all).
         let mut first = true;
-        for cl in clauses {
+        for (ci, cl) in clauses.iter().enumerate() {
             let (conds, mut env2) = self.case_clause(cl, &scr, env, info, dual)?;
             let cond = if conds.is_empty() {
                 "true".to_string()
@@ -124,7 +217,14 @@ impl Translator {
                 w.open(&format!("if {}", cond));
                 first = false;
             } else if conds.is_empty() {
-                w.else_();
+                // G14 (C5): a catch-all that is not last cannot be
+                // an `else` (see lower_case_return); emit
+                // `else if true` so later clauses keep their chain.
+                if ci + 1 == clauses.len() {
+                    w.else_();
+                } else {
+                    w.else_if("true");
+                }
             } else {
                 w.else_if(&cond);
             }
@@ -173,7 +273,22 @@ impl Translator {
                 }
             }
             Node::Atom(a) => {
-                let code = self.input_atom_code_pub(info, a);
+                // G14 (C2): the atom code must use the table the
+                // scrutinee's value was encoded with. Atom-typed
+                // values (parameters, returns, fields, literals)
+                // carry the function's input-atom codes; an i64
+                // scrutinee holding an atom is a mailbox slot,
+                // which carries the module-global code (the same
+                // code receive patterns and exit reasons use — see
+                // atom_code_global). Using the input code here made
+                // `case R of boom` compare a global-coded slot
+                // against the input table's code (or its
+                // other_atom_code fallback) and never match.
+                let code = if scr.ty == Ty::I64 {
+                    self.atom_code_global(a)
+                } else {
+                    self.input_atom_code_pub(info, a)
+                };
                 conds.push(format!("{} == {}", scr.code.as_str(), code));
             }
             Node::Int(n) => conds.push(format!("{} == {}", scr.code.as_str(), n)),

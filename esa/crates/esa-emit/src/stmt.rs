@@ -35,6 +35,13 @@ impl Translator {
                     }
                 }
             }
+            if let Node::Case { .. } = &**expr {
+                // G14 (C6): case in value position as a match RHS.
+                let v = self.lower_case_value(expr, env, w, info, dual)?;
+                let atoms = info.atom_codes.clone();
+                self.bind_pattern(pat, &v, env, w, Some(&atoms))?;
+                return Ok(());
+            }
             let atoms = info.atom_codes.clone();
             let v = self.lower_expr(expr, env, w, Some(&atoms), None)?;
             self.bind_pattern(pat, &v, env, w, Some(&atoms))?;
@@ -125,7 +132,12 @@ impl Translator {
         }
         if let Node::Match { pat, expr } = node {
             let atoms = info.atom_codes.clone();
-            let v = self.lower_expr(expr, env, w, Some(&atoms), None)?;
+            let v = if let Node::Case { .. } = &**expr {
+                // G14 (C6): case in value position as a match RHS.
+                self.lower_case_value(expr, env, w, info, dual)?
+            } else {
+                self.lower_expr(expr, env, w, Some(&atoms), None)?
+            };
             self.bind_pattern(pat, &v, env, w, Some(&atoms))?;
             let code = self.ret_code(&v, info, w)?;
             let code = self.mb_ret_wrap(info, &code);

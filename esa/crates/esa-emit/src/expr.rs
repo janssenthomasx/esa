@@ -200,7 +200,7 @@ impl Translator {
             }
             Node::Case { .. } => Err(Refusal::new(
                 "4012",
-                "case in expression position: use lower_case_value".to_string(),
+                "case in expression position is only supported as a match right-hand side (G14)".to_string(),
             )),
             Node::Comp { .. } => self.lower_comp(node, env, w, atoms),
             Node::Begin { body } => {

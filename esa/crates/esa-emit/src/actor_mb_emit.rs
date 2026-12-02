@@ -366,6 +366,35 @@ impl Translator {
     /// lower_tests re-lowers the same statements, so the operation
     /// is an exact replay: link is idempotent, monitor replays the
     /// same ref id, demonitor/process_flag replay their state.
+    /// G14 (C2): the pre-assigned monitor ref id of the helper
+    /// currently being lowered (`cur_fn`), for its monitor call on
+    /// `target` (a formal parameter). The helper body returns this
+    /// id and the main call site records the same id in mb_mons.
+    pub(crate) fn link_helper_monitor_id(&self, target: &str) -> Result<i64, Refusal> {
+        let no = || {
+            Refusal::new("3004", "monitor only in main/0".to_string())
+        };
+        let key = self.cur_fn.clone().ok_or_else(no)?;
+        let params = self.link_params.get(&key).ok_or_else(no)?;
+        let clauses = self.module.get_func(&key).ok_or_else(no)?;
+        for p in params {
+            if p.kind != "monitor" {
+                continue;
+            }
+            if let Some(Node::Var(v)) = clauses[0].args.get(p.idx) {
+                if v == target {
+                    return p.id.ok_or_else(|| {
+                        Refusal::new(
+                            "3004",
+                            "monitor helper has no ref id".to_string(),
+                        )
+                    });
+                }
+            }
+        }
+        Err(no())
+    }
+
     pub fn lower_link_family(
         &mut self,
         name: &str,
@@ -384,6 +413,51 @@ impl Translator {
         // replay runs with mb_in_main set, see lower_tests) is
         // refused by collect_mb already; here we only handle the
         // main/0 pass and its exact replay.
+        // G14 (C2): inside a link-helper body (not main), the call
+        // only produces its value — the bookkeeping is applied at
+        // the main call site (see lower_call). link/unlink touch
+        // no translator state here; monitor returns its
+        // pre-assigned table id (the same id the call site records
+        // in mb_mons).
+        if !self.mb_in_main {
+            match name {
+                "link" | "unlink" => {
+                    if !matches!(&args[0], Node::Var(_)) {
+                        return Err(Refusal::new(
+                            "3004",
+                            format!("{}/1 target must be a pid variable", name),
+                        ));
+                    }
+                    let _ = (env, w);
+                    return Ok(zero());
+                }
+                "monitor" => {
+                    let target = match &args[1] {
+                        Node::Var(v) => v.clone(),
+                        _ => {
+                            return Err(Refusal::new(
+                                "3004",
+                                "monitor/2 target must be a pid variable"
+                                    .to_string(),
+                            ));
+                        }
+                    };
+                    let id = self.link_helper_monitor_id(&target)?;
+                    let _ = (env, w);
+                    return Ok(Val::new(
+                        Code::Str(id.to_string()),
+                        Ty::I64,
+                        Some(Value::Int(id)),
+                    ));
+                }
+                _ => {
+                    return Err(Refusal::new(
+                        "3004",
+                        format!("{} only in main/0", name),
+                    ));
+                }
+            }
+        }
         match name {
             "link" | "unlink" => {
                 let target = match &args[0] {

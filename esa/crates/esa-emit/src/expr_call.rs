@@ -6,6 +6,7 @@
 use crate::expr::VEnv;
 use crate::{ Translator, Writer };
 use esa_ast::{ Code, FnKey, Node, Refusal, Ty, Val, Value };
+use std::collections::HashMap;
 
 impl Translator {
     pub(crate) fn lower_call(
@@ -126,9 +127,38 @@ impl Translator {
                 "binary_to_list/1 on unsupported value".to_string(),
             ));
         }
+        // G14 (C7): the five guard predicates in guard_type_pred
+        // are usable in expression position too (Erlang allows
+        // is_list/is_tuple/is_atom/is_function/is_map as ordinary
+        // expressions). The guard lowering decides purely from the
+        // argument's type/static value, so it lowers identically
+        // here; an unknown variable is still refused 4011 loudly.
+        // is_integer/is_float/is_binary are not in guard_type_pred
+        // (they go through lower_guard's own paths) and stay
+        // refused outside guards.
+        if module.is_none()
+            && matches!(
+                name.as_str(),
+                "is_list" | "is_tuple" | "is_atom" | "is_function" | "is_map"
+            )
+        {
+            if args.len() != 1 {
+                return Err(Refusal::new(
+                    "4012",
+                    format!("{}/1 takes exactly one argument", name),
+                ));
+            }
+            let r = self.guard_type_pred(name, &args[0], env, &HashMap::new())?;
+            let (code, statik) = if r == "true" {
+                ("true".to_string(), Some(Value::Atom("true".to_string())))
+            } else {
+                ("false".to_string(), Some(Value::Atom("false".to_string())))
+            };
+            return Ok(Val::new(Code::Str(code), Ty::Bool, statik));
+        }
         if matches!(
             name.as_str(),
-            "is_integer" | "is_float" | "is_atom" | "is_list" | "is_tuple" | "is_binary"
+            "is_integer" | "is_float" | "is_binary"
         ) {
             return Err(Refusal::new(
                 "4012",
@@ -221,10 +251,70 @@ impl Translator {
                 format!("unknown function {}/{}", name, args.len()),
             ));
         }
+        // G14 (C2): calling a link-helper from main/0 applies its
+        // link bookkeeping at the call site (the helper body only
+        // produces values; see lower_link_family). The @test replay
+        // runs with mb_in_main set, so it applies identically.
+        if self.mb_in_main {
+            self.apply_link_helper(&key, args)?;
+        }
         let info = self.fn_info(&key).clone();
         let arg_pairs: Vec<(usize, Node)> =
             args.iter().enumerate().map(|(j, a)| (j, a.clone())).collect();
         self.lower_local_call(&info, &arg_pairs, env, w, atoms)
+    }
+
+    /// G14 (C2): apply a link-helper's bookkeeping at a main/0
+    /// call site. For each link parameter, the actual argument
+    /// (validated by collect_mb to be a spawn pid variable) is
+    /// recorded in the main link/monitor tables: link/unlink
+    /// update mb_links, monitor records its pre-assigned table
+    /// id in mb_mons (the same id the helper body returns).
+    pub(crate) fn apply_link_helper(
+        &mut self,
+        key: &FnKey,
+        args: &[Node],
+    ) -> Result<(), Refusal> {
+        let Some(params) = self.link_params.get(key).cloned() else {
+            return Ok(());
+        };
+        for p in &params {
+            let v = match args.get(p.idx) {
+                Some(Node::Var(v)) => v.clone(),
+                _ => {
+                    return Err(Refusal::new(
+                        "3004",
+                        format!(
+                            "link helper argument {} must be a spawn pid variable",
+                            p.idx
+                        ),
+                    ));
+                }
+            };
+            match p.kind.as_str() {
+                "link" => {
+                    if !self.mb_links.contains(&v) {
+                        self.mb_links.push(v);
+                    }
+                }
+                "unlink" => {
+                    if let Some(pos) = self.mb_links.iter().position(|t| *t == v) {
+                        self.mb_links.remove(pos);
+                    }
+                }
+                "monitor" => {
+                    let id = p.id.ok_or_else(|| {
+                        Refusal::new(
+                            "3004",
+                            "monitor helper has no ref id".to_string(),
+                        )
+                    })?;
+                    self.mb_mons.push((v, "process".to_string(), id));
+                }
+                _ => unreachable!(),
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn zero_lit(&self, t: &Ty) -> String {

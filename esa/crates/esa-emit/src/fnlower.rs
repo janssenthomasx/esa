@@ -20,6 +20,9 @@ const SLA_KEYWORDS: &[&str] = &[
 impl Translator {
     pub fn lower_fn(&mut self, key: &FnKey, out: &mut Writer) -> Result<(), Refusal> {
         let info = self.fn_info(key).clone();
+        // G14 (C2): the function being lowered — lower_link_family
+        // uses it to find a link-helper's table entry.
+        self.cur_fn = Some(key.clone());
         // G7 item B: an mb-client body lowers with the caller's
         // mailbox in scope ("mb_caller"); any other function lowers
         // with no mailbox in scope (lower_local_call refuses a call
@@ -482,7 +485,9 @@ impl Translator {
     /// static. A variable with no env entry is refused 4011 (same as
     /// is_integer). is_map (G13 K2) is a MapOut out-struct; a
     /// maps:from_list/put/update/remove call literal is a map too.
-    fn guard_type_pred(
+    /// G14 (C7): also used by lower_call for the predicates in
+    /// expression position, hence pub(crate).
+    pub(crate) fn guard_type_pred(
         &mut self,
         name: &str,
         arg: &Node,

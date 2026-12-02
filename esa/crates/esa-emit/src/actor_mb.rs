@@ -145,7 +145,9 @@ impl Translator {
         self.mb_links = Vec::new();
         self.mb_mons = Vec::new();
         self.mb_trap = false;
-        self.mb_mon_next = 1;
+        // G14 (C2): main's monitor ids start past the ids
+        // pre-assigned to link-helper monitors (mb_mon_base).
+        self.mb_mon_next = self.mb_mon_base;
     }
 
     pub fn pid_code(&self, pidvar: &str) -> Option<i64> {
@@ -240,6 +242,49 @@ impl Translator {
                 return Ok(());
             }
         }
+        if let Node::Call { module, name, args } = node {
+            if module.is_none() {
+                let ckey: FnKey = (name.clone(), args.len());
+                if let Some(params) = self.link_params.get(&ckey).cloned() {
+                    // G14 (C2): a call to a link-helper from
+                    // main/0. Straight-line only (the bookkeeping
+                    // is applied linearly at the call site); every
+                    // link parameter's actual must be a spawn pid,
+                    // which also makes its server an mb-server
+                    // candidate. The bookkeeping itself is applied
+                    // at lowering time (see lower_call).
+                    if in_branch {
+                        return Err(Refusal::new(
+                            "3004",
+                            format!(
+                                "link helper {} only in main/0 straight-line code",
+                                name
+                            ),
+                        ));
+                    }
+                    *uses = true;
+                    for p in &params {
+                        match args.get(p.idx) {
+                            Some(Node::Var(v)) if self.spawn_pids.contains(v) => {
+                                linked_targets.insert(v.clone());
+                            }
+                            _ => {
+                                return Err(Refusal::new(
+                                    "3004",
+                                    format!(
+                                        "link helper {} argument {} must be a spawn pid variable",
+                                        name, p.idx
+                                    ),
+                                ));
+                            }
+                        }
+                    }
+                    // Fall through to the generic recursion below
+                    // (the call's other arguments may hold nested
+                    // calls).
+                }
+            }
+        }
         if let Node::Receive { clauses, after } = node {
             if clauses.len() > 1 || after.is_some() {
                 *uses = true;
@@ -275,23 +320,97 @@ impl Translator {
         Ok(())
     }
 
-    /// Refuse link-family calls anywhere outside main/0.
-    pub(crate) fn scan_mb_no_link(&self, node: &Node) -> Result<(), Refusal> {
-        if let Node::Call { module, name, .. } = node {
-            if module.is_none()
-                && matches!(
-                    name.as_str(),
-                    "link" | "unlink" | "monitor" | "demonitor" | "process_flag"
-                )
-            {
-                return Err(Refusal::new(
-                    "3004",
-                    format!("{} only in main/0", name),
-                ));
+    /// G14 (C2): validate link-family calls in a non-main function
+    /// body. link/unlink/monitor on a formal parameter are allowed
+    /// (recorded in link_params during infer()); any other
+    /// link-family call — a non-parameter target, process_flag,
+    /// demonitor — is still refused 3004. A call to a link-helper
+    /// from a non-main function is refused 3004 (its bookkeeping
+    /// can only be applied at a main/0 call site). Link-family
+    /// calls in branches are refused, as in main/0 (the
+    /// bookkeeping is applied linearly at the call site).
+    pub(crate) fn scan_link_params(
+        &self,
+        params: &[Node],
+        node: &Node,
+        in_branch: bool,
+    ) -> Result<(), Refusal> {
+        if let Node::Call { module, name, args } = node {
+            if module.is_none() {
+                match name.as_str() {
+                    "link" | "unlink" | "monitor" => {
+                        if in_branch {
+                            return Err(Refusal::new(
+                                "3004",
+                                format!(
+                                    "{} in a link helper must be in straight-line code",
+                                    name
+                                ),
+                            ));
+                        }
+                        let is_param = |v: &str| {
+                            params.iter().any(|p| {
+                                matches!(p, Node::Var(pv) if pv == v)
+                            })
+                        };
+                        let ok = match name.as_str() {
+                            "link" | "unlink" => {
+                                args.len() == 1
+                                    && matches!(&args[0], Node::Var(v) if is_param(v))
+                            }
+                            _ => {
+                                args.len() == 2
+                                    && matches!(&args[0], Node::Atom(a) if a == "process")
+                                    && matches!(&args[1], Node::Var(v) if is_param(v))
+                            }
+                        };
+                        if !ok {
+                            return Err(Refusal::new(
+                                "3004",
+                                format!("{} only in main/0", name),
+                            ));
+                        }
+                    }
+                    "demonitor" | "process_flag" => {
+                        return Err(Refusal::new(
+                            "3004",
+                            format!("{} only in main/0", name),
+                        ));
+                    }
+                    _ => {
+                        let ckey: FnKey = (name.clone(), args.len());
+                        if self.link_params.contains_key(&ckey) {
+                            return Err(Refusal::new(
+                                "3004",
+                                format!(
+                                    "link helper {} must be called from main/0",
+                                    name
+                                ),
+                            ));
+                        }
+                    }
+                }
             }
         }
+        if let Node::Receive { clauses, after } = node {
+            for cl in clauses {
+                for e in &cl.body {
+                    self.scan_link_params(params, e, true)?;
+                }
+            }
+            if let Some(a) = after {
+                for e in &a.body {
+                    self.scan_link_params(params, e, true)?;
+                }
+            }
+            return Ok(());
+        }
+        let branched = matches!(
+            node,
+            Node::Case { .. } | Node::Try { .. } | Node::Fun { .. } | Node::Comp { .. }
+        );
         for child in node_children(node) {
-            self.scan_mb_no_link(&child)?;
+            self.scan_link_params(params, &child, in_branch || branched)?;
         }
         Ok(())
     }

@@ -4,7 +4,7 @@ use crate::expr::VEnv;
 use crate::testassert::{ collect_pat_vars, collect_ref_vars };
 use crate::{ Translator, Writer };
 use esa_ast::value::{ Env };
-use esa_ast::{ FnKey, Node, Refusal, Ty, Value };
+use esa_ast::{ Code, FnKey, Node, Refusal, Ty, Val, Value };
 use esa_ast::ty::{ float_lit };
 use std::collections::{ HashMap, HashSet };
 
@@ -22,6 +22,8 @@ impl Translator {
         // a reset, so both passes assign the same ref ids.
         self.reset_mb_main_state();
         self.mb_in_main = true;
+        // G14 (C2): lowering main/0 (cur_fn for lower_link_family).
+        self.cur_fn = Some(("main".to_string(), 0));
         // G7 item B: calls from main/0 to an mb-client pass mb_main.
         self.mb_caller_var = Some("mb_main".to_string());
         if self.mb_uses {
@@ -29,11 +31,22 @@ impl Translator {
         }
         let mut env: VEnv = HashMap::new();
         let mut eval_env: Env = HashMap::new();
-        for stmt in &main[0].body {
+        for (i, stmt) in main[0].body.iter().enumerate() {
+            // G14 (C1): a statement-form receive leaks exactly the
+            // clause bindings its later statements use (see
+            // recv_leak_for); the set is cleared after the statement
+            // so no later receive inherits it.
+            if let Node::Receive { clauses, .. } = stmt {
+                let later = &main[0].body[i + 1..];
+                let leak = self.recv_leak_for(clauses, &env, later);
+                self.recv_leak_names = leak;
+            }
             self.lower_main_stmt(stmt, &mut env, out, &info, &mut eval_env)?;
+            self.recv_leak_names.clear();
         }
         self.mb_in_main = false;
         self.mb_caller_var = None;
+        self.cur_fn = None;
         out.w("return 0;");
         out.close_nosemi();
         out.w("");
@@ -59,6 +72,26 @@ impl Translator {
                     // here (the spawn itself is lowered at the send
                     // site, like G3).
                     if let Node::Var(pv) = &**pat {
+                        // G14 (C2): bind the spawned pid into env
+                        // as its i64 code. The old actor paths
+                        // (link/send/receive patterns) look pids up
+                        // statically via pid_codes and never noticed
+                        // the binding was missing; a link-helper call
+                        // passes the pid as a real argument, so the
+                        // arg lowering needs it in env (else 4011).
+                        // A pid is an i64 code in the sim, so the
+                        // binding is exact, not an approximation.
+                        if let Some(code) = self.pid_code(pv) {
+                            env.insert(
+                                pv.clone(),
+                                Val::new(
+                                    Code::Str(code.to_string()),
+                                    Ty::I64,
+                                    Some(Value::Int(code)),
+                                ),
+                            );
+                            eval_env.insert(pv.clone(), Value::Int(code));
+                        }
                         if let Some((_, (srv, cargs))) =
                             self.spawn_map.iter().find(|(n, _)| n == pv)
                         {
@@ -105,6 +138,22 @@ impl Translator {
                     }
                     return Ok(());
                 }
+            }
+            if let Node::Case { .. } = &**expr {
+                // G14 (C6): case in value position as a match RHS.
+                let v = self.lower_case_value(expr, env, w, info, &HashMap::new())?;
+                let atoms = info.atom_codes.clone();
+                self.bind_pattern(pat, &v, env, w, Some(&atoms))?;
+                if let Ok(sv) = self.ev.ev(expr, &mut eval_env.clone()) {
+                    if let Ok(Some(b)) =
+                        esa_eval::ev_match(pat, &sv, &mut eval_env.clone())
+                    {
+                        for (k, val) in b {
+                            eval_env.insert(k, val);
+                        }
+                    }
+                }
+                return Ok(());
             }
             let atoms = info.atom_codes.clone();
             let v = self.lower_expr(expr, env, w, Some(&atoms), None)?;
@@ -172,7 +221,10 @@ impl Translator {
         // is safe, inventing a value is not.
         let mut unavailable: HashSet<String> = HashSet::new();
         self.reset_mb_main_state();
+        self.recv_leak_names.clear();
         self.mb_in_main = true;
+        // G14 (C2): replaying main/0 (cur_fn for lower_link_family).
+        self.cur_fn = Some(("main".to_string(), 0));
         // G7 item B: the @test body declares no mailbox, so calls to
         // mb-client functions are skipped (see below); mb_caller_var
         // stays None here.
@@ -205,6 +257,20 @@ impl Translator {
                         }
                     }
                 }
+                // G14 (C2): a call to a link-helper needs a spawn
+                // pid, which the @test body does not declare (the
+                // spawn match is skipped); skip the match — its
+                // bound vars become unavailable, and the bookkeeping
+                // belongs to main/0, not the replay.
+                if let Node::Call { module, name, args } = &**expr {
+                    if module.is_none() {
+                        let key: FnKey = (name.clone(), args.len());
+                        if self.link_params.contains_key(&key) {
+                            collect_pat_vars(pat, &mut unavailable);
+                            continue;
+                        }
+                    }
+                }
                 {
                     let mut refs: HashSet<String> = HashSet::new();
                     collect_ref_vars(expr, &HashSet::new(), &mut refs);
@@ -222,6 +288,29 @@ impl Translator {
                         collect_pat_vars(pat, &mut unavailable);
                         continue;
                     }
+                }
+                if let Node::Case { .. } = &**expr {
+                    // G14 (C6): case in value position as a match
+                    // RHS (replay: same lowering as main).
+                    let v = self.lower_case_value(
+                        expr,
+                        &mut env,
+                        &mut body,
+                        &info,
+                        &HashMap::new(),
+                    )?;
+                    let atoms = info.atom_codes.clone();
+                    self.bind_pattern(pat, &v, &mut env, &mut body, Some(&atoms))?;
+                    if let Ok(sv) = self.ev.ev(expr, &mut eval_env.clone()) {
+                        if let Ok(Some(b)) =
+                            esa_eval::ev_match(pat, &sv, &mut eval_env.clone())
+                        {
+                            for (k, val) in b {
+                                eval_env.insert(k, val);
+                            }
+                        }
+                    }
+                    continue;
                 }
                 let atoms = info.atom_codes.clone();
                 let v = self.lower_expr(expr, &mut env, &mut body, Some(&atoms), None)?;
@@ -248,6 +337,16 @@ impl Translator {
                 if module.is_none() {
                     let key: FnKey = (name.clone(), args.len());
                     if self.mb_clients.contains(&key) {
+                        continue;
+                    }
+                }
+                // G14 (C2): a call to a link-helper needs a spawn
+                // pid, which the @test body does not declare (the
+                // spawn match is skipped); skip the statement — its
+                // bookkeeping belongs to main/0, not the replay.
+                if module.is_none() {
+                    let key: FnKey = (name.clone(), args.len());
+                    if self.link_params.contains_key(&key) {
                         continue;
                     }
                 }
@@ -335,6 +434,21 @@ impl Translator {
                 }
             }
             if matches!(stmt, Node::Send { .. } | Node::Receive { .. }) {
+                // G14 (C1): a skipped receive binds nothing in the
+                // replay, so its clause-bound variables (that are
+                // not already bound) become unavailable — a later
+                // statement using one is skipped, never a 4011.
+                if let Node::Receive { clauses, .. } = stmt {
+                    for cl in clauses {
+                        let mut vs: HashSet<String> = HashSet::new();
+                        collect_pat_vars(&cl.pat, &mut vs);
+                        for v in vs {
+                            if !env.contains_key(&v) {
+                                unavailable.insert(v);
+                            }
+                        }
+                    }
+                }
                 continue;
             }
             if let Node::Try { .. } = stmt {
@@ -348,6 +462,7 @@ impl Translator {
             }
         }
         self.mb_in_main = false;
+        self.cur_fn = None;
         // Emit the @test wrapper only when the body holds assertions.
         if counter > 100 {
             out.open(&format!("@test \"{} main values\"()", self.src_name));

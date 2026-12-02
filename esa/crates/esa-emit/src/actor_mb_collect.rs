@@ -40,7 +40,69 @@ impl Translator {
                 }
             }
         }
-        // Link-family calls are main-only.
+        // G14 (C2): pre-assign monitor ref ids to link-helper
+        // monitors in a fixed (sorted function) order, and set the
+        // base for main's own monitors past them, so helper and
+        // main monitors never collide. The helper body and its call
+        // sites both read the id from link_params.
+        let mut helper_mon_count: i64 = 0;
+        let mut lp_keys: Vec<FnKey> = self.link_params.keys().cloned().collect();
+        lp_keys.sort();
+        for k in &lp_keys {
+            if let Some(params) = self.link_params.get_mut(k) {
+                for p in params.iter_mut() {
+                    if p.kind == "monitor" {
+                        helper_mon_count += 1;
+                        p.id = Some(helper_mon_count);
+                    }
+                }
+            }
+        }
+        self.mb_mon_base = 1 + helper_mon_count;
+        // G14 (C2): a monitor helper called more than once in
+        // main/0 would share one baked ref id between two live
+        // monitors (demonitor could then remove the wrong one),
+        // so the second call site is refused 3004. Link/unlink
+        // helpers may be called any number of times.
+        let mon_helpers: HashSet<FnKey> = self
+            .link_params
+            .iter()
+            .filter(|(_, ps)| ps.iter().any(|p| p.kind == "monitor"))
+            .map(|(k, _)| k.clone())
+            .collect();
+        if !mon_helpers.is_empty() {
+            if let Some(main_clauses) =
+                self.module.get_func(&("main".to_string(), 0)).cloned()
+            {
+                let mut counts: HashMap<FnKey, usize> = HashMap::new();
+                let mut stack: Vec<Node> = main_clauses[0].body.clone();
+                while let Some(n) = stack.pop() {
+                    if let Node::Call { module, name, args } = &n {
+                        if module.is_none() {
+                            let ck: FnKey = (name.clone(), args.len());
+                            if mon_helpers.contains(&ck) {
+                                let c = counts.entry(ck.clone()).or_insert(0);
+                                *c += 1;
+                                if *c > 1 {
+                                    return Err(Refusal::new(
+                                        "3004",
+                                        format!(
+                                            "monitor helper {} called more than once in main/0; \
+                                             each call would share one ref id",
+                                            name
+                                        ),
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                    stack.extend(node_children(&n));
+                }
+            }
+        }
+        // G14 (C2): link-family calls in non-main functions are
+        // allowed only on formal parameters (link_params, computed
+        // in infer()); anything else is still refused 3004.
         for (key, _) in self.module.funcs.clone() {
             if key.0 == "main" {
                 continue;
@@ -51,7 +113,7 @@ impl Translator {
             };
             for cl in &clauses {
                 for e in &cl.body {
-                    self.scan_mb_no_link(e)?;
+                    self.scan_link_params(&cl.args, e, false)?;
                 }
             }
         }

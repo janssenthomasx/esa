@@ -212,7 +212,7 @@ impl Translator {
             let atoms = info.atom_codes.clone();
             let scr = self.lower_expr(expr, env, w, Some(&atoms), None)?;
             let mut first = true;
-            for cl in clauses {
+            for (ci, cl) in clauses.iter().enumerate() {
                 let (conds, mut env2) =
                     self.case_clause(cl, &scr, env, info, &HashMap::new())?;
                 if first {
@@ -226,7 +226,15 @@ impl Translator {
                     ));
                     first = false;
                 } else if conds.is_empty() {
-                    w.else_();
+                    // G14 (C5): a catch-all that is not last cannot
+                    // be an `else` (see case.rs lower_case_return);
+                    // emit `else if true` so later clauses keep
+                    // their chain.
+                    if ci + 1 == clauses.len() {
+                        w.else_();
+                    } else {
+                        w.else_if("true");
+                    }
                 } else {
                     w.else_if(&conds.join(" && "));
                 }

@@ -64,6 +64,16 @@ impl Translator {
                         "length" => return Ty::I64,
                         "is_integer" | "is_float" | "is_atom" | "is_list"
                         | "is_tuple" | "is_binary" => return Ty::Atom,
+                        // G14 (C2): link-family calls produce
+                        // plain scalars — link/unlink/monitor return
+                        // 0 / the ref id (i64); process_flag returns
+                        // the old flag (boolean). Without this the
+                        // derivation abstains, the helper's return
+                        // stays Unknown, and sla_type refuses 4012.
+                        "link" | "unlink" | "monitor" | "demonitor" => {
+                            return Ty::I64;
+                        }
+                        "process_flag" => return Ty::Atom,
                         _ => {}
                     }
                     let callee: FnKey = (name.clone(), args.len());
