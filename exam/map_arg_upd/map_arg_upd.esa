@@ -1,0 +1,8 @@
+-module(map_arg_upd).
+-export([main/0]).
+%% Map as fn arg, helper maps:put then returns the map. Native expects 2.
+upd(M) -> maps:put(b, 2, M).
+main() ->
+    M = #{a => 1},
+    M2 = upd(M),
+    io:format("~p~n", [maps:get(b, M2)]).

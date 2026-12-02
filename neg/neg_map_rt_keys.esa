@@ -1,0 +1,9 @@
+-module(neg_map_rt_keys).
+-export([main/0]).
+%% maps:keys on a runtime (param) map: retained refusal 4012
+%% (no runtime keys/values/to_list implementation in G18).
+%% Native prints [a,b].
+ks(M) -> maps:keys(M).
+main() ->
+    M = #{a => 1, b => 2},
+    io:format("~p~n", [ks(M)]).

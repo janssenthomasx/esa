@@ -1,0 +1,7 @@
+-module(map_ret_put).
+-export([main/0]).
+%% Helper returns a map built by maps:put on a literal. Native expects 2.
+mk2() -> maps:put(b, 2, #{a => 1}).
+main() ->
+    M = mk2(),
+    io:format("~p~n", [maps:get(b, M)]).

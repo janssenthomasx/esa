@@ -1,0 +1,10 @@
+-module(map_arg_multi).
+-export([main/0]).
+%% Two call sites, 1-pair and 2-pair maps: the 1-pair site widens
+%% into the traced 2-pair MapOut. Native expects 1, then 1.
+get_a(M) -> maps:get(a, M).
+main() ->
+    M1 = #{a => 1},
+    M2 = #{a => 1, b => 2},
+    io:format("~p~n", [get_a(M1)]),
+    io:format("~p~n", [get_a(M2)]).

@@ -1,0 +1,8 @@
+-module(map_fwd).
+-export([main/0]).
+%% Map forwarded through two helpers. Native expects 1.
+get_a(M) -> maps:get(a, M).
+fwd(M) -> get_a(M).
+main() ->
+    M = #{a => 1},
+    io:format("~p~n", [fwd(M)]).

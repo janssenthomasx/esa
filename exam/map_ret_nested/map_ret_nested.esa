@@ -1,0 +1,9 @@
+-module(map_ret_nested).
+-export([main/0]).
+%% Helper returns a nested map. Native expects 1.
+%% (Tests whether the map-return pair copy is safe for nested
+%% values; if the exe double-frees, the return must refuse 4012.)
+mk() -> #{b => #{a => 1}}.
+main() ->
+    M = mk(),
+    io:format("~p~n", [maps:get(a, maps:get(b, M))]).

@@ -77,6 +77,14 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_l12_helper.esa -> ERLSA-3002
 - neg_server_params.esa -> ERLSA-3002
 
+- neg_map_list_tuple_arg.esa -> ERLSA-4012
+- neg_map_arg_listuse.esa -> ERLSA-4012
+- neg_map_ret_mixed.esa -> ERLSA-4012
+- neg_map_rt_keys.esa -> ERLSA-4012
+- neg_map_rt_remove.esa -> ERLSA-4012
+- neg_map_rt_byteskey.esa -> ERLSA-4012
+- neg_nth_static_rt_use.esa -> ERLSA-4012
+
 Gate 14 notes (2026-12-02):
 - neg_recv_bind REPURPOSED (same code 4011): the old shape (a
   receive clause binding used after the receive) is now valid G14
@@ -312,3 +320,41 @@ Gate 12 notes (2026-12-01, #26721):
 - neg_mb_g3_send: main (mailbox context) sends `{ping, self()}` to a G3 single-clause server and awaits the reply in main's receive -> 3002 (muse #26741 ruling A). The reply never enters mb_main, so the old code emitted it and the exe panicked 3001 at runtime. Fire-and-forget sends (no self(), or no later receive) are not blocked. No native golden file (refusal case; Erlang itself prints got).
 - neg_l12_helper: main sends to a G3 server through a helper `cli(S)` (`S ! {ping, self()}`, reply awaited in the helper's receive-as-value) -> 3002 (muse #26801 ruling A). The L12 guard only scans main/0, so this shape is locked by the G13 collect-time check `check_l12_interop`; the old code refused it only via the generic "send to unknown pid". No native golden file (refusal case; Erlang itself prints 1).
 - neg_server_params: a mailbox server takes the G3 server pid as a parameter and forwards to it (`G ! {dbl, N, self()}`, reply relayed to main) -> 3002 (muse #26801 ruling A; L12 互通未立项). The parameterised-server refusal now carries the interop reason when the parameter pid is used to forward. No native golden file (refusal case; Erlang itself prints 10).
+
+Gate 18 notes (2026-12-02):
+- neg_map_list_tuple_arg (G18 K1): a genuine list of 2-tuples passed as a map
+  parameter (`f([{a, 1}])`, `f(L) -> hd(L)`) -> 4012 ("map parameter got
+  non-map value"). The param's traced type converts to a MapOut only for map
+  values; a list of tuples stays a list and the call site refuses it instead
+  of mistaking it for a map. No native golden file (refusal case; Erlang
+  itself prints {a,1}).
+- neg_map_arg_listuse (G18 K1): a map parameter used as a list (`f(M) ->
+  hd(M)`, `f(#{a => 1})`) -> 4012 ("cannot render type Unknown"). The param
+  is a MapOut struct; list operations on it have no rendering. No native
+  golden file (refusal case; Erlang itself crashes, badarg on a map).
+- neg_map_ret_mixed (G18 K1): one clause returns a map, another returns an
+  int (`mk(1) -> #{a => 1}; mk(2) -> 42`) -> 4012 ("mixed map and non-map
+  results"). The trace only records the exercised clause, so the mix is
+  detected from the result shapes, not the trace. No native golden file
+  (refusal case; Erlang itself prints #{a => 1}).
+- neg_map_rt_keys (G18 K1): maps:keys on a runtime (parameter) map ->
+  4012 ("maps:keys requires a statically known map (dynamic maps are not
+  supported)"). Runtime maps:keys/values/to_list/size/is_key/remove are not
+  implemented in G18 (only get/put have runtime paths). No native golden
+  file (refusal case; Erlang itself prints [a,b]).
+- neg_map_rt_remove (G18 K1): maps:remove on a runtime (parameter) map ->
+  4012 ("maps:remove requires a statically known map (dynamic maps are not
+  supported)"). Same reason as neg_map_rt_keys. No native golden file
+  (refusal case; Erlang itself prints 2).
+- neg_map_rt_byteskey (G18 K1): a string-keyed map as a parameter
+  (`get_s(M) -> maps:get("a", M)`) -> 4012 ("cannot render type
+  TupleVal([List(I64, 1), I64])"). The evaluator stores string keys as char
+  lists, so the traced key type is a list with no pair struct and the
+  parameter never converts to a MapOut. No native golden file (refusal case;
+  Erlang itself prints 1).
+- neg_nth_static_rt_use (G18 K4): static index 2 into a runtime-length
+  1-element list, value used (`f(T) -> lists:nth(2, T)`, `f([7])`) -> 4012
+  ("cannot render type Unknown"). The trace crashes evaluating f([7]), so
+  the return type stays Unknown; only the value-discarded shape reaches the
+  runtime bounds check (q_nth_static_rt, exe rc=116). No native golden file
+  (refusal case; Erlang itself crashes, function_clause).

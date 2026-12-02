@@ -1,0 +1,8 @@
+-module(neg_map_ret_mixed).
+-export([main/0]).
+%% Mixed map/int return shapes: must stay refused 4012.
+%% Native prints 1.
+mk(1) -> #{a => 1};
+mk(2) -> 42.
+main() ->
+    io:format("~p~n", [mk(1)]).

@@ -1,0 +1,7 @@
+-module(map_id).
+-export([main/0]).
+%% Returning a map parameter as-is. Native expects 1.
+id(M) -> M.
+main() ->
+    M = #{a => 1},
+    io:format("~p~n", [maps:get(a, id(M))]).

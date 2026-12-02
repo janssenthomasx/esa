@@ -199,6 +199,21 @@ impl Translator {
                         format!("lists:nth/2 index {} out of range 1..{}", k, len),
                     ));
                 }
+            } else {
+                // G18 (K4): a static index with a runtime length —
+                // the length is not a literal, so the range cannot be
+                // checked at emit time. An index below 1 is out of
+                // range for every list; otherwise check at runtime
+                // (the G17 dynamic-index pattern) instead of hitting
+                // the raw sa array trap unchecked.
+                if k < 1 {
+                    return Err(Refusal::new(
+                        "4012",
+                        format!("lists:nth/2 index {} out of range (must be >= 1)", k),
+                    ));
+                }
+                let p = self.panic();
+                w.w(&format!("if {} >= {} {{ panic({}); }};", k - 1, ln, p));
             }
             let code = format!("{}[{}]", arr, k - 1);
             let static_v = self.ev.ev(node, &mut Env::new()).ok();

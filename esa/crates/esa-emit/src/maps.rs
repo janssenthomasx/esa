@@ -36,7 +36,7 @@ use crate::Translator;
 /// A pair-struct field type for a lowered map key/value type.
 /// Atoms are stored as I64 (the atom code, as in the `tag`
 /// struct); anything with no pair-struct form returns None.
-fn map_field_ty(ty: &Ty) -> Option<Ty> {
+pub(crate) fn map_field_ty(ty: &Ty) -> Option<Ty> {
     match ty {
         Ty::I64 => Some(Ty::I64),
         Ty::F64 => Some(Ty::F64),
@@ -61,7 +61,7 @@ fn map_ty_name(ty: &Ty) -> Option<String> {
 }
 
 /// Pair struct name for a (key type, value type) pair.
-fn pair_struct_name(kty: &Ty, vty: &Ty) -> Option<String> {
+pub(crate) fn pair_struct_name(kty: &Ty, vty: &Ty) -> Option<String> {
     Some(format!(
         "MapPair_{}_{}",
         map_ty_name(kty)?,
@@ -568,7 +568,11 @@ impl Translator {
             ));
         }
         let eenv = Self::venv_env(env);
-        let sv = self.map_static(node, name, env)?;
+        // G18 (K1): a maps call on a runtime map has no static value.
+        let sv = match self.map_static(node, name, env) {
+            Ok(v) => v,
+            Err(e) => return self.maps_rt(name, args, env, w, atoms, e),
+        };
         match (name, args.len()) {
             ("from_list", 1) => {
                 self.lower_maps_from_list(&args[0], &sv, env, w, atoms, &eenv)
@@ -580,10 +584,10 @@ impl Translator {
                 self.lower_maps_remove(&args[0], &args[1], &sv, env, w, atoms, &eenv)
             }
             ("get", 2) => {
-                self.lower_maps_get(&args[0], &args[1], &sv, false, env, w, atoms, &eenv)
+                self.lower_maps_get(&args[0], &args[1], &sv, false, None, env, w, atoms, &eenv)
             }
             ("get", 3) => {
-                self.lower_maps_get(&args[0], &args[1], &sv, true, env, w, atoms, &eenv)
+                self.lower_maps_get(&args[0], &args[1], &sv, true, Some(&args[2]), env, w, atoms, &eenv)
             }
             ("size", 1) => self.render_static_value(&sv, env, w, atoms),
             ("keys", 1) | ("values", 1) => {

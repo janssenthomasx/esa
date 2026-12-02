@@ -1,7 +1,7 @@
 //! Output layout derivation — split out of layout.rs (700-line file cap).
 use crate::layout::Shape;
 use crate::Translator;
-use esa_ast::{FnKey, Node, Refusal, Ty};
+use esa_ast::{FnClause, FnKey, Node, Refusal, Ty};
 
 impl Translator {
     // ---------- output layout ----------
@@ -216,6 +216,29 @@ impl Translator {
         }
         if kinds == ["scalar"] {
             let ret = self.trace_get(key).map(|t| t.ret.clone());
+            // G18 (K1): a scalar function returning a map returns
+            // the MapOut out-struct. All result shapes must be
+            // map-typed; a mix refuses loudly (see map_result_shapes).
+            let (all_map, any_map) = self.map_result_shapes(key, &shapes);
+            if any_map && !all_map {
+                return Err(Refusal::new(
+                    "4012",
+                    "mixed map and non-map results".to_string(),
+                ));
+            }
+            if all_map {
+                if let Some(Ty::List(_, _)) = ret.clone() {
+                    if let Some(Ty::Struct(mapout)) =
+                        self.map_out_from_list_ty(&ret.clone().unwrap())?
+                    {
+                        let info = self.fn_info_mut(key);
+                        info.out_struct = Some(mapout.clone());
+                        info.ret_type = Some(Ty::Struct(mapout));
+                        info.out_scheme = Some("map".to_string());
+                        return Ok(());
+                    }
+                }
+            }
             // G11 Item 5: a scalar function returning a list returns
             // the out-struct {vals, n} (the same convention
             // listrec uses), so the caller gets both the array and
@@ -279,6 +302,113 @@ impl Translator {
             }
             Node::Begin { body } => self.result_shapes_of(&body[body.len() - 1]),
             _ => vec![Shape::Scalar(node.clone())],
+        }
+    }
+
+    /// G18 (K1): classify the collected result shapes as map-typed
+    /// or not. Returns (all_map, any_map). A Scalar shape is
+    /// map-typed when its node is a maps constructor call, or a
+    /// variable bound (in the same clause) to one, or a map
+    /// parameter; every other shape is not map-typed.
+    fn map_result_shapes(&self, key: &FnKey, shapes: &[Shape]) -> (bool, bool) {
+        if shapes.is_empty() {
+            return (false, false);
+        }
+        let mut all = true;
+        let mut any = false;
+        for s in shapes {
+            let m = match s {
+                Shape::Scalar(n) => self.result_node_is_map(key, n),
+                _ => false,
+            };
+            all = all && m;
+            any = any || m;
+        }
+        (all, any)
+    }
+
+    fn result_node_is_map(&self, key: &FnKey, node: &Node) -> bool {
+        match node {
+            Node::Call { module, name, .. } => {
+                module.as_deref() == Some("maps")
+                    && matches!(name.as_str(), "from_list" | "put" | "update" | "remove")
+            }
+            Node::Var(v) => self.var_bound_to_map(key, v),
+            _ => false,
+        }
+    }
+
+    /// True when a variable is a map value: a parameter whose
+    /// traced type converted to a MapOut, or a variable bound (in
+    /// its clause, last binding wins) to a maps constructor call
+    /// or, transitively, to another map variable. A variable bound
+    /// inside a case branch, or to any other expression, is not
+    /// recognised — the return then refuses loudly downstream.
+    fn var_bound_to_map(&self, key: &FnKey, var: &str) -> bool {
+        let clauses = match self.module.get_func(key) {
+            Some(c) => c,
+            None => return false,
+        };
+        for cl in clauses {
+            if self.var_is_map_param(key, cl, var) {
+                return true;
+            }
+            if self.clause_binds_map(key, cl, var, 0) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn var_is_map_param(&self, key: &FnKey, cl: &FnClause, var: &str) -> bool {
+        for (j, p) in cl.args.iter().enumerate() {
+            if let Node::Var(pv) = p {
+                if pv == var {
+                    if let Some(Ty::Struct(s)) = self.fn_info(key).param_types.get(j) {
+                        if self.is_map_out_ty(&Ty::Struct(s.clone())) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    fn clause_binds_map(
+        &self,
+        key: &FnKey,
+        cl: &FnClause,
+        var: &str,
+        depth: usize,
+    ) -> bool {
+        if depth > 4 {
+            return false;
+        }
+        // Last binding wins: scan the body in reverse.
+        for stmt in cl.body.iter().rev() {
+            if let Node::Match { pat, expr } = stmt {
+                if let Node::Var(v) = &**pat {
+                    if v == var {
+                        return self.expr_is_map(key, cl, expr, depth);
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    fn expr_is_map(&self, key: &FnKey, cl: &FnClause, node: &Node, depth: usize) -> bool {
+        match node {
+            Node::Call { module, name, .. } => {
+                module.as_deref() == Some("maps")
+                    && matches!(name.as_str(), "from_list" | "put" | "update" | "remove")
+            }
+            Node::Var(v) => {
+                self.var_is_map_param(key, cl, v)
+                    || self.clause_binds_map(key, cl, v, depth + 1)
+            }
+            _ => false,
         }
     }
 

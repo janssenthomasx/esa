@@ -1,0 +1,9 @@
+-module(neg_map_rt_byteskey).
+-export([main/0]).
+%% String-keyed map as a param: retained refusal 4012 (the evaluator
+%% stores string keys as char lists; the traced key type is a list,
+%% which has no pair struct). Native prints 1.
+get_s(M) -> maps:get("a", M).
+main() ->
+    M = #{"a" => 1},
+    io:format("~p~n", [get_s(M)]).

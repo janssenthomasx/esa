@@ -1,0 +1,7 @@
+-module(map_ret).
+-export([main/0]).
+%% G13 限制：函数返回 map。原生期望 1。
+mk() -> #{a => 1}.
+main() ->
+    M = mk(),
+    io:format("~p~n", [maps:get(a, M)]).

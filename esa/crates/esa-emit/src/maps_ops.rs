@@ -158,6 +158,13 @@ impl Translator {
         let orig_pairs = match &orig.statik {
             Some(Value::List(items)) => items.clone(),
             _ => {
+                // G18 (K1): the map value came from a call — no
+                // static pairs on the Val. Rebuild it at runtime.
+                if self.is_map_out_ty(&orig.ty) {
+                    return self.lower_maps_runtime_put(
+                        name, k_node, v_node, &orig, env, w, atoms,
+                    );
+                }
                 return Err(Refusal::new(
                     "4012",
                     format!(
@@ -345,6 +352,7 @@ impl Translator {
         m_node: &Node,
         sv: &Value,
         has_default: bool,
+        default_node: Option<&Node>,
         env: &mut VEnv,
         w: &mut Writer,
         atoms: Option<&[(String, i64)]>,
@@ -360,6 +368,21 @@ impl Translator {
         let orig_pairs = match &orig.statik {
             Some(Value::List(items)) => items.clone(),
             _ => {
+                // G18 (K1): the map value came from a call (e.g.
+                // maps:get(a, mk())) — its static pairs are not on
+                // the Val, but the call's static result `sv` is
+                // already known. A scalar result renders straight
+                // from `sv`; a nested-map result needs the runtime
+                // search (see maps_rt.rs).
+                if self.is_map_out_ty(&orig.ty) {
+                    let (_, _, vty) = self.map_pair_of(&orig)?;
+                    if self.is_map_out_ty(&vty) {
+                        return self.lower_maps_runtime_get(
+                            k_node, &orig, default_node, env, w, atoms,
+                        );
+                    }
+                    return self.render_static_value(sv, env, w, atoms);
+                }
                 return Err(Refusal::new(
                     "4012",
                     "maps:get requires a statically known map (dynamic maps are not supported)"

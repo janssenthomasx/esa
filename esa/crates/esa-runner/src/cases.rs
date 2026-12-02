@@ -536,5 +536,33 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G18: +11 (101 -> 112). K1 map across function boundaries
+    // (map_arg, map_arg_upd, map_ret, map_ret_put, map_arg_multi,
+    // map_fwd, map_nested_arg, map_ret_var, map_id, map_ret_nested)
+    // and the K4 static-index control (nth_static_rt_ok). The
+    // nested-map return (map_ret_nested) passed the census four
+    // stages with no double-free, so the shallow pair copy in
+    // build_map_return_struct stands. All Rust baselines.
+    for n in [
+        "map_arg",
+        "map_arg_upd",
+        "map_ret",
+        "map_ret_put",
+        "map_arg_multi",
+        "map_fwd",
+        "map_nested_arg",
+        "map_ret_var",
+        "map_id",
+        "map_ret_nested",
+        "nth_static_rt_ok",
+    ] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

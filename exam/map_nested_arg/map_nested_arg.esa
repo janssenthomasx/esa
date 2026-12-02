@@ -1,0 +1,7 @@
+-module(map_nested_arg).
+-export([main/0]).
+%% Nested map value through a param. Native expects 1.
+get_inner(M) -> maps:get(a, maps:get(b, M)).
+main() ->
+    M = #{b => #{a => 1}},
+    io:format("~p~n", [get_inner(M)]).

@@ -36,8 +36,10 @@ pub mod listrec;
 pub mod lists;
 pub mod lit;
 pub mod maintest;
+pub mod mapfn;
 pub mod maps;
 pub mod maps_ops;
+pub mod maps_rt;
 pub mod outlayout;
 pub mod print;
 pub mod records;
@@ -470,6 +472,8 @@ impl Translator {
                     format!("no type for {}/{} param {}", key.0, key.1, j),
                 ));
             }
+            // G18 (K1): a traced list-of-pairs param is a map value.
+            let t = self.map_out_from_list_ty(&t)?.unwrap_or(t);
             self.fn_info_mut(key).param_types.push(t);
         }
         self.derive_output_layout(key)?;

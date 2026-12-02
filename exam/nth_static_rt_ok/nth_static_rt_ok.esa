@@ -1,0 +1,7 @@
+-module(nth_static_rt_ok).
+-export([main/0]).
+%% Static index 2, runtime-length list, in range: control case.
+%% Native expects 8; must stay fully passing after the fix.
+f(T) -> lists:nth(2, T).
+main() ->
+    io:format("~p~n", [f([7, 8])]).

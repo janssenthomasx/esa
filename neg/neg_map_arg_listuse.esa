@@ -1,0 +1,7 @@
+-module(neg_map_arg_listuse).
+-export([main/0]).
+%% Map param used as a list (hd/1): must stay refused 4012.
+%% Native crashes (badarg on a map).
+f(M) -> hd(M).
+main() ->
+    io:format("~p~n", [f(#{a => 1})]).

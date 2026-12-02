@@ -281,6 +281,16 @@ impl Translator {
                 }
                 continue;
             }
+            // G18 (K1): a map parameter travels as its MapOut
+            // out-struct; widen the argument when the capacities differ.
+            if let Some(Ty::Struct(want_name)) = want_t.clone() {
+                if self.is_map_out_ty(&Ty::Struct(want_name.clone())) {
+                    let v = self.lower_expr(a, env, w, atoms, None)?;
+                    let code = self.widen_map_arg(&v, &want_name, w)?;
+                    sla_args.push(code);
+                    continue;
+                }
+            }
             if want_t == Some(Ty::Atom) {
                 if let Node::Atom(a_name) = a {
                     let code = self.input_atom_code(info, a_name);
@@ -402,6 +412,23 @@ impl Translator {
             return Ok(Val::new(
                 Code::Pair(format!("{}.vals", tmp), format!("{}.n", tmp)),
                 Ty::List(Box::new(vet), n),
+                static_v,
+            ));
+        }
+        // G18 (K1): a call to a map-returning scalar function yields
+        // the MapOut out-struct; spill it into a temp and hand out
+        // the struct value (like the "list" branch above, but no
+        // Pair split — the MapOut itself is the value).
+        if info.out_scheme.as_deref() == Some("map") {
+            let code = format!("{}({})", name, sla_args.join(", "));
+            let tmp = self.tmp();
+            w.w(&format!("let {} = {};", tmp, code));
+            let out_name = info.out_struct.clone().ok_or_else(|| {
+                Refusal::new("4012", "map return without out struct".to_string())
+            })?;
+            return Ok(Val::new(
+                Code::Str(tmp),
+                Ty::Struct(out_name),
                 static_v,
             ));
         }

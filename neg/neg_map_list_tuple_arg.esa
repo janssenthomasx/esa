@@ -1,0 +1,7 @@
+-module(neg_map_list_tuple_arg).
+-export([main/0]).
+%% Genuine list of 2-tuples as a fn arg: must stay refused 4012,
+%% not be mistaken for a map. Native prints {a,1}.
+f(L) -> hd(L).
+main() ->
+    io:format("~p~n", [f([{a, 1}])]).

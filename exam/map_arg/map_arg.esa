@@ -1,0 +1,7 @@
+-module(map_arg).
+-export([main/0]).
+%% G13 限制：map 作函数实参。原生期望 1。
+get_a(M) -> maps:get(a, M).
+main() ->
+    M = #{a => 1},
+    io:format("~p~n", [get_a(M)]).

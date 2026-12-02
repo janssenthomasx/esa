@@ -1,0 +1,9 @@
+-module(map_ret_var).
+-export([main/0]).
+%% Helper binds a map to a var, then returns it. Native expects 1.
+mkv() ->
+    M = #{a => 1},
+    M.
+main() ->
+    M = mkv(),
+    io:format("~p~n", [maps:get(a, M)]).

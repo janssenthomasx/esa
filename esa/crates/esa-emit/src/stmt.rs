@@ -319,6 +319,11 @@ impl Translator {
         if scheme == "list" {
             return self.build_list_return_struct(&v, info, w);
         }
+        // G18 (K1): a map-returning function copies its MapOut
+        // into the out MapOut (see build_map_return_struct).
+        if scheme == "map" {
+            return self.build_map_return_struct(&v, info, w);
+        }
         if let Some(rt) = &info.ret_type {
             let rt = rt.clone();
             v = self.coerce(&v, &rt)?;
