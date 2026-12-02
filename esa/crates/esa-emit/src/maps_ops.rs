@@ -80,9 +80,18 @@ impl Translator {
             dedup.push(p);
         }
         if dedup.is_empty() {
-            return Err(Refusal::new(
-                "4012",
-                "maps: empty map has no determinable key/value types".to_string(),
+            // G14 (C9): an empty map is a canonical zero-capacity
+            // MapOut with the (I64, I64) pair struct (atom keys and
+            // integer values — the neutral pair). maps:size is 0.
+            // A later maps:put must match this pair type (atom key,
+            // integer value) or it refuses 4012, as with any map.
+            let pair_name = self.map_pair_struct(&Ty::I64, &Ty::I64)?;
+            let mapout = self.map_out_struct(&pair_name, 0)?;
+            let code = format!("{} {{ vals: [], n: 0 }}", mapout);
+            return Ok(Val::new(
+                Code::Str(code),
+                Ty::Struct(mapout),
+                Some(sv.clone()),
             ));
         }
         let mut kty: Option<Ty> = None;
