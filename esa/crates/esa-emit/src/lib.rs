@@ -40,6 +40,7 @@ pub mod maps;
 pub mod maps_ops;
 pub mod outlayout;
 pub mod print;
+pub mod records;
 pub mod retderive;
 pub mod scalarpat;
 pub mod stmt;

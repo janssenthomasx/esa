@@ -83,10 +83,10 @@ impl Translator {
     }
 
     pub(crate) fn uses_bytes(&self) -> bool {
-        if self
-            .fns
-            .iter()
-            .any(|(_, info)| info.kind == "binctor" || info.kind == "binmatch")
+        // G14 (C3): records with string fields also emit bytes_from_str.
+        if !self.module.records.is_empty()
+            || self.fns.iter().any(|(_, info)|
+                info.kind == "binctor" || info.kind == "binmatch")
         {
             return true;
         }

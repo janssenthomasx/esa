@@ -209,7 +209,7 @@ impl Translator {
     /// Emit `bytes_from_str` for a static string (a char list or a
     /// Bytes value) and return the Bytes code. Non-printable strings
     /// are refused 4012.
-    fn bytes_from_static(&mut self, v: &Value, w: &mut Writer) -> Result<String, Refusal> {
+    pub(crate) fn bytes_from_static(&mut self, v: &Value, w: &mut Writer) -> Result<String, Refusal> {
         let s = match v {
             Value::Bytes(bs) => match std::str::from_utf8(bs) {
                 Ok(s) => s.to_string(),

@@ -1,5 +1,5 @@
 //! Parser for the Erlang subset (mirrors Python Parser).
-use esa_ast::{CaseClause, FnClause, Module, Node, Refusal};
+use esa_ast::{CaseClause, FnClause, Module, Node, RecordDef, RecordField, Refusal};
 use esa_lexer::{lex, Tok, TokKind, TokVal};
 
 pub mod expr;
@@ -35,11 +35,21 @@ pub struct Parser {
     /// G13 (K2): fresh-temp counter for parser desugars (map
     /// patterns); per source file.
     pub tmp_n: usize,
+    /// G14 (C3): record definitions seen so far in this file
+    /// (`-record` must precede use, Erlang convention). The
+    /// expression/pattern parsers desugar record forms against
+    /// this table; parse_module copies it into Module.records.
+    pub records: Vec<RecordDef>,
 }
 
 impl Parser {
     pub fn new(toks: Vec<Tok>) -> Parser {
-        Parser { toks, i: 0, tmp_n: 0 }
+        Parser { toks, i: 0, tmp_n: 0, records: Vec::new() }
+    }
+
+    /// G14 (C3): the definition of record `name` seen so far, if any.
+    pub fn record_def(&self, name: &str) -> Option<&RecordDef> {
+        self.records.iter().find(|r| r.name == name)
     }
 
     /// G13 (K2): a fresh temp variable name for parser desugars.
@@ -114,7 +124,7 @@ impl Parser {
 
     // ---- module ----
     pub fn parse_module(&mut self) -> Result<Module, Refusal> {
-        let mut module = Module { name: None, exports: Vec::new(), funcs: Vec::new() };
+        let mut module = Module { name: None, exports: Vec::new(), funcs: Vec::new(), records: Vec::new() };
         while !self.at_eof() {
             if self.at_op("-") {
                 self.next();
@@ -148,6 +158,18 @@ impl Parser {
                     self.eat_op("]")?;
                     self.eat_op(")")?;
                     self.eat_op(".")?;
+                } else if t.as_str() == "record" {
+                    // G14 (C3): `-record(Name, {f1, f2 = Default,
+                    // ...}).` Record definitions must precede use.
+                    let def = self.parse_record_def()?;
+                    if self.record_def(&def.name).is_some() {
+                        return Err(Refusal::new(
+                            "4002",
+                            format!("duplicate record {}", def.name),
+                        ));
+                    }
+                    self.records.push(def.clone());
+                    module.records.push(def);
                 } else {
                     // other attributes: skip to '.'
                     let mut depth = 0i64;
@@ -179,6 +201,77 @@ impl Parser {
             }
         }
         Ok(module)
+    }
+
+    /// G14 (C3): `-record(Name, {f1, f2 = Default, ...}).`
+    /// Defaults must be literals (Int/Float/Atom/Str); anything
+    /// else is refused 4012 at definition time. The current token
+    /// is `(` after `-record`.
+    pub fn parse_record_def(&mut self) -> Result<RecordDef, Refusal> {
+        self.eat_op("(")?;
+        let n = self.next();
+        if n.kind != TokKind::Atom {
+            return Err(Refusal::new(
+                "4012",
+                format!("record name must be an atom (line {})", n.line),
+            ));
+        }
+        let name = n.as_str().to_string();
+        self.eat_op(",")?;
+        self.eat_op("{")?;
+        let mut fields: Vec<RecordField> = Vec::new();
+        if !self.at_op("}") {
+            loop {
+                let f = self.next();
+                if f.kind != TokKind::Atom {
+                    return Err(Refusal::new(
+                        "4012",
+                        format!(
+                            "record field name must be an atom (line {})",
+                            f.line
+                        ),
+                    ));
+                }
+                let fname = f.as_str().to_string();
+                if fields.iter().any(|rf| rf.name == fname) {
+                    return Err(Refusal::new(
+                        "4002",
+                        format!("repeated field {} in record {}", fname, name),
+                    ));
+                }
+                let default = if self.at_op("=") {
+                    self.next();
+                    let d = self.parse_expr(0)?;
+                    match &d {
+                        Node::Int(_)
+                        | Node::Float(_)
+                        | Node::Atom(_)
+                        | Node::Str(_) => Some(d),
+                        _ => {
+                            return Err(Refusal::new(
+                                "4012",
+                                format!(
+                                    "record default for {} must be a literal",
+                                    fname
+                                ),
+                            ));
+                        }
+                    }
+                } else {
+                    None
+                };
+                fields.push(RecordField { name: fname, default });
+                if self.at_op(",") {
+                    self.next();
+                    continue;
+                }
+                break;
+            }
+        }
+        self.eat_op("}")?;
+        self.eat_op(")")?;
+        self.eat_op(".")?;
+        Ok(RecordDef { name, fields })
     }
 
     pub fn parse_function(&mut self) -> Result<Vec<FnClause>, Refusal> {

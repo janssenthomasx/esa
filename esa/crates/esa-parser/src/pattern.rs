@@ -51,6 +51,17 @@ impl Parser {
         if self.at_op("<<") {
             return self.parse_bin_pattern();
         }
+        if self.at_op("#") {
+            self.next();
+            if self.peek(0).kind == TokKind::Atom {
+                // G14 (C3): a record pattern `#person{...}`.
+                return self.parse_record_pattern();
+            }
+            return Err(Refusal::new(
+                "4002",
+                format!("bad pattern {} (line {})", tok_val_repr(&t), t.line),
+            ));
+        }
         if self.at_op("-") {
             self.next();
             let n = self.next();
@@ -69,6 +80,61 @@ impl Parser {
             "4012",
             format!("bad pattern {} (line {})", tok_val_repr(&t), t.line),
         ))
+    }
+
+    /// G14 (C3): record pattern `#person{f = P, ...}` desugars to
+    /// the tuple pattern `{person, P1, P2, ...}` in definition order
+    /// (omitted fields become `_`). Unknown record/field, or a
+    /// repeated field, is 4002. The current token is the record
+    /// name atom (the `#` was consumed by the caller).
+    pub fn parse_record_pattern(&mut self) -> Result<Node, Refusal> {
+        let name = self.next().as_str().to_string();
+        let def = self.record_def(&name).ok_or_else(|| {
+            Refusal::new("4002", format!("unknown record {}", name))
+        })?.clone();
+        self.eat_op("{")?;
+        let mut given: Vec<(String, Node)> = Vec::new();
+        if !self.at_op("}") {
+            loop {
+                let f = self.next();
+                if f.kind != TokKind::Atom {
+                    return Err(Refusal::new(
+                        "4002",
+                        format!("record field name must be an atom (line {})", f.line),
+                    ));
+                }
+                let fname = f.as_str().to_string();
+                if !def.fields.iter().any(|rf| rf.name == fname) {
+                    return Err(Refusal::new(
+                        "4002",
+                        format!("unknown field {} in record {}", fname, name),
+                    ));
+                }
+                if given.iter().any(|(n, _)| n == &fname) {
+                    return Err(Refusal::new(
+                        "4002",
+                        format!("repeated field {} in record {}", fname, name),
+                    ));
+                }
+                self.eat_op("=")?;
+                let p = self.parse_pattern()?;
+                given.push((fname, p));
+                if self.at_op(",") {
+                    self.next();
+                    continue;
+                }
+                break;
+            }
+        }
+        self.eat_op("}")?;
+        let mut items: Vec<Node> = vec![Node::Atom(name)];
+        for rf in &def.fields {
+            match given.iter().find(|(n, _)| n == &rf.name) {
+                Some((_, p)) => items.push(p.clone()),
+                None => items.push(Node::Var("_".to_string())),
+            }
+        }
+        Ok(Node::Tuple(items))
     }
 
     pub fn parse_list_pattern(&mut self) -> Result<Node, Refusal> {

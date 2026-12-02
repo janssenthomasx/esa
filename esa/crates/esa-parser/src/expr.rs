@@ -79,8 +79,12 @@ impl Parser {
         }
         // G13 (K2): a map update postfix `M#{...}` binds at primary
         // level (tighter than any binary operator).
+        // G14 (C3): a record postfix `P#person.name` /
+        // `P#person{...}` binds at the same level, after the map
+        // postfix (the two are distinguished by what follows `#`).
         let base = self.parse_primary()?;
-        self.parse_map_update_postfix(base)
+        let base = self.parse_map_update_postfix(base)?;
+        self.parse_record_postfix(base)
     }
 
     /// G13 (K2): `#{K => V, ...}` literal desugars to
@@ -158,6 +162,175 @@ impl Parser {
                 }
             }
             self.eat_op("}")?;
+        }
+        Ok(out)
+    }
+
+    /// G14 (C3): record construction `#person{f = V, ...}`
+    /// desugars to the tuple `{person, V1, V2, ...}` in definition
+    /// order (omitted fields take their default, else the
+    /// `undefined` atom). Unknown record/field, or a repeated
+    /// field, is 4002. The current token is the record name atom
+    /// (the `#` was consumed by the caller).
+    pub fn parse_record_literal(&mut self) -> Result<Node, Refusal> {
+        let name = self.next().as_str().to_string();
+        let def = self.record_def(&name).ok_or_else(|| {
+            Refusal::new("4002", format!("unknown record {}", name))
+        })?.clone();
+        self.eat_op("{")?;
+        let mut given: Vec<(String, Node)> = Vec::new();
+        if !self.at_op("}") {
+            loop {
+                let f = self.next();
+                if f.kind != TokKind::Atom {
+                    return Err(Refusal::new(
+                        "4002",
+                        format!("record field name must be an atom (line {})", f.line),
+                    ));
+                }
+                let fname = f.as_str().to_string();
+                if !def.fields.iter().any(|rf| rf.name == fname) {
+                    return Err(Refusal::new(
+                        "4002",
+                        format!("unknown field {} in record {}", fname, name),
+                    ));
+                }
+                if given.iter().any(|(n, _)| n == &fname) {
+                    return Err(Refusal::new(
+                        "4002",
+                        format!("repeated field {} in record {}", fname, name),
+                    ));
+                }
+                self.eat_op("=")?;
+                let v = self.parse_expr(0)?;
+                given.push((fname, v));
+                if self.at_op(",") {
+                    self.next();
+                    continue;
+                }
+                break;
+            }
+        }
+        self.eat_op("}")?;
+        let mut items: Vec<Node> = vec![Node::Atom(name)];
+        for rf in &def.fields {
+            match given.iter().find(|(n, _)| n == &rf.name) {
+                Some((_, v)) => items.push(v.clone()),
+                None => match &rf.default {
+                    Some(d) => items.push(d.clone()),
+                    None => items.push(Node::Atom("undefined".to_string())),
+                },
+            }
+        }
+        Ok(Node::Tuple(items))
+    }
+
+    /// G14 (C3): record field access `P#person.name` desugars to
+    /// `erlang:element(N, P)` (N = field index + 2, 1-based with
+    /// the tag at 1); record update `P#person{f = V, ...}`
+    /// desugars to the tuple `{person, ...}` with `element/2` for
+    /// unchanged fields. Unknown record/field is 4002. A non-variable
+    /// base is re-evaluated once per unchanged field (pure
+    /// functions only in this subset — same value, wasted work).
+    pub fn parse_record_postfix(&mut self, base: Node) -> Result<Node, Refusal> {
+        let mut out = base;
+        while self.at_op("#") && self.peek(1).kind == TokKind::Atom {
+            self.next();
+            let name = self.next().as_str().to_string();
+            let def = self.record_def(&name).ok_or_else(|| {
+                Refusal::new("4002", format!("unknown record {}", name))
+            })?.clone();
+            if self.at_op("{") {
+                self.next();
+                let mut given: Vec<(String, Node)> = Vec::new();
+                if !self.at_op("}") {
+                    loop {
+                        let f = self.next();
+                        if f.kind != TokKind::Atom {
+                            return Err(Refusal::new(
+                                "4002",
+                                format!(
+                                    "record field name must be an atom (line {})",
+                                    f.line
+                                ),
+                            ));
+                        }
+                        let fname = f.as_str().to_string();
+                        if !def.fields.iter().any(|rf| rf.name == fname) {
+                            return Err(Refusal::new(
+                                "4002",
+                                format!(
+                                    "unknown field {} in record {}",
+                                    fname, name
+                                ),
+                            ));
+                        }
+                        if given.iter().any(|(n, _)| n == &fname) {
+                            return Err(Refusal::new(
+                                "4002",
+                                format!(
+                                    "repeated field {} in record {}",
+                                    fname, name
+                                ),
+                            ));
+                        }
+                        self.eat_op("=")?;
+                        let v = self.parse_expr(0)?;
+                        given.push((fname, v));
+                        if self.at_op(",") {
+                            self.next();
+                            continue;
+                        }
+                        break;
+                    }
+                }
+                self.eat_op("}")?;
+                let mut items: Vec<Node> = vec![Node::Atom(name)];
+                for (i, rf) in def.fields.iter().enumerate() {
+                    match given.iter().find(|(n, _)| n == &rf.name) {
+                        Some((_, v)) => items.push(v.clone()),
+                        None => items.push(Node::Call {
+                            module: Some("erlang".to_string()),
+                            name: "element".to_string(),
+                            args: vec![
+                                Node::Int(i as i64 + 2),
+                                out.clone(),
+                            ],
+                        }),
+                    }
+                }
+                out = Node::Tuple(items);
+            } else if self.at_op(".") {
+                self.next();
+                let f = self.next();
+                if f.kind != TokKind::Atom {
+                    return Err(Refusal::new(
+                        "4002",
+                        format!("record field name must be an atom (line {})", f.line),
+                    ));
+                }
+                let fname = f.as_str().to_string();
+                let idx = def
+                    .fields
+                    .iter()
+                    .position(|rf| rf.name == fname)
+                    .ok_or_else(|| {
+                        Refusal::new(
+                            "4002",
+                            format!("unknown field {} in record {}", fname, name),
+                        )
+                    })?;
+                out = Node::Call {
+                    module: Some("erlang".to_string()),
+                    name: "element".to_string(),
+                    args: vec![Node::Int(idx as i64 + 2), out],
+                };
+            } else {
+                return Err(Refusal::new(
+                    "4002",
+                    "record access needs #Name.field or #Name{...}".to_string(),
+                ));
+            }
         }
         Ok(out)
     }
@@ -281,6 +454,10 @@ impl Parser {
                 // G13 (K2): a map literal `#{K => V, ...}` desugars
                 // to maps:from_list/1.
                 return self.parse_map_literal();
+            }
+            if self.peek(0).kind == TokKind::Atom {
+                // G14 (C3): a record construction `#person{...}`.
+                return self.parse_record_literal();
             }
             return Err(Refusal::new("4002", "records not supported".to_string()));
         }

@@ -147,6 +147,11 @@ impl Translator {
                 ))
             }
             Node::Tuple(_) => {
+                // G14 (C3): a record construction tuple lowers to
+                // its Rec_<name> struct literal (see records.rs).
+                if self.record_tuple_def(node).is_some() {
+                    return self.lower_record_tuple(node, env, w, atoms);
+                }
                 if let Some(Ty::Struct(name)) = want {
                     let name = name.clone();
                     return self.build_struct(node, env, w, &name);

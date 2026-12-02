@@ -69,6 +69,49 @@ impl Translator {
             }
             return Ok(());
         }
+        // G14 (C3): a function whose every result is the same
+        // record construction returns the record struct directly
+        // (no tagged/plain out-struct — those would coerce the
+        // fields, e.g. a string field to I64, or drop fields). The
+        // Rec struct itself is registered when the body is lowered;
+        // the return machinery treats "record" like a scalar (the
+        // body value already is the struct — see ret_want /
+        // lower_return_value).
+        if !shapes.is_empty()
+            && shapes.iter().all(|s| matches!(s, Shape::TupleAtom(_, _)))
+        {
+            let mut rec_name: Option<String> = None;
+            let mut is_record = true;
+            for s in &shapes {
+                if let Shape::TupleAtom(a, rest) = s {
+                    match self.module.get_record(a) {
+                        Some(def) if rest.len() == def.fields.len() => {
+                            match &rec_name {
+                                None => rec_name = Some(a.clone()),
+                                Some(n) if n == a => {}
+                                Some(_) => {
+                                    is_record = false;
+                                    break;
+                                }
+                            }
+                        }
+                        _ => {
+                            is_record = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            if is_record {
+                if let Some(name) = rec_name {
+                    let info = self.fn_info_mut(key);
+                    info.out_scheme = Some("record".to_string());
+                    info.ret_type =
+                        Some(Ty::Struct(format!("Rec_{}", name)));
+                    return Ok(());
+                }
+            }
+        }
         if kinds.iter().all(|k| *k == "tuple-atom" || *k == "atom") {
             let mut atoms: Vec<String> = Vec::new();
             for s in &shapes {

@@ -154,6 +154,11 @@ pub struct Module {
     pub exports: Vec<(String, i64)>,
     /// Functions in source order.
     pub funcs: Vec<(FnKey, Vec<FnClause>)>,
+    /// G14 (C3): record definitions from `-record(...)`, in
+    /// source order. The parser desugars record forms to tuples
+    /// and element/2 calls; the emitter reads the definitions
+    /// here to lay out the `Rec_<name>` structs.
+    pub records: Vec<RecordDef>,
 }
 
 impl Module {
@@ -163,4 +168,24 @@ impl Module {
     pub fn has_func(&self, key: &FnKey) -> bool {
         self.get_func(key).is_some()
     }
+    /// G14 (C3): the definition of record `name`, if any.
+    pub fn get_record(&self, name: &str) -> Option<&RecordDef> {
+        self.records.iter().find(|r| r.name == name)
+    }
+}
+
+/// G14 (C3): a record definition from `-record(Name, {f, ...})`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecordDef {
+    pub name: String,
+    pub fields: Vec<RecordField>,
+}
+
+/// G14 (C3): one field of a record definition.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecordField {
+    pub name: String,
+    /// Default value (a literal), or None (the field defaults to
+    /// the `undefined` atom when omitted at construction).
+    pub default: Option<Node>,
 }
