@@ -485,5 +485,39 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G15: +12 (87 -> 99). K11 already-passing locks (5):
+    // atom_literal_print, map_intkeys, map_strtolist, rec_print,
+    // rec_update_nonvar. Implementation (7): K4 lists:nth/2
+    // (nth_literal, nth_param, str_tokens_idx — the last also
+    // retires the G13 string:tokens zero-placeholder, replaced by
+    // a real nested array); K3 maps:keys/values on string maps
+    // (map_strkeys, map_strvals — the result is a list of char
+    // lists, not Bytes, so the nested-array form in
+    // render_static_value carries it); K9 numeric predicates and
+    // bare fun literal in expression position (pred_num — the
+    // exam file also covers is_number/1, which the census probe
+    // did not — pred_num, funlit_isfunc). All Rust baselines.
+    for n in [
+        "atom_literal_print",
+        "map_intkeys",
+        "map_strtolist",
+        "rec_print",
+        "rec_update_nonvar",
+        "nth_literal",
+        "nth_param",
+        "str_tokens_idx",
+        "map_strkeys",
+        "map_strvals",
+        "pred_num",
+        "funlit_isfunc",
+    ] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

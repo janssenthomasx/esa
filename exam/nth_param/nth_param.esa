@@ -1,0 +1,7 @@
+-module(nth_param).
+-export([main/0]).
+%% G15 K4: lists:nth with runtime index and runtime list via helper.
+%% Native expects 20.
+get(L, I) -> lists:nth(I, L).
+main() ->
+    io:format("~p~n", [get([10, 20, 30], 2)]).

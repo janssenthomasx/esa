@@ -1,0 +1,9 @@
+-module(x_pred_num).
+-export([main/0]).
+%% G15 K9: is_integer/is_float/is_number in expression position.
+%% Native expects true true true true.
+main() ->
+    io:format("~p~n", [is_integer(3)]),
+    io:format("~p~n", [is_float(1.5)]),
+    io:format("~p~n", [is_number(3)]),
+    io:format("~p~n", [is_number(1.5)]).

@@ -1,0 +1,6 @@
+-module(x_map_intkeys).
+-export([main/0]).
+%% G15 K11 lock: maps:keys on an integer-key map. Native expects [1,2].
+main() ->
+    M = #{1 => "a", 2 => "b"},
+    io:format("~p~n", [maps:keys(M)]).

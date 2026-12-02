@@ -1,0 +1,7 @@
+-module(atom_literal_print).
+-export([main/0]).
+%% G15 K11 lock: literal atom bound to a variable in main, then printed.
+%% Native expects boom. Control case against the receive-bound atom gap.
+main() ->
+    R = boom,
+    io:format("~p~n", [R]).

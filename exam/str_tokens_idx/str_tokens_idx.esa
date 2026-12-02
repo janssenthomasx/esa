@@ -1,0 +1,7 @@
+-module(str_tokens_idx).
+-export([main/0]).
+%% G15 K4: string:tokens static result, runtime index via lists:nth.
+%% Native expects "b".
+main() ->
+    T = string:tokens("a b c", " "),
+    io:format("~p~n", [lists:nth(2, T)]).

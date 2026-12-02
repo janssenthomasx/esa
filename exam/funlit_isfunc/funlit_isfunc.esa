@@ -1,0 +1,6 @@
+-module(funlit_isfunc).
+-export([main/0]).
+%% G15 K9: bare fun literal as is_function/1 argument.
+%% Native expects true.
+main() ->
+    io:format("~p~n", [is_function(fun(N) -> N + 1 end)]).

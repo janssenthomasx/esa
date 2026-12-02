@@ -1,0 +1,7 @@
+-module(map_strtolist).
+-export([main/0]).
+%% G15 K11 lock: maps:to_list on a string-key map.
+%% Native expects [{"a","b"},{"k","v"}].
+main() ->
+    M = #{"a" => "b", "k" => "v"},
+    io:format("~p~n", [maps:to_list(M)]).

@@ -1,0 +1,8 @@
+-module(x_rec_print).
+-record(person, {name, age = 3}).
+-export([main/0]).
+%% G15 K11 lock: whole-record ~p print. Native ~p prints the tuple
+%% form {person,"Ann",3}, not the #person{...} form.
+main() ->
+    P = #person{name = "Ann"},
+    io:format("~p~n", [P]).

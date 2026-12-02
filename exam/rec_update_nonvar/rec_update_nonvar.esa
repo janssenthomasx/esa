@@ -1,0 +1,8 @@
+-module(rec_update_nonvar).
+-record(person, {name, age = 3}).
+-export([main/0]).
+%% G15 K11 lock: record update on a non-variable base (literal
+%% construction). Native expects 4.
+main() ->
+    P = (#person{name = "Ann"})#person{age = 4},
+    io:format("~p~n", [P#person.age]).

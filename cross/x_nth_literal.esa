@@ -1,0 +1,6 @@
+-module(x_nth_literal).
+-export([main/0]).
+%% G15 K4: lists:nth on a literal list (statically known).
+%% Native expects 20.
+main() ->
+    io:format("~p~n", [lists:nth(2, [10, 20, 30])]).

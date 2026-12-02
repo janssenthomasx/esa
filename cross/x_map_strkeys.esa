@@ -1,0 +1,6 @@
+-module(x_map_strkeys).
+-export([main/0]).
+%% G15 K3: maps:keys on a string-key map. Native expects ["a","k"].
+main() ->
+    M = #{"a" => "b", "k" => "v"},
+    io:format("~p~n", [maps:keys(M)]).
