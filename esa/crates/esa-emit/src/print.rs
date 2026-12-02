@@ -2,7 +2,7 @@
 //! (mirrors Python Translator.lower/_lower_main/_lower_tests and the
 //! _lower_print_stmt/_render_* family, plus _collect_spawns).
 use crate::expr::VEnv;
-use crate::{ is_simple_code, node_children, Translator, Writer };
+use crate::{ bytes_scan::module_needs_bytes_import, is_simple_code, node_children, Translator, Writer };
 use esa_ast::value::{ render_erlang, Env };
 use esa_ast::{ Code, FnKey, Node, Refusal, Ty, Val, Value };
 use esa_ast::ty::{ sla_type };
@@ -103,7 +103,8 @@ impl Translator {
                 }
             }
         }
-        false
+        // G19 (Items 5-6): Bytes equality / Bytes params need the import (see bytes_scan.rs).
+        module_needs_bytes_import(&self.module, &self.fns)
     }
 
     /// True when the node (or any child) is a maps:* call.

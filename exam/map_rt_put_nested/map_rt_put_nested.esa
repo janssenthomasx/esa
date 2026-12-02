@@ -1,0 +1,8 @@
+-module(map_rt_put_nested).
+-export([main/0]).
+%% G19 Item 3: runtime maps:put with a nested map value (deep copy). Native prints 2.
+pn(M, V) -> maps:put(b, V, M).
+main() ->
+    M = #{a => #{x => 1}},
+    R = pn(M, #{y => 2}),
+    io:format("~p~n", [maps:get(y, maps:get(b, R))]).

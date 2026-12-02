@@ -11,9 +11,13 @@ impl Translator {
     /// of the MapOut out-struct for that pair type and capacity.
     /// Nested map values recurse. Returns Ok(None) when the type is
     /// not a map-shaped list, or when a key/value type has no pair
-    /// struct (a genuine list of 2-tuples, a list value, a string
-    /// key traced as a char list ...); those stay lists and are
-    /// refused downstream exactly as today.
+    /// struct (a genuine list of 2-tuples, a list value, ...); those
+    /// stay lists and are refused downstream exactly as today.
+    /// G19 (Item 2): a char-list key/value type `List(I64, n)` is
+    /// a string, stored as Bytes — the map-literal path
+    /// (lower_map_kv) only ever stores strings as Bytes among
+    /// List-typed keys/values (a non-char list is refused at
+    /// creation), so a List(I64, n) here can only be a string.
     pub(crate) fn map_out_from_list_ty(&mut self, t: &Ty) -> Result<Option<Ty>, Refusal> {
         let (k, v, n) = match t {
             Ty::List(e, n) => match &**e {
@@ -22,11 +26,15 @@ impl Translator {
             },
             _ => return Ok(None),
         };
-        let kt = match crate::maps::map_field_ty(k) {
-            Some(x) => x,
-            None => return Ok(None),
+        let kt = match k {
+            Ty::List(inner, _) if **inner == Ty::I64 => Ty::Bytes,
+            _ => match crate::maps::map_field_ty(k) {
+                Some(x) => x,
+                None => return Ok(None),
+            },
         };
         let vt = match v {
+            Ty::List(inner, _) if **inner == Ty::I64 => Ty::Bytes,
             Ty::List(_, _) => match self.map_out_from_list_ty(v)? {
                 Some(m) => m,
                 None => return Ok(None),
@@ -46,16 +54,15 @@ impl Translator {
 
     /// Zero literal for a map value type: scalars render as
     /// literals; a nested MapOut renders as its zero struct (empty
-    /// vals, n: 0). Bytes has no zero (bytes_new is not in the
-    /// installed sa_std — G17) and is refused 4012.
+    /// vals, n: 0). G19 (Item 2): a Bytes zero is bytes_new() —
+    /// bytes_new IS available in the installed sla_std (the G17
+    /// record that it was not was wrong: it checked the wrong tree;
+    /// see RESULT-gate19 §0(b)).
     pub(crate) fn zero_map_value(&mut self, ty: &Ty) -> Result<String, Refusal> {
         match ty {
             Ty::F64 => Ok("0.0".to_string()),
             Ty::Bool => Ok("false".to_string()),
-            Ty::Bytes => Err(Refusal::new(
-                "4012",
-                "map with Bytes key/value has no runtime zero".to_string(),
-            )),
+            Ty::Bytes => Ok("bytes_new()".to_string()),
             Ty::Struct(s) => {
                 if !self.is_map_out_ty(&Ty::Struct(s.clone())) {
                     return Err(Refusal::new(
@@ -106,9 +113,10 @@ impl Translator {
     /// the check is the map analogue of the list version's static
     /// size refusal). A different pair struct is 4011; a non-map
     /// value is 4012 (a genuine list of 2-tuples is not a map).
-    /// Widening a map whose values are nested maps is refused 4012:
-    /// a pair copy would alias the nested array (G11 rule), and a
-    /// deep copy is not implemented in this gate.
+    /// G19 (Item 4): a map whose values are nested maps widens by
+    /// deep copy (pairs differing only in inner MapOut capacity,
+    /// or the same pair struct — a pair copy would alias the nested
+    /// array, the G11 rule).
     pub(crate) fn widen_map_arg(
         &mut self,
         v: &Val,
@@ -145,17 +153,19 @@ impl Translator {
                 ))
             }
         };
-        if pair_v != pair_w {
+        // G19 (Item 4): pairs differing only in inner MapOut
+        // capacity widen by deep copy; any other pair difference is
+        // still 4011. A nested map value likewise widens by deep
+        // copy (a pair copy would alias the nested array — the G11
+        // rule), including when the pair structs already match.
+        if pair_v != pair_w && !self.pair_compat_up_to_cap(&pair_v, &pair_w) {
             return Err(Refusal::new(
                 "4011",
                 "map parameter pair type mismatch".to_string(),
             ));
         }
         if self.is_map_out_ty(&vty) {
-            return Err(Refusal::new(
-                "4012",
-                "map argument with nested map values cannot be widened".to_string(),
-            ));
+            return self.deep_copy_map_out(v, want_name, w);
         }
         let want_cap = match &want_fields[0].1 {
             Ty::List(_, n) => *n,

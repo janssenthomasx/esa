@@ -405,7 +405,7 @@ impl Translator {
             if module.is_none()
                 && matches!(
                     name.as_str(),
-                    "is_list" | "is_tuple" | "is_atom" | "is_function" | "is_map"
+                    "is_list" | "is_tuple" | "is_atom" | "is_function" | "is_map" | "is_binary"
                 )
             {
                 return self.guard_type_pred(name, &args[0], env, dual);

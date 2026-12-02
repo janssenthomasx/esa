@@ -90,6 +90,26 @@ pub fn join_types(a: &Ty, b: &Ty) -> Result<Ty, Refusal> {
         };
         return Ok(Ty::List(Box::new(et), n));
     }
+    // G19 (Item 4): join tuple types element-wise, so the trace
+    // join across call sites takes the max inner capacity of nested
+    // maps (a map's traced type is List(TupleVal, n), and the inner
+    // capacity lives inside the TupleVal — without this arm the
+    // join failed and the first call site's capacity won, so a
+    // wider later site could only panic in the deep-copy check).
+    // Arity mismatch, or an unjoinable element, still refuses 4011.
+    if let (Ty::TupleVal(ta), Ty::TupleVal(tb)) = (a, b) {
+        if ta.len() != tb.len() {
+            return Err(Refusal::new(
+                "4011",
+                format!("type conflict {:?} vs {:?}", a, b),
+            ));
+        }
+        let mut ts = Vec::new();
+        for (x, y) in ta.iter().zip(tb.iter()) {
+            ts.push(join_types(x, y)?);
+        }
+        return Ok(Ty::TupleVal(ts));
+    }
     Err(Refusal::new(
         "4011",
         format!("type conflict {:?} vs {:?}", a, b),

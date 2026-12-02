@@ -1,0 +1,7 @@
+-module(map_rt_byteskey).
+-export([main/0]).
+%% G19 Item 2: a string-keyed map as a parameter. Native prints 1.
+get_s(M) -> maps:get("a", M).
+main() ->
+    M = #{"a" => 1},
+    io:format("~p~n", [get_s(M)]).

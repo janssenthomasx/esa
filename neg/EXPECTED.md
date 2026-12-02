@@ -5,7 +5,6 @@ code listed below; a silent translation or a wrong code fails.
 
 - neg_map.esa -> ERLSA-4012
 - neg_record.esa -> ERLSA-4002
-- neg_guard.esa -> ERLSA-4003
 - neg_guard_isnumber.esa -> ERLSA-4011
 - neg_binseg.esa -> ERLSA-4004
 - neg_comp2.esa -> ERLSA-4005
@@ -80,10 +79,8 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_map_list_tuple_arg.esa -> ERLSA-4012
 - neg_map_arg_listuse.esa -> ERLSA-4012
 - neg_map_ret_mixed.esa -> ERLSA-4012
-- neg_map_rt_keys.esa -> ERLSA-4012
-- neg_map_rt_remove.esa -> ERLSA-4012
-- neg_map_rt_byteskey.esa -> ERLSA-4012
 - neg_nth_static_rt_use.esa -> ERLSA-4012
+- neg_str_eq.esa -> ERLSA-4012
 
 Gate 14 notes (2026-12-02):
 - neg_recv_bind REPURPOSED (same code 4011): the old shape (a
@@ -358,3 +355,20 @@ Gate 18 notes (2026-12-02):
   the return type stays Unknown; only the value-discarded shape reaches the
   runtime bounds check (q_nth_static_rt, exe rc=116). No native golden file
   (refusal case; Erlang itself crashes, function_clause).
+Gate 19 notes (2026-12-02):
+- neg_map_rt_keys, neg_map_rt_remove, neg_map_rt_byteskey, neg_guard
+  CONVERTED to positives (map_rt_keys, map_rt_remove, map_rt_byteskey,
+  guard_isbinary): the runtime maps ops, string-keyed map parameters, and
+  guard is_binary are implemented in G19, so the refusal files are deleted
+  and the entry lines above are removed. No native golden file for the
+  deleted shapes (they are positives now; see their exam goldens).
+- neg_str_eq (G19 Item 6): `==` on char lists (strings) (`"a" == "a"`,
+  `"a" == "b"`) -> 4012 ("equality comparison on lists not supported").
+  Element-wise list comparison is not implemented; the emitter used to
+  crash here ("Val.code is not a plain string"). No native golden file
+  (refusal case; Erlang itself prints true, false).
+- bytes_list_print (G19 Item 6): the crash probe `[<<"a">>, <<"b">>]`
+  (emitter panic "Val.code is not a plain string") is implemented, not
+  refused — it becomes positive bytes_list_print, so no new negative was
+  added for it. Same for the string/nested list literals (list_str,
+  list_nested).

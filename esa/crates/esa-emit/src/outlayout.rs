@@ -246,11 +246,32 @@ impl Translator {
             // carrier: call sites spill it into a temp and hand out
             // the (vals, n) pair (see lower_local_call).
             if let Some(Ty::List(e, n)) = ret.clone() {
+                // G19 (Item 1): a list of 2-tuples (maps:to_list)
+                // has element type TupleVal, which sla_type cannot
+                // render — but the lowered elements are the map's
+                // pair structs, so the out-struct uses the pair
+                // struct for the traced (key, value) types. A pair
+                // type with no pair struct keeps TupleVal and fails
+                // at struct emission with 4012, as today.
+                let e = match *e {
+                    Ty::TupleVal(ts) if ts.len() == 2 => {
+                        match (
+                            crate::maps::map_field_ty(&ts[0]),
+                            crate::maps::map_field_ty(&ts[1]),
+                        ) {
+                            (Some(kt), Some(vt)) => {
+                                Ty::Struct(self.map_pair_struct(&kt, &vt)?)
+                            }
+                            _ => Ty::TupleVal(ts),
+                        }
+                    }
+                    other => other,
+                };
                 let out_name = self.out_struct_name(key);
                 self.add_struct(
                     &out_name,
                     vec![
-                        ("vals".to_string(), Ty::List(e, n)),
+                        ("vals".to_string(), Ty::List(Box::new(e), n)),
                         ("n".to_string(), Ty::I64),
                     ],
                 )?;

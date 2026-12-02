@@ -1,0 +1,7 @@
+-module(map_rt_byteskey_iskey).
+-export([main/0]).
+%% G19 Item 2: maps:is_key on a runtime string-keyed map. Native prints true.
+ik(M) -> maps:is_key("a", M).
+main() ->
+    M = #{"a" => 1, "b" => 2},
+    io:format("~p~n", [ik(M)]).

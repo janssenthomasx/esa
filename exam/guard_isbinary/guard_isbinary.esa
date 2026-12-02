@@ -1,0 +1,12 @@
+-module(guard_isbinary).
+-export([main/0]).
+%% G19 Item 5: guard is_binary/1 (two functions, one call site each, so the
+%% param types stay single-typed: a binary arg is true, a list arg is false).
+%% Native prints 1, 0.
+fb(X) when is_binary(X) -> 1;
+fb(_) -> 0.
+fl(X) when is_binary(X) -> 1;
+fl(_) -> 0.
+main() ->
+    io:format("~p~n", [fb(<<"a">>)]),
+    io:format("~p~n", [fl([1])]).

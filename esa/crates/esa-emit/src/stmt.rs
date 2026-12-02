@@ -180,6 +180,24 @@ impl Translator {
         }
         if let Some(rt) = &info.ret_type {
             let rt = rt.clone();
+            // G19 (Item 1): a boolean-valued helper whose traced
+            // return is Atom (the evaluator types true/false as
+            // atoms, and the shape analysis cannot see that a call
+            // like maps:is_key returns one) converts to the atom
+            // code: the SLA value is an i64 code, not a bool
+            // literal. The conversion is emitted here (a temp plus
+            // an if), because coerce takes &self and cannot mint
+            // atom codes.
+            if v.ty == Ty::Bool && rt == Ty::Atom {
+                let tc = self.atom_code_global("true");
+                let fc = self.atom_code_global("false");
+                let t = self.tmp();
+                w.w(&format!("let {} = {};", t, fc));
+                w.open(&format!("if {}", v.code.as_str()));
+                w.w(&format!("{} = {};", t, tc));
+                w.close();
+                return Ok(t);
+            }
             return Ok(self.coerce(v, &rt)?.code.as_str().to_string());
         }
         Ok(v.code.as_str().to_string())
@@ -232,7 +250,13 @@ impl Translator {
                 ))
             }
         };
-        if vet2 != vet {
+        if vet2 != vet
+            // G19 (Item 1): atoms are stored as i64 codes, so an
+            // I64 lowered element and an Atom traced element are
+            // the same representation (maps:keys returns atom keys
+            // stored as codes, while the trace types them Atom).
+            && !matches!((&vet2, &vet), (Ty::I64, Ty::Atom) | (Ty::Atom, Ty::I64))
+        {
             return Err(Refusal::new(
                 "4011",
                 "list return element type mismatch".to_string(),
@@ -245,7 +269,21 @@ impl Translator {
             ));
         }
         let tmp = self.tmp();
-        let zero = self.zero_lit(&vet);
+        // G19 (Item 1): a pair-struct element (maps:to_list) needs
+        // a zero pair struct, not the "0" zero_lit gives for any
+        // non-F64/Bool type — "0" would make the out array [i64; n]
+        // and the struct copy fail the SLA type check.
+        let zero = match &vet {
+            Ty::Struct(s) => {
+                let fields = self.struct_fields(s)?;
+                if fields.len() == 2 && fields[0].0 == "k" && fields[1].0 == "v" {
+                    self.zero_map_pair(s)?
+                } else {
+                    self.zero_lit(&vet)
+                }
+            }
+            _ => self.zero_lit(&vet),
+        };
         let zeros: Vec<String> = (0..n).map(|_| zero.clone()).collect();
         w.w(&format!("let {} = [{}];", tmp, zeros.join(", ")));
         let idx = self.tmp();
@@ -326,6 +364,23 @@ impl Translator {
         }
         if let Some(rt) = &info.ret_type {
             let rt = rt.clone();
+            // G19 (Item 1): a boolean-valued helper whose traced
+            // return is Atom (the evaluator types true/false as
+            // atoms, and the shape analysis cannot see that a call
+            // like maps:is_key returns one) converts to the atom
+            // code: the SLA value is an i64 code, not a bool
+            // literal. (Same conversion as ret_code above, for the
+            // plain-expression return path.)
+            if v.ty == Ty::Bool && rt == Ty::Atom {
+                let tc = self.atom_code_global("true");
+                let fc = self.atom_code_global("false");
+                let t = self.tmp();
+                w.w(&format!("let {} = {};", t, fc));
+                w.open(&format!("if {}", v.code.as_str()));
+                w.w(&format!("{} = {};", t, tc));
+                w.close();
+                return Ok(t);
+            }
             v = self.coerce(&v, &rt)?;
         }
         Ok(v.code.as_str().to_string())

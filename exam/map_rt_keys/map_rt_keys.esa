@@ -1,0 +1,7 @@
+-module(map_rt_keys).
+-export([main/0]).
+%% G19 Item 1: maps:keys on a runtime (parameter) map. Native prints [a,b].
+ks(M) -> maps:keys(M).
+main() ->
+    M = #{a => 1, b => 2},
+    io:format("~p~n", [ks(M)]).

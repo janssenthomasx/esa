@@ -22,6 +22,7 @@ pub mod bifs;
 pub mod bifs_tuple_lists;
 pub mod binfn;
 pub mod bind;
+pub mod bytes_scan;
 pub mod call;
 pub mod case;
 pub mod cons;

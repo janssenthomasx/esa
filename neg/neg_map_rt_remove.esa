@@ -1,8 +1,0 @@
--module(neg_map_rt_remove).
--export([main/0]).
-%% maps:remove on a runtime (param) map: retained refusal 4012
-%% (G18 implements runtime get/put only). Native prints 2.
-rm(M) -> maps:remove(a, M).
-main() ->
-    M = #{a => 1, b => 2},
-    io:format("~p~n", [maps:get(b, rm(M))]).

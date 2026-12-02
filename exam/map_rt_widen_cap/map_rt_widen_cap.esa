@@ -1,0 +1,9 @@
+-module(map_rt_widen_cap).
+-export([main/0]).
+%% G19 Item 4: a nested map's inner capacity differs across call sites
+%% (1 vs 2); the param type joins to the max and the narrower site widens
+%% by deep copy. Native prints 1, 1.
+gx(M) -> maps:get(x, maps:get(inner, M)).
+main() ->
+    io:format("~p~n", [gx(#{inner => #{x => 1}})]),
+    io:format("~p~n", [gx(#{inner => #{x => 1, y => 2}})]).

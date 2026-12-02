@@ -47,6 +47,23 @@ pub(crate) fn py_str_value(v: &Value) -> String {
 }
 
 
+/// G19 (Item 6): render a list element's code as an inline array
+/// element. A nested list, a string, or a static binary has a Pair
+/// code (its array literal) — calling as_str() on it panicked the
+/// emitter (e.g. ["a", "b"] and [[1, 2], [3, 4]] crashed with
+/// "Val.code is not a plain string"). A byte-slice element has no
+/// inline form and is refused loudly.
+fn elem_code(e: &Val) -> Result<String, Refusal> {
+    match &e.code {
+        Code::Str(s) => Ok(s.clone()),
+        Code::Pair(arr, _) => Ok(arr.clone()),
+        Code::Slice(..) => Err(Refusal::new(
+            "4012",
+            "list element has no array form".to_string(),
+        )),
+    }
+}
+
 impl Translator {
     pub fn tmp(&mut self) -> String {
         self.tmp_n += 1;
@@ -315,8 +332,13 @@ impl Translator {
                 _ => Ty::I64,
             };
             et = join_types(&et, &tail_ty)?;
-            let mut parts: Vec<String> =
-                head.iter().map(|h| h.code.as_str().to_string()).collect();
+            // G19 (Item 6): a head element with a Pair code (a
+            // nested list, a string, a static binary) renders as
+            // its array literal; as_str() on it panicked.
+            let mut parts: Vec<String> = Vec::new();
+            for h in &head {
+                parts.push(elem_code(h)?);
+            }
             let n = head.len()
                 + match &tv {
                     Value::List(tv_items) => {
@@ -369,14 +391,13 @@ impl Translator {
                 et = (**wet).clone();
             }
         }
-        let arr = format!(
-            "[{}]",
-            elems
-                .iter()
-                .map(|e| e.code.as_str().to_string())
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
+        // G19 (Item 6): Pair-coded elements render as their array
+        // literal (see elem_code); as_str() on them panicked.
+        let mut parts: Vec<String> = Vec::new();
+        for e in &elems {
+            parts.push(elem_code(e)?);
+        }
+        let arr = format!("[{}]", parts.join(", "));
         // D2 (G8): pad a list literal passed to a list parameter up
         // to the wanted size (build-exe requires the array argument
         // to be exactly the declared size). The length string stays
@@ -388,10 +409,7 @@ impl Translator {
                     Ty::Bool => "false",
                     _ => "0",
                 };
-                let mut parts: Vec<String> = elems
-                    .iter()
-                    .map(|e| e.code.as_str().to_string())
-                    .collect();
+                let mut parts = parts.clone();
                 for _ in elems.len()..*wn {
                     parts.push(zero.to_string());
                 }
@@ -439,8 +457,74 @@ impl Translator {
         ) {
             let mut l = self.lower_expr(l_node, env, w, atoms, None)?;
             let mut r = self.lower_expr(r_node, env, w, atoms, None)?;
+            // G19 (Item 6): a binary literal lowers to a char-list
+            // Pair (lower_bin's static path), but its value is a
+            // Bytes — normalize a Bin operand node into a Bytes temp
+            // (via bytes_from_static) so the Bytes checks below see
+            // it. A variable bound to a static binary keeps the
+            // char-list type; only dynamic binaries and literals take
+            // the bytes_eq path.
+            if matches!(l_node, Node::Bin { .. }) {
+                if let Ok(Value::Bytes(bs)) = self.ev.ev(l_node, &mut Env::new()) {
+                    let t = self.bytes_from_static(&Value::Bytes(bs.clone()), w)?;
+                    l = Val::new(Code::Str(t), Ty::Bytes, Some(Value::Bytes(bs)));
+                }
+            }
+            if matches!(r_node, Node::Bin { .. }) {
+                if let Ok(Value::Bytes(bs)) = self.ev.ev(r_node, &mut Env::new()) {
+                    let t = self.bytes_from_static(&Value::Bytes(bs.clone()), w)?;
+                    r = Val::new(Code::Str(t), Ty::Bytes, Some(Value::Bytes(bs)));
+                }
+            }
             let lt = l.ty.clone();
             let rt = r.ty.clone();
+            // G19 (Item 6): Bytes equality goes through bytes_eq (a
+            // Bytes value has no == form in .sla; calling as_str()
+            // on a Bytes operand panicked the emitter, e.g.
+            // <<"a">> == <<"a">> crashed). Ordering on Bytes, and
+            // Bytes mixed with any other type, stay refused 4012.
+            // A list operand (Pair/Slice code) likewise has no
+            // scalar == form and is refused loudly instead of
+            // panicking (e.g. "a" == "b" crashed the same way).
+            if lt == Ty::Bytes || rt == Ty::Bytes {
+                if lt == Ty::Bytes && rt == Ty::Bytes {
+                    if !matches!(op, "==" | "/=" | "=:=" | "=:= " | "=/=") {
+                        return Err(Refusal::new(
+                            "4012",
+                            "ordering comparison on binaries not supported".to_string(),
+                        ));
+                    }
+                    let ls = self.materialize(l.code.as_str(), w);
+                    let rs = self.materialize(r.code.as_str(), w);
+                    if ls == rs {
+                        let c = matches!(op, "==" | "=:=" | "=:= ");
+                        return Ok(Val::new(
+                            Code::Str(c.to_string()),
+                            Ty::Bool,
+                            None,
+                        ));
+                    }
+                    let eq = format!("bytes_eq(&{}, &{})", ls, rs);
+                    let code = if matches!(op, "/=" | "=/=") {
+                        format!("(!{})", eq)
+                    } else {
+                        format!("({})", eq)
+                    };
+                    return Ok(Val::new(Code::Str(code), Ty::Bool, None));
+                }
+                return Err(Refusal::new(
+                    "4012",
+                    "comparison between binary and non-binary not supported".to_string(),
+                ));
+            }
+            if matches!(l.code, Code::Pair(..) | Code::Slice(..))
+                || matches!(r.code, Code::Pair(..) | Code::Slice(..))
+            {
+                return Err(Refusal::new(
+                    "4012",
+                    "equality comparison on lists not supported".to_string(),
+                ));
+            }
             if matches!(lt, Ty::I64 | Ty::F64) && matches!(rt, Ty::I64 | Ty::F64) {
                 let t = if lt == Ty::F64 || rt == Ty::F64 {
                     Ty::F64

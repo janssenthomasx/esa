@@ -564,5 +564,43 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G19: +16 (112 -> 128). Item 1 runtime maps ops on parameter
+    // maps (map_rt_keys, map_rt_values, map_rt_tolist, map_rt_size,
+    // map_rt_iskey, map_rt_remove); Item 2 string-keyed maps as
+    // parameters (map_rt_byteskey, map_rt_byteskey_size,
+    // map_rt_byteskey_iskey); Item 3 nested map values in runtime
+    // put (map_rt_put_nested); Item 4 cross-call-site inner-capacity
+    // widening (map_rt_widen_cap); Item 5 guard is_binary
+    // (guard_isbinary); Item 6 Bytes == and list printing
+    // (bytes_eq, bytes_list_print, list_str, list_nested). The
+    // runtime list-return machinery also fixed three pre-existing
+    // shared gaps (helper functions returning maps:keys/to_list/
+    // is_key on static maps failed the same way). All Rust baselines.
+    for n in [
+        "map_rt_keys",
+        "map_rt_values",
+        "map_rt_tolist",
+        "map_rt_size",
+        "map_rt_iskey",
+        "map_rt_remove",
+        "map_rt_byteskey",
+        "map_rt_byteskey_size",
+        "map_rt_byteskey_iskey",
+        "map_rt_put_nested",
+        "map_rt_widen_cap",
+        "guard_isbinary",
+        "bytes_eq",
+        "bytes_list_print",
+        "list_str",
+        "list_nested",
+    ] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

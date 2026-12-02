@@ -1,0 +1,7 @@
+-module(map_rt_size).
+-export([main/0]).
+%% G19 Item 1: maps:size on a runtime (parameter) map. Native prints 2.
+sz(M) -> maps:size(M).
+main() ->
+    M = #{a => 1, b => 2},
+    io:format("~p~n", [sz(M)]).

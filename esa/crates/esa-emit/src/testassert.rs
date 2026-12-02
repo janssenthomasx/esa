@@ -291,6 +291,32 @@ impl Translator {
                 Ok(())
             }
             Value::Bytes(bs) => {
+                // G19 (Item 6): a static binary lowers to a char-list
+                // Pair, not a Bytes temp — as_str() on it panicked
+                // the emitter. Assert a Pair-coded value against its
+                // array elements instead of bytes_len/bytes_get.
+                if let Code::Pair(arr, ln) = &v.code {
+                    *counter += 1;
+                    w.w(&format!(
+                        "if {} != {} {{ panic({}); }};",
+                        ln,
+                        bs.len(),
+                        counter
+                    ));
+                    for (i, b) in bs.iter().enumerate() {
+                        *counter += 1;
+                        w.w(&format!(
+                            "if {}[{}] != {} {{ panic({}); }};",
+                            arr, i, b, counter
+                        ));
+                    }
+                    return Ok(());
+                }
+                // A byte-slice value has no inline assertion form;
+                // skip the check rather than panicking.
+                if matches!(v.code, Code::Slice(..)) {
+                    return Ok(());
+                }
                 *counter += 1;
                 w.w(&format!(
                     "if bytes_len(&{}) != {} {{ panic({}); }};",

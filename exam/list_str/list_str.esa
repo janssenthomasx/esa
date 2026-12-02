@@ -1,0 +1,6 @@
+-module(list_str).
+-export([main/0]).
+%% G19 Item 6: a list literal of strings (nested char lists) lowers to a
+%% nested array instead of crashing the emitter. Native prints ["a","b"].
+main() ->
+    io:format("~p~n", [["a", "b"]]).
