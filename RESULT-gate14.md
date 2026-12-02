@@ -107,7 +107,7 @@ cross-bench.sh 全量复跑（42 程序，逐文件单进程、单次、无预�
 - 7e31a80 — G14 C1+C2+C5+C6+C7（L14 外泄、L17 link helpers、case catch-all-mid/expr、is_* expr）。
 - db0138c — G14 C3（records）。
 - d568bd1 — G14 C9（空 map）。
-- （提交时填号）— G14 exam 注册（18 新正例 + 4 负例改形 + cases.rs）与 RESULT-gate14.md。
+- G14 exam 注册（18 新正例 + 4 负例改形 + cases.rs）与 RESULT-gate14.md。提交号见中继汇报。
 
 ## 机器收尾状态
 
