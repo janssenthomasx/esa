@@ -18,12 +18,14 @@
 //! Bytes) / nested map. Mixed key or value types in one map,
 //! compound keys, tuple/list values, float keys and empty maps are
 //! refused 4012. `maps:keys/1`, `maps:values/1` and `maps:to_list/1`
-//! render through the static value, so a string key/value in those
-//! results is refused 4012 (a list of char lists has no runtime
-//! array form — same limit as string:tokens/2).
+//! render through the static value. G15 (K3/K4): a string
+//! key/value in those results is a list of char lists with a
+//! nested-array form [[97], [107]] (uniform inner length
+//! required); non-uniform char lists, tuple/list values and
+//! mixed types are still refused 4012.
 
 use esa_ast::ty::Ty;
-use esa_ast::value::{render_erlang, Env};
+use esa_ast::value::{render_erlang, type_of_value, Env};
 use esa_ast::{Code, Node, Refusal, Val, Value};
 
 use crate::expr::VEnv;
@@ -342,7 +344,7 @@ impl Translator {
     }
 
     /// Render a static (non-map) value as a Val: scalars, a char
-    /// list, a list of int/atom scalars, and binaries via
+    /// list, a list of int/atom/Bytes scalars, and binaries via
     /// bytes_from_str. A nested map or a non-char list is refused
     /// 4012 (the caller handles nested maps through the pair field).
     pub(crate) fn render_static_value(
@@ -402,12 +404,61 @@ impl Translator {
                         Some(sv.clone()),
                     ));
                 }
-                // A list of int/atom scalars (keys/values results):
-                // atoms are stored as their codes, so the element
-                // type is I64. Anything else has no array form.
+                // A list of char lists (the maps:keys/values
+                // result on string keys/values): the evaluator
+                // stores map string keys as char lists — only the
+                // pair-struct layer converts them to Bytes — so
+                // the result is a list of char lists, not Bytes.
+                // It has a nested-array form [[97], [107]]; the
+                // element type comes from type_of_value, and the
+                // inner lists must share one length (join_types
+                // silently takes the max, so non-uniform lengths
+                // are refused here rather than mistyped).
+                if !items.is_empty() && items.iter().all(|x| is_char_list(x)) {
+                    let inner_len = match &items[0] {
+                        Value::List(cs) => cs.len(),
+                        _ => unreachable!(),
+                    };
+                    if items.iter().any(|x| match x {
+                        Value::List(cs) => cs.len() != inner_len,
+                        _ => true,
+                    }) {
+                        return Err(Refusal::new(
+                            "4012",
+                            "maps: non-uniform string lengths in keys/values result"
+                                .to_string(),
+                        ));
+                    }
+                    let mut parts: Vec<String> = Vec::new();
+                    for it in items {
+                        if let Value::List(chars) = it {
+                            let inner: Vec<String> = chars
+                                .iter()
+                                .map(|x| match x {
+                                    Value::Int(n) => n.to_string(),
+                                    _ => unreachable!(),
+                                })
+                                .collect();
+                            parts.push(format!("[{}]", inner.join(", ")));
+                        }
+                    }
+                    let ty = type_of_value(sv)?;
+                    let n = items.len();
+                    return Ok(Val::new(
+                        Code::Pair(format!("[{}]", parts.join(", ")), n.to_string()),
+                        ty,
+                        Some(sv.clone()),
+                    ));
+                }
+                // A list of int/atom/Bytes scalars (keys/values
+                // results): atoms are stored as their codes, so the
+                // element type is I64; string (Bytes) elements are
+                // emitted through bytes_from_str, so the element
+                // type is Bytes. Anything else has no array form.
                 let mut parts: Vec<String> = Vec::new();
                 let mut is_float = false;
                 let mut is_bool = false;
+                let mut is_bytes = false;
                 for it in items {
                     match it {
                         Value::Int(n) => parts.push(n.to_string()),
@@ -431,6 +482,14 @@ impl Translator {
                             };
                             parts.push(code.to_string());
                         }
+                        // G15 (K3): a string key/value is a Bytes
+                        // element; bytes_from_str gives it a runtime
+                        // temp, so the list has a Bytes array form.
+                        Value::Bytes(_) => {
+                            let code = self.bytes_from_static(it, w)?;
+                            parts.push(code);
+                            is_bytes = true;
+                        }
                         _ => {
                             return Err(Refusal::new(
                                 "4012",
@@ -439,7 +498,7 @@ impl Translator {
                         }
                     }
                 }
-                if (is_float && !parts.is_empty() && items.iter().any(|x| matches!(x, Value::Int(_)))) || is_bool && items.iter().any(|x| !matches!(x, Value::Atom(a) if a == "true" || a == "false")) {
+                if (is_float && !parts.is_empty() && items.iter().any(|x| matches!(x, Value::Int(_)))) || is_bool && items.iter().any(|x| !matches!(x, Value::Atom(a) if a == "true" || a == "false")) || is_bytes && items.iter().any(|x| !matches!(x, Value::Bytes(_))) {
                     return Err(Refusal::new(
                         "4012",
                         "maps: mixed types in keys/values result".to_string(),
@@ -449,6 +508,8 @@ impl Translator {
                     Ty::F64
                 } else if is_bool {
                     Ty::Bool
+                } else if is_bytes {
+                    Ty::Bytes
                 } else {
                     Ty::I64
                 };

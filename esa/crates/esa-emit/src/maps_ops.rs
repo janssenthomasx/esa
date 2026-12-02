@@ -412,9 +412,14 @@ impl Translator {
     }
 
     /// maps:keys/1 and maps:values/1: the result is a static list
-    /// of scalars, rendered through the literal machinery. A string
-    /// key/value makes the result a list of char lists, which has
-    /// no runtime array form (same limit as string:tokens/2).
+    /// of scalars, rendered through the literal machinery. G15
+    /// (K3): string keys/values arrive as char lists (the
+    /// evaluator stores map string keys as char lists) and now
+    /// have a nested-array form [[97], [107]] in
+    /// render_static_value (uniform inner length required);
+    /// genuine Bytes elements (binary keys) keep the Bytes array
+    /// form. A list of tuples or of non-uniform char lists still
+    /// has no runtime array form and is refused here.
     pub(crate) fn lower_maps_keys_values(
         &mut self,
         name: &str,

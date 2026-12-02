@@ -513,6 +513,17 @@ impl Translator {
                 env.get(a).cloned()
             }
             _ => match self.ev.ev(arg, &mut Env::new()) {
+                // G15 (K9): a bare fun literal evaluates to
+                // Value::Fun, which has no Ty (type_of_value
+                // errors on it) — answer directly: only
+                // is_function is true of a fun value.
+                Ok(Value::Fun(..)) => {
+                    return Ok(if name == "is_function" {
+                        "true".to_string()
+                    } else {
+                        "false".to_string()
+                    });
+                }
                 Ok(sv) => match type_of_value(&sv) {
                     Ok(t) => Some(Val::new(Code::Str(String::new()), t, Some(sv))),
                     Err(_) => None,
@@ -533,6 +544,16 @@ impl Translator {
             }
             "is_atom" => v.ty == Ty::Atom,
             "is_function" => matches!(v.statik, Some(Value::Fun(..))),
+            // G15 (K9): numeric predicates in expression position
+            // (guard position still routes is_integer/is_float
+            // through lower_guard's own dual-aware paths, and
+            // is_number stays refused 4003 there). A dual-slot
+            // param is bound per-clause in env (I64 in an
+            // is_integer clause, F64 in an is_float clause), so
+            // the type test below reads the clause's own guard.
+            "is_integer" => v.ty == Ty::I64,
+            "is_float" => v.ty == Ty::F64,
+            "is_number" => matches!(v.ty, Ty::I64 | Ty::F64),
             // G13 (K2): a map is a MapOut out-struct. (A maps:get
             // that returns a nested map is not detected here — the
             // tracer types it as a list; use a variable for that.)

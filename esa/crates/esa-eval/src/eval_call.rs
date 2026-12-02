@@ -33,6 +33,16 @@ impl Evaluator {
                         if matches!(arg_vals[0], Value::Float(_)) { "true" } else { "false" },
                     ))
                 }
+                // G15 (K9): is_number/1 — true for integers and floats.
+                "is_number" => {
+                    return Ok(atom(
+                        if matches!(arg_vals[0], Value::Int(_) | Value::Float(_)) {
+                            "true"
+                        } else {
+                            "false"
+                        },
+                    ))
+                }
                 "is_atom" => {
                     return Ok(atom(
                         if matches!(arg_vals[0], Value::Atom(_)) { "true" } else { "false" },

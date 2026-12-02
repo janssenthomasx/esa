@@ -156,6 +156,59 @@ impl Translator {
         Ok(Val::new(Code::Str(s), Ty::I64, None))
     }
 
+    /// G15 (K4): lists:nth/2 — 1-based index into a list value
+    /// (plain Pair or listrec out-struct, via as_list_pair). A
+    /// static literal index outside 1..=len is refused 4012
+    /// when the length is a plain integer literal (i.e. provably
+    /// exact); a runtime index is lowered to a 0-based array
+    /// access through a temp. A runtime index out of range has
+    /// no bounds check (same as the while-loop accesses in
+    /// lists:sum) — recorded as a known limitation.
+    pub(crate) fn lower_lists_nth(
+        &mut self,
+        node: &Node,
+        env: &mut VEnv,
+        w: &mut Writer,
+        atoms: Option<&[(String, i64)]>,
+    ) -> Result<Val, Refusal> {
+        let args = match node {
+            Node::Call { args, .. } => args,
+            _ => unreachable!(),
+        };
+        if args.len() != 2 {
+            return Err(Refusal::new("4010", "lists:nth/2 takes 2 args".to_string()));
+        }
+        let idx_v = self.lower_expr(&args[0], env, w, atoms, None)?;
+        let lst_v = self.lower_expr(&args[1], env, w, atoms, None)?;
+        let (arr, ln, et, _n) = match self.as_list_pair(&lst_v, w) {
+            Some(p) => p,
+            None => {
+                return Err(Refusal::new(
+                    "4012",
+                    "lists:nth/2 on non-list".to_string(),
+                ));
+            }
+        };
+        if let Some(Value::Int(k)) = idx_v.statik {
+            if let Ok(len) = ln.parse::<i64>() {
+                if k < 1 || k > len {
+                    return Err(Refusal::new(
+                        "4012",
+                        format!("lists:nth/2 index {} out of range 1..{}", k, len),
+                    ));
+                }
+            }
+            let code = format!("{}[{}]", arr, k - 1);
+            let static_v = self.ev.ev(node, &mut Env::new()).ok();
+            return Ok(Val::new(Code::Str(code), et, static_v));
+        }
+        let idx0 = self.tmp();
+        w.w(&format!("let {} = {} - 1;", idx0, idx_v.code.as_str()));
+        let code = format!("{}[{}]", arr, idx0);
+        let static_v = self.ev.ev(node, &mut Env::new()).ok();
+        Ok(Val::new(Code::Str(code), et, static_v))
+    }
+
     /// Resolve the fun argument of a lists higher-order call (G4 item
     /// 3): an inline `fun(...) -> ... end`, or a `fun name/arity`
     /// capture of a single-clause named function (its body is inlined

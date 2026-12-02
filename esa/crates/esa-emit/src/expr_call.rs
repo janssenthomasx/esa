@@ -29,6 +29,10 @@ impl Translator {
         if module.as_deref() == Some("lists") && name == "sum" {
             return self.lower_lists_sum(node, env, w, atoms);
         }
+        // G15 (K4): lists:nth/2 — 1-based index into a list value.
+        if module.as_deref() == Some("lists") && name == "nth" {
+            return self.lower_lists_nth(node, env, w, atoms);
+        }
         if module.as_deref() == Some("lists") && name == "foldl" {
             return self.lower_lists_foldl(node, env, w, atoms);
         }
@@ -133,13 +137,25 @@ impl Translator {
         // expressions). The guard lowering decides purely from the
         // argument's type/static value, so it lowers identically
         // here; an unknown variable is still refused 4011 loudly.
-        // is_integer/is_float/is_binary are not in guard_type_pred
-        // (they go through lower_guard's own paths) and stay
-        // refused outside guards.
+        // G15 (K9): is_integer/is_float/is_number join them —
+        // guard_type_pred now has their arms (a dual-slot param
+        // is bound per-clause in env, so the test reads the
+        // clause's own guard; a bare fun literal is answered
+        // directly). is_binary stays refused outside guards: a
+        // string literal is a char list in esa, so is_binary
+        // would need the Bytes/char-list distinction the
+        // tracer does not carry.
         if module.is_none()
             && matches!(
                 name.as_str(),
-                "is_list" | "is_tuple" | "is_atom" | "is_function" | "is_map"
+                "is_list"
+                    | "is_tuple"
+                    | "is_atom"
+                    | "is_function"
+                    | "is_map"
+                    | "is_integer"
+                    | "is_float"
+                    | "is_number"
             )
         {
             if args.len() != 1 {
@@ -156,10 +172,7 @@ impl Translator {
             };
             return Ok(Val::new(Code::Str(code), Ty::Bool, statik));
         }
-        if matches!(
-            name.as_str(),
-            "is_integer" | "is_float" | "is_binary"
-        ) {
+        if matches!(name.as_str(), "is_binary") {
             return Err(Refusal::new(
                 "4012",
                 "type test outside guard".to_string(),

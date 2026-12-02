@@ -10,13 +10,15 @@
 //! member/seq/duplicate/reverse, element with a static index).
 //! Everything else dynamic is a loud 4012.
 //!
-//! One known limit, documented in RESULT-gate13: the static
-//! result of string:tokens/2 is a list of char lists, which has
-//! no runtime array representation here (arrays hold scalars),
-//! so its emitted array is a zero-filled placeholder of the right
-//! length — only its length and its static value (used by ~p
-//! printing) are meaningful. Indexing into a tokens result at
-//! runtime is out of scope.
+//! One known limit, documented in RESULT-gate13 and narrowed in
+//! G15 (K4): the static result of string:tokens/2 is a list of
+//! char lists, emitted as a nested array [[97], [98], ...] (the
+//! G13 zero-filled placeholder is gone, so a runtime index via
+//! lists:nth/2 reads the true element). The nested-array form
+//! needs uniform inner lengths — non-uniform token lengths are
+//! refused 4012 loudly. Only the length and the static value
+//! (used by ~p printing) were meaningful before; now the array
+//! itself is meaningful too.
 
 use esa_ast::ty::Ty;
 use esa_ast::value::{type_of_value, Env};
@@ -155,20 +157,57 @@ impl Translator {
         if let Ok(sv) = self.ev.ev(&ev_node, &mut Env::new()) {
             if has_nested(&sv) {
                 // string:tokens/2 is the only BIF whose static
-                // result is nested (a list of char lists): emit a
-                // zero-filled placeholder array of the right
-                // length; the static value carries the truth for
-                // printing and the length code is exact.
+                // result is nested (a list of char lists). G15
+                // (K4): emit the real nested array [[97], [98],
+                // ...] instead of the G13 zero placeholder, so a
+                // runtime index (lists:nth/2) reads the true
+                // element. The inner char lists must share one
+                // length (join_types silently takes the max, so
+                // non-uniform lengths are refused here rather
+                // than mistyped); a non-string element is refused
+                // the same way.
                 if module == Some("string") && name == "tokens" {
                     if let Value::List(items) = &sv {
                         let et = match type_of_value(&sv) {
                             Ok(t) => t,
                             Err(e) => return Some(Err(e)),
                         };
-                        let arr = format!(
-                            "[{}]",
-                            vec!["0"; items.len()].join(", ")
-                        );
+                        if !items.iter().all(|x| is_char_list(x)) {
+                            return Some(Err(Refusal::new(
+                                "4012",
+                                "string:tokens/2 result has non-string element".to_string(),
+                            )));
+                        }
+                        if let Some(first) = items.first() {
+                            let inner_len = match first {
+                                Value::List(cs) => cs.len(),
+                                _ => unreachable!(),
+                            };
+                            if items.iter().any(|x| match x {
+                                Value::List(cs) => cs.len() != inner_len,
+                                _ => true,
+                            }) {
+                                return Some(Err(Refusal::new(
+                                    "4012",
+                                    "string:tokens/2 result has non-uniform token lengths"
+                                        .to_string(),
+                                )));
+                            }
+                        }
+                        let mut parts: Vec<String> = Vec::new();
+                        for it in items {
+                            if let Value::List(chars) = it {
+                                let inner: Vec<String> = chars
+                                    .iter()
+                                    .map(|x| match x {
+                                        Value::Int(n) => n.to_string(),
+                                        _ => unreachable!(),
+                                    })
+                                    .collect();
+                                parts.push(format!("[{}]", inner.join(", ")));
+                            }
+                        }
+                        let arr = format!("[{}]", parts.join(", "));
                         return Some(Ok(Val::new(
                             Code::Pair(arr, items.len().to_string()),
                             et,

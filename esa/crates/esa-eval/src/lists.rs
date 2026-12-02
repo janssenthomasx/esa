@@ -57,6 +57,30 @@ impl Evaluator {
                 _ => refusal("4012", "lists:sum/1 on non-list".to_string()),
             });
         }
+        if module == "lists" && name == "nth" && arg_vals.len() == 2 {
+            let k = match &arg_vals[0] {
+                Value::Int(k) => *k,
+                _ => {
+                    return Some(refusal(
+                        "4012",
+                        "lists:nth/2 on non-integer index".to_string(),
+                    ))
+                }
+            };
+            return Some(match &arg_vals[1] {
+                Value::List(items) => {
+                    if k < 1 || k as usize > items.len() {
+                        refusal(
+                            "4012",
+                            format!("lists:nth/2 index {} out of range", k),
+                        )
+                    } else {
+                        Ok(items[(k - 1) as usize].clone())
+                    }
+                }
+                _ => refusal("4012", "lists:nth/2 on non-list".to_string()),
+            });
+        }
         if module == "lists" && name == "foldl" && arg_vals.len() == 3 {
             let (fun, acc0, lst) = (&arg_vals[0], &arg_vals[1], &arg_vals[2]);
             let lst = match lst {

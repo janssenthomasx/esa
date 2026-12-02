@@ -345,13 +345,44 @@ impl Parser {
         Ok(exprs)
     }
 
+    /// G15 (K11): true when the `#{...}` at the cursor is a map
+    /// pattern, i.e. `=` follows its closing `}`. Brace-depth
+    /// scan over the token stream; strings are single tokens, so
+    /// `{`/`}` inside them cannot confuse the count.
+    fn map_pattern_followed_by_eq(&self) -> bool {
+        let mut depth: i32 = 0;
+        let mut k = self.i + 1; // the `{` after `#`
+        while k < self.toks.len() {
+            let t = &self.toks[k];
+            if t.kind == TokKind::Op {
+                if t.as_str() == "{" {
+                    depth += 1;
+                } else if t.as_str() == "}" {
+                    depth -= 1;
+                    if depth == 0 {
+                        return k + 1 < self.toks.len()
+                            && self.toks[k + 1].kind == TokKind::Op
+                            && self.toks[k + 1].as_str() == "=";
+                    }
+                }
+            }
+            k += 1;
+        }
+        false
+    }
+
     pub fn parse_match_or_expr(&mut self) -> Result<Node, Refusal> {
         // G13 (K2): a map pattern `#{K := P, ...} = M` desugars to
         // a begin block (see parse_map_pattern_match); it must be
         // intercepted before parse_pattern, which has no `#` shape.
+        // G15 (K11): only route there when `=` follows the closing
+        // `}` — a bare map literal at body start (`mk() ->
+        // #{a => 1}.`) was misrouted here and refused with the
+        // misleading "map pattern uses K := P".
         if self.at_op("#")
             && self.peek(1).kind == TokKind::Op
             && self.peek(1).as_str() == "{"
+            && self.map_pattern_followed_by_eq()
         {
             return self.parse_map_pattern_match();
         }
