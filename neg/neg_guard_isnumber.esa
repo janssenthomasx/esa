@@ -1,0 +1,17 @@
+-module(neg_guard_isnumber).
+-export([main/0]).
+%% G17: mixed numeric+atom call sites on an is_number/1 guard.
+%% f is called with 3, 1.5 and the atom a; the trace joins the param
+%% type to F64 (join_types(F64, Atom) fails and the failure is
+%% swallowed while recording the trace), so lowering f(a) refuses 4011
+%% "cannot coerce Atom to F64". The dual (three-slot int/float)
+%% representation cannot carry an atom; passing this shape needs a
+%% representation change (dual tag slot or per-call-site
+%% specialization) -- a language/representation ruling, not an
+%% implementation gap. Registered as a limitation; native prints 1, 1, 0.
+f(X) when is_number(X) -> 1;
+f(_) -> 0.
+main() ->
+    io:format("~p~n", [f(3)]),
+    io:format("~p~n", [f(1.5)]),
+    io:format("~p~n", [f(a)]).

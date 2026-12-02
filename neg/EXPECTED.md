@@ -6,6 +6,7 @@ code listed below; a silent translation or a wrong code fails.
 - neg_map.esa -> ERLSA-4012
 - neg_record.esa -> ERLSA-4002
 - neg_guard.esa -> ERLSA-4003
+- neg_guard_isnumber.esa -> ERLSA-4011
 - neg_binseg.esa -> ERLSA-4004
 - neg_comp2.esa -> ERLSA-4005
 - neg_try.esa -> ERLSA-4006
@@ -119,6 +120,14 @@ Batch 2 notes (2026-11-30):
   not supported"). The code stays 4003; the shape changes (same
   G12 neg_string precedent). No native golden file (refusal case;
   Erlang itself prints 0).
+- neg_guard_isnumber (G17): mixed numeric+atom call sites on an
+  is_number/1 guard (`f(3)/f(1.5)/f(a)`) -> 4011 ("cannot coerce Atom
+  to F64"). The trace joins the param to F64 (the F64-vs-Atom join
+  failure is swallowed while recording the trace) and the dual
+  representation cannot carry an atom; passing it needs a
+  representation ruling. The numeric-only shape is positive coverage
+  (exam guard_isnum_num). No native golden file (refusal case;
+  Erlang itself prints 1, 1, 0).
 - neg_map (G13 K2): a map literal with a float key `#{1.5 => 1}`
   -> 4012 ("maps: float map keys are not supported", muse #26801
   ruling A — no invented float-key semantics). The old 4001 shape

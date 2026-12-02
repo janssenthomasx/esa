@@ -523,9 +523,10 @@ pub fn cases() -> Vec<Case> {
     // and expression-position is_binary (guard_isnum_num,
     // expr_isbinary). Guard-position is_binary stays refused 4003
     // (neg_guard repurposed to it); the mixed numeric+atom
-    // is_number probe q_guard_isnumber stays a retained refusal
-    // (dual params cannot carry atoms — same pre-existing limit as
-    // is_integer with an atom call site). All Rust baselines.
+    // is_number probe q_guard_isnumber is pinned as negative
+    // neg_guard_isnumber in G17 (4011; dual params cannot carry
+    // atoms — same pre-existing limit as is_integer with an atom
+    // call site). All Rust baselines.
     for n in ["guard_isnum_num", "expr_isbinary"] {
         v.push(Case {
             name: n,

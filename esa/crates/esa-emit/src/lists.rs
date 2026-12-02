@@ -161,9 +161,11 @@ impl Translator {
     /// static literal index outside 1..=len is refused 4012
     /// when the length is a plain integer literal (i.e. provably
     /// exact); a runtime index is lowered to a 0-based array
-    /// access through a temp. A runtime index out of range has
-    /// no bounds check (same as the while-loop accesses in
-    /// lists:sum) — recorded as a known limitation.
+    /// access through a temp, guarded by a runtime bounds check
+    /// (G17 K4): a dynamic index out of range panics with an esa
+    /// diagnostic code instead of hitting the sa array trap
+    /// unchecked (the while-loop accesses in lists:sum stay
+    /// unchecked — their indices are loop-bounded by construction).
     pub(crate) fn lower_lists_nth(
         &mut self,
         node: &Node,
@@ -204,6 +206,21 @@ impl Translator {
         }
         let idx0 = self.tmp();
         w.w(&format!("let {} = {} - 1;", idx0, idx_v.code.as_str()));
+        // G17 (K4): runtime bounds check for a dynamic index. A
+        // statically-known OOB index is refused above, but a runtime
+        // index (e.g. a helper param) reaches the array access
+        // unchecked and the sa array trap (code=32, exe rc=160) is
+        // the only signal — the discarded-value shape (q_nth_oob_stmt)
+        // slipped through exactly this way (its return type is
+        // renderable, unlike the value-used shapes). Check explicitly
+        // and panic with an esa diagnostic code instead, so the
+        // failure is attributed (same pattern as case.rs
+        // non-exhaustive panic(500) and actor_mb SIM_PANIC 3001).
+        // Native still differs (rc=1, function_clause) — that needs
+        // a base-side Erlang-error primitive; see RESULT-gate17.
+        let p = self.panic();
+        w.w(&format!("if {} < 0 {{ panic({}); }};", idx0, p));
+        w.w(&format!("if {} >= {} {{ panic({}); }};", idx0, ln, p));
         let code = format!("{}[{}]", arr, idx0);
         let static_v = self.ev.ev(node, &mut Env::new()).ok();
         Ok(Val::new(Code::Str(code), et, static_v))
