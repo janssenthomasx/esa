@@ -1,0 +1,11 @@
+%% G14 C8: maps:get returning a nested map is recognised by
+%% the is_map guard (G13 limitation note was stale; yes).
+-module(maps_nested_ismap).
+-export([main/0]).
+main() ->
+    M = #{out => #{x => 5}},
+    N = maps:get(out, M),
+    case N of
+        _ when is_map(N) -> io:format("yes~n", []);
+        _ -> io:format("no~n", [])
+    end.

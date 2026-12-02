@@ -1,0 +1,20 @@
+%% G14 C2 (L17): unlink/1 inside a client function (linked
+%% in main first); the EXIT never arrives (unlinked).
+-module(unlink_client).
+-export([main/0]).
+srv() ->
+    receive
+        {stop} -> exit(boom)
+    end.
+unlinkit(S) ->
+    unlink(S).
+main() ->
+    process_flag(trap_exit, true),
+    S = spawn(fun() -> srv() end),
+    link(S),
+    unlinkit(S),
+    S ! {stop},
+    receive {'EXIT', S, _R} -> io:format("linked~n", [])
+    after 0 ->
+        io:format("unlinked~n", [])
+    end.

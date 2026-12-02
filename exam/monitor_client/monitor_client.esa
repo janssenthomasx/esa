@@ -1,0 +1,20 @@
+%% G14 C2 (L17): monitor/2 inside a client function, the ref
+%% is returned; main waits for the DOWN (boom).
+-module(monitor_client).
+-export([main/0]).
+srv() ->
+    receive
+        {stop} -> exit(boom)
+    end.
+mon(S) ->
+    monitor(process, S).
+main() ->
+    S = spawn(fun() -> srv() end),
+    Ref = mon(S),
+    S ! {stop},
+    receive {'DOWN', Ref, process, S, R} ->
+        case R of
+            boom -> io:format("boom~n", []);
+            _ -> io:format("other~n", [])
+        end
+    end.

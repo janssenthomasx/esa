@@ -1,0 +1,22 @@
+%% G14 C7: is_list/is_tuple/is_atom/is_map/is_function in
+%% expression position (five predicates, each true/false,
+%% plus is_function inside case, two shapes). A fun value
+%% must be bound to a variable first; a bare fun literal
+%% as the argument refuses 4011 (static evaluator limit).
+-module(pred_expr).
+-export([main/0]).
+double(X) -> X * 2.
+main() ->
+    io:format("~p ~p~n", [is_list([1, 2]), is_list(1)]),
+    io:format("~p ~p~n", [is_tuple({a, b}), is_tuple(1)]),
+    io:format("~p ~p~n", [is_atom(foo), is_atom(1)]),
+    io:format("~p ~p~n", [is_map(#{a => 1}), is_map(1)]),
+    F = fun double/1,
+    case is_function(F) of
+        true -> io:format("fun-yes~n", []);
+        false -> io:format("fun-no~n", [])
+    end,
+    case is_function(1) of
+        true -> io:format("fun-yes~n", []);
+        false -> io:format("fun-no~n", [])
+    end.

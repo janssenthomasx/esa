@@ -1,0 +1,8 @@
+%% G14 C3 (records): record update P#person{age=4} (4).
+-module(rec_update).
+-export([main/0]).
+-record(person, {name, age}).
+main() ->
+    P = #person{name="Ann", age=3},
+    Q = P#person{age=4},
+    io:format("~p~n", [Q#person.age]).

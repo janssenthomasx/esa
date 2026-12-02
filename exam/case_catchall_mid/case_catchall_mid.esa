@@ -1,0 +1,11 @@
+%% G14 C5: case catch-all not in the last clause (the
+%% catch-all shadows the later clause; b).
+-module(case_catchall_mid).
+-export([main/0]).
+main() ->
+    V = 1,
+    case V of
+        0 -> io:format("a~n", []);
+        _ -> io:format("b~n", []);
+        1 -> io:format("c~n", [])
+    end.

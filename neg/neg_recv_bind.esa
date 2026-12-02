@@ -1,15 +1,20 @@
 -module(neg_recv_bind).
 -export([main/0]).
 
-%% G12 C6 (L14): a receive clause binding does not leak out of the
-%% receive -> 4011 (use V = receive ... end, G7-B, to take a value
-%% out of a receive).
+%% G14 C1 (L14): receive clauses binding different variable sets,
+%% one used after the receive -> 4011 (a leaked variable must be
+%% bound in every clause; use V = receive ... end, G7-B, to take a
+%% value out of a receive).
 srv() ->
     receive
-        {ping, From} -> From ! {got, 42}
+        {go, N, From} -> From ! {got, N}, srv();
+        {stop, _} -> exit(normal)
     end.
 main() ->
     S = spawn(fun() -> srv() end),
-    S ! {ping, self()},
-    receive {got, X} -> ok end,
+    S ! {go, 42, self()},
+    receive
+        {got, X} -> ok;
+        {other, Y} -> ok
+    end,
     io:format("~p~n", [X]).

@@ -443,5 +443,47 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G14: +18 (69 -> 87). C1 L14 receive leak, C2 L17 link
+    // helpers, C3 records, C5 case catch-all not last, C6 case in
+    // expression position, C7 is_* in expression position, C8
+    // maps:get nested is_map (already passing), C9 empty map.
+    // Rust baselines: the frozen Python translator refuses
+    // seventeen of the eighteen (exit/1 4009 in the actor servers,
+    // records 4002, case-expr 4012, maps 4001); the eighteenth,
+    // case_catchall_mid, it emits with independent `if`s (the same
+    // bug G13 fixed for error_map), so its exe prints "b" and "c"
+    // while the golden is "b" alone — the Rust expected output is
+    // the corrected else-if chain. The PLAN's "69 -> 86 (+17)"
+    // counts the seventeen named there; rec_fn is the +1: its probe
+    // passed full 4-stage on re-test (the tracer did not refuse),
+    // so it is locked as a positive per the G13 C8 precedent.
+    for n in [
+        "recv_bind",
+        "recv_tuple",
+        "recv_multi",
+        "link_client",
+        "link_client_ret",
+        "unlink_client",
+        "monitor_client",
+        "rec_basic",
+        "rec_default",
+        "rec_update",
+        "rec_match",
+        "rec_age",
+        "rec_fn",
+        "case_expr",
+        "case_catchall_mid",
+        "pred_expr",
+        "maps_empty",
+        "maps_nested_ismap",
+    ] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

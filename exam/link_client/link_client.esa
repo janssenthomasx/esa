@@ -1,0 +1,18 @@
+%% G14 C2 (L17): link/1 inside a client function, pid passed
+%% in from main/0; the EXIT is received in main (boom).
+-module(link_client).
+-export([main/0]).
+srv() ->
+    receive
+        {stop} -> exit(boom)
+    end.
+setup(S) ->
+    link(S).
+main() ->
+    process_flag(trap_exit, true),
+    S = spawn(fun() -> srv() end),
+    setup(S),
+    S ! {stop},
+    receive {'EXIT', S, boom} -> io:format("boom~n", []);
+            {'EXIT', S, _R} -> io:format("other~n", [])
+    end.

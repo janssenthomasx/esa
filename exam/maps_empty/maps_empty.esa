@@ -1,0 +1,6 @@
+%% G14 C9: the empty map #{}; maps:size is 0.
+-module(maps_empty).
+-export([main/0]).
+main() ->
+    M = #{},
+    io:format("~p~n", [maps:size(M)]).

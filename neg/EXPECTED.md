@@ -24,7 +24,7 @@ Codes: 4001 maps, 4002 records, 4003 unsupported guard,
 4010 unsupported remote call, 4011 untypable, 4012 unrecognized
 shape, 4013 dynamic list print, 4014 unsupported pattern.
 
-- neg_record_field.esa -> ERLSA-4002
+- neg_record_field.esa -> ERLSA-4012
 - neg_map_get.esa -> ERLSA-4012
 - neg_string.esa -> ERLSA-4010
 
@@ -76,13 +76,43 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_l12_helper.esa -> ERLSA-3002
 - neg_server_params.esa -> ERLSA-3002
 
+Gate 14 notes (2026-12-02):
+- neg_recv_bind REPURPOSED (same code 4011): the old shape (a
+  receive clause binding used after the receive) is now valid G14
+  C1 coverage (exam recv_bind). The case now registers receive
+  clauses binding different variable sets with one used after the
+  receive -> 4011 ("receive clause bindings differ: X is not bound
+  in every clause"). Erlang itself refuses to compile it too
+  (variable 'X' unsafe in 'receive'), so there is no native
+  golden file.
+- neg_link_client REPURPOSED (same code 3004): the old shape
+  (link/1 inside a client function called from main) is now valid
+  G14 C2 coverage (exam link_client). The case now registers a
+  link helper called from another non-main function (`mid/1`
+  calls `setup/1`) -> 3004 ("link helper setup must be called
+  from main/0"). No native golden file (refusal case; Erlang
+  itself prints boom).
+- neg_record_field REPURPOSED (4002 -> 4012): the old shape (any
+  `#` record syntax) is now valid G14 C3 coverage (exam
+  rec_basic). The case now registers a record field holding a
+  tuple value (`#person{name={a, b}}`) -> 4012 ("tuple literal
+  without a target struct": a tuple has no record field
+  representation). Native golden: neg_record_field.golden.txt
+  ("{a,b}").
+- neg_record_default REPURPOSED (same code 4002): the old shape
+  (a record definition with default field values) is now valid
+  G14 C3 coverage (exam rec_default). The case now registers an
+  unknown field name in a record construction
+  (`#person{nam = "Ann"}`) -> 4002 ("unknown field nam in record
+  person"). Erlang itself rejects it at compile time too (field
+  nam undefined in record person), so there is no native golden
+  file. neg_record (use without any -record definition) stays
+  4002 unchanged.
+
 Batch 2 notes (2026-11-30):
-- neg_record_field: record field access `P#person.name` (constructor
-  `-record(person, {name})` in the same module). The parser refuses any
-  `#` record syntax with 4002, so the first `#` (in the constructor)
-  triggers it; the field-access shape is registered under the same
-  code. Pure-construction shape already in neg_record. Native golden:
-  neg_record_field.golden.txt ("Ann").
+- neg_record_field: see Gate 14 notes — repurposed in G14 C3
+  (tuple field value -> 4012); the old 4002 shape (any `#`
+  record syntax) is now positive coverage (exam rec_basic).
 - neg_guard (G13 C5): the old `is_list(X)` guard shape is now
   implemented (see positive case guard_bifs), so this case was
   repurposed to `is_number(X)` -> 4003 ("guard call is_number
@@ -145,12 +175,10 @@ Gate 3 notes (2026-11-30, #24598):
   stacktrace catch form) -> parser 4006 ("only catch
   error:badarith supported"). The C:R:S shape is refused at parse
   time; only `catch error:badarith -> ...` is supported.
-- neg_record_default (G13 C10): a record definition with default
-  field values (`-record(person, {name = "Ann", age = 0})`) plus a
-  `#person{}` constructor -> parser 4002 ("records not
-  supported"). Same gap as the G12 explicit-field record shape
-  (neg_record): records are not in the subset, with or without
-  defaults.
+- neg_record_default (G13 C10): see Gate 14 notes — repurposed
+  in G14 C3 (unknown field name -> 4002); the old shape (a record
+  definition with default field values plus a `#person{}`
+  constructor) is now positive coverage (exam rec_default).
 
 Gate 4 notes (2026-11-30, #24669):
 - neg_pattern REPURPOSED (same code 4014): the old shape (case with

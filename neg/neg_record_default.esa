@@ -1,6 +1,9 @@
 -module(neg_record_default).
 -export([main/0]).
 -record(person, {name = "Ann", age = 0}).
+
+%% G14 C3 (records): an unknown field name in a record
+%% construction -> 4002.
 main() ->
-    P = #person{},
-    io:format("~p~n", [P]).
+    P = #person{nam = "Ann"},
+    io:format("~p~n", [P#person.name]).

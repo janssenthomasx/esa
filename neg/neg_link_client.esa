@@ -1,19 +1,22 @@
 -module(neg_link_client).
 -export([main/0]).
 
-%% G12 C8 (L17): link/1 inside a client function, pid passed in
-%% from main -> 3004 (link/monitor/process_flag only in main/0
-%% straight-line code).
+%% G14 C2 (L17): a link helper called from another non-main
+%% function (not from main/0) -> 3004 (link helpers may only be
+%% called straight-line from main/0).
 srv() ->
     receive
         {stop} -> exit(boom)
     end.
-cli(S) ->
-    link(S),
-    S ! {stop},
-    receive {'EXIT', S, R} -> R end.
+setup(S) ->
+    link(S).
+mid(S) ->
+    setup(S).
 main() ->
     process_flag(trap_exit, true),
     S = spawn(fun() -> srv() end),
-    R = cli(S),
-    io:format("~p~n", [R]).
+    mid(S),
+    S ! {stop},
+    receive {'EXIT', S, boom} -> io:format("boom~n", []);
+            {'EXIT', S, _R} -> io:format("other~n", [])
+    end.
