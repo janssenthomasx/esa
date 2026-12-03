@@ -19,6 +19,12 @@
 //!     guard_isbinary positive: f(x: Bytes)). No existing positive
 //!     has a Bytes-typed parameter, so no existing golden gains
 //!     the import for this reason either.
+//!
+//! G23 (Item 4): a ByteSlice comes from a Bin pattern, which lives in
+//! a clause head (`f(<<A:8, Rest/binary>>) -> ...`), not in a body
+//! statement — so the scan also walks clause args, or a module whose
+//! only Bin node is a head pattern would lose the import and the
+//! emitted bytes_* calls would fail to resolve.
 use crate::node_children;
 use esa_ast::{ FnInfo, FnKey, Module, Node, Ty };
 
@@ -38,6 +44,9 @@ pub(crate) fn module_needs_bytes_import(
     let mut has_eq = false;
     for (_, clauses) in &module.funcs {
         for clause in clauses {
+            for arg in &clause.args {
+                scan(arg, &mut has_bin, &mut has_eq);
+            }
             for stmt in &clause.body {
                 scan(stmt, &mut has_bin, &mut has_eq);
             }

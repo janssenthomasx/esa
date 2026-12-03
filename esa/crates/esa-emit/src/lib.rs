@@ -46,6 +46,7 @@ pub mod print;
 pub mod records;
 pub mod retderive;
 pub mod scalarpat;
+pub mod slice_mat;
 pub mod stmt;
 pub mod structfn;
 pub mod testassert;

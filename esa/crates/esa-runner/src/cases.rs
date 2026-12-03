@@ -580,6 +580,21 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G23: +2 (133 -> 135). ByteSlice comparisons: slice vs Bytes /
+    // slice ordering and equality via materialization (slice_cmp);
+    // slice vs non-binary mixed fold by Erlang term order
+    // (slice_mixed). All Rust baselines. No native goldens (see
+    // PLAN-gate23 §2: binary patterns on strings are badmatch in
+    // Erlang; esa treats a string as a byte array).
+    for n in ["slice_cmp", "slice_mixed"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     for n in ["map_get_deep3", "map_get_deep3b", "map_bin_keys"] {
         v.push(Case {
             name: n,

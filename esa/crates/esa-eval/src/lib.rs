@@ -163,8 +163,22 @@ pub fn ev_match_bin(
     val: &Value,
     env: &Env,
 ) -> Result<Option<Env>, Refusal> {
+    // G23 (Item 3): a binary pattern may also match a string (a char
+    // list), mirroring the emitter's bind_bin_pattern List branch:
+    // the list's elements are the bytes. A non-integer element, or
+    // any other scrutinee type, still fails to match (None).
     let bytes = match val {
         Value::Bytes(b) => b.clone(),
+        Value::List(items) => {
+            let mut bs = Vec::with_capacity(items.len());
+            for it in items {
+                match it {
+                    Value::Int(n) => bs.push(*n as u8),
+                    _ => return Ok(None),
+                }
+            }
+            bs
+        }
         _ => return Ok(None),
     };
     let bits = bits_of(&bytes);

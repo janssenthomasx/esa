@@ -488,89 +488,14 @@ impl Translator {
             // G21 (Items 1-2): Bytes ordering goes through bytes_cmp,
             // and a mixed binary/non-binary comparison folds by
             // Erlang term order (bitstring is maximal).
-            if lt == Ty::Bytes || rt == Ty::Bytes {
-                if lt == Ty::Bytes && rt == Ty::Bytes {
-                    let ls = self.materialize(l.code.as_str(), w);
-                    let rs = self.materialize(r.code.as_str(), w);
-                    if ls == rs {
-                        // Same temp: == / =:= / =< / >= are
-                        // true, /= / < / > are false.
-                        let c = matches!(
-                            op,
-                            "==" | "=:=" | "=:= " | "=<" | ">="
-                        );
-                        return Ok(Val::new(
-                            Code::Str(c.to_string()),
-                            Ty::Bool,
-                            None,
-                        ));
-                    }
-                    if matches!(op, "==" | "/=" | "=:=" | "=:= " | "=/=") {
-                        let eq = format!("bytes_eq(&{}, &{})", ls, rs);
-                        let code = if matches!(op, "/=" | "=/=") {
-                            format!("(!{})", eq)
-                        } else {
-                            format!("({})", eq)
-                        };
-                        return Ok(Val::new(Code::Str(code), Ty::Bool, None));
-                    }
-                    // Bytes ordering: bytes_cmp is byte-wise
-                    // lexicographic with the shorter prefix first
-                    // (sla_std/bytes.sla §204) — the Erlang
-                    // binary order.
-                    let cmp = format!("bytes_cmp(&{}, &{})", ls, rs);
-                    let rop = match op {
-                        "<" => "<",
-                        "=<" => "<=",
-                        ">" => ">",
-                        ">=" => ">=",
-                        _ => unreachable!(),
-                    };
-                    return Ok(Val::new(
-                        Code::Str(format!("({} {} 0)", cmp, rop)),
-                        Ty::Bool,
-                        None,
-                    ));
-                }
-                // Exactly one side is a binary: fold by Erlang term
-                // order. Bitstring outranks every other type, so a
-                // non-binary value is always smaller and never
-                // equal. Only concrete other-side types fold;
-                // ByteSlice (itself binary), Dual (two-form
-                // representation) and Unknown stay refused below.
-                let (b_left, other) = if lt == Ty::Bytes {
-                    (true, rt.clone())
-                } else {
-                    (false, lt.clone())
-                };
-                if matches!(
-                    other,
-                    Ty::I64
-                        | Ty::F64
-                        | Ty::Bool
-                        | Ty::Atom
-                        | Ty::List(..)
-                        | Ty::TupleVal(..)
-                        | Ty::Struct(..)
-                        | Ty::Res
-                ) {
-                    let c = match op {
-                        "==" | "=:=" | "=:= " => false,
-                        "/=" | "=/=" => true,
-                        "<" | "=<" => !b_left,
-                        ">" | ">=" => b_left,
-                        _ => unreachable!(),
-                    };
-                    return Ok(Val::new(
-                        Code::Str(c.to_string()),
-                        Ty::Bool,
-                        None,
-                    ));
-                }
-                return Err(Refusal::new(
-                    "4012",
-                    "comparison between binary and non-binary not supported".to_string(),
-                ));
+            // G23: Bytes / ByteSlice comparisons live in
+            // slice_mat::lower_binary_comparison (moved here
+            // from this arm so expr.rs stays under 700 lines).
+            if lt == Ty::Bytes || rt == Ty::Bytes
+                || matches!(lt, Ty::ByteSlice(..))
+                || matches!(rt, Ty::ByteSlice(..))
+            {
+                return self.lower_binary_comparison(op, l, r, w);
             }
             if matches!(l.code, Code::Pair(..) | Code::Slice(..))
                 || matches!(r.code, Code::Pair(..) | Code::Slice(..))
