@@ -93,11 +93,25 @@ impl Translator {
             if pid_idx.contains(&j) {
                 continue;
             }
-            if info.is_int_param(j).is_some() {
+            if info.is_tri(j) || info.is_bl(j) || info.is_int_param(j).is_some() {
+                // G25: a BL param cannot travel as an actor-client
+                // argument (the client signature has no four-slot
+                // form) — refuse loudly instead of emitting a
+                // mismatched single Bytes parameter.
+                if info.is_bl(j) && !info.is_tri(j) {
+                    return Err(Refusal::new(
+                        "4011",
+                        "binary/list param in actor function not supported"
+                            .to_string(),
+                    ));
+                }
                 // G9 (L8): dual parameter as a triple (flag, int
                 // slot, float slot) — same as sla_params. G24: kind
-                // B names its flag isfa_<nm> ("is float").
-                let flag = if info.dual_kind(j) == Some("B") {
+                // B names its flag isfa_<nm> ("is float"). G25:
+                // kind T names its flag istr_<nm> ("is int").
+                let flag = if info.is_tri(j) {
+                    format!("istr_{}: bool", nm)
+                } else if info.dual_kind(j) == Some("B") {
                     format!("isfa_{}: bool", nm)
                 } else {
                     format!("is_{}: bool", nm)

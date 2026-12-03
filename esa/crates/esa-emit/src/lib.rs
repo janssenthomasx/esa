@@ -18,8 +18,10 @@ pub mod actor_mb_msg;
 pub mod actor_mb_recv;
 pub mod actor_mb_spawn;
 pub mod actor_mb_value;
+pub mod argpush;
 pub mod bifs;
 pub mod bifs_tuple_lists;
+pub mod bllist;
 pub mod binfn;
 pub mod bind;
 pub mod bytes_scan;
@@ -46,6 +48,7 @@ pub mod print;
 pub mod records;
 pub mod retderive;
 pub mod scalarpat;
+pub mod slaparams;
 pub mod slice_mat;
 pub mod stmt;
 pub mod structfn;
@@ -80,6 +83,12 @@ pub struct Translator {
     /// sites (G4 item 3), so they get no param inference and no
     /// standalone emission.
     pub funref_only: Vec<FnKey>,
+    /// G25: out-struct names that carry a Dual return triple
+    /// {is_float, i, f} (see derive_output_layout). A call result
+    /// typed Struct(name) with name in this set is a Dual value in
+    /// a struct carrier — the comparison reads its fields instead
+    /// of treating it as an ordinary struct.
+    pub dual_out_structs: Vec<String>,
     /// G5 mailbox state (actor semantic completion gate).
     /// mb_servers: actor servers lowered with the mailbox model
     /// (multi-clause receive, after, exit/1 in body, or link/monitor
@@ -157,6 +166,7 @@ impl Translator {
             spawn_pids: std::collections::HashSet::new(),
             tmp_n: 0,
             funref_only: Vec::new(),
+            dual_out_structs: Vec::new(),
             mb_servers: std::collections::HashSet::new(),
             mb_clients: std::collections::HashSet::new(),
             mb_caller_var: None,
@@ -385,17 +395,11 @@ impl Translator {
                 }
             }
         }
-        // G24: a three-form param (is_integer + is_float + is_atom
-        // guards) is not a dual kind — refuse loudly instead of
-        // silently degrading a clause.
-        for j in 0..clauses[0].args.len() {
-            if self.fn_info(key).is_three_form(j) {
-                return Err(Refusal::new(
-                    "4011",
-                    format!("three-form dual param {} not supported", j),
-                ));
-            }
-        }
+        // G25: a three-form param is Tri now, not a refusal (see
+        // is_tri in val.rs). For a BL param, recover the List type
+        // its list form carries (the tracer's arg-join loses it
+        // when the first-seen type is Bytes).
+        self.collect_bl_list_ty(key)?;
         let kind = self.fn_info(key).kind.clone();
         match kind.as_str() {
             "struct" => {

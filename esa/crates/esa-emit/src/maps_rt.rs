@@ -120,9 +120,14 @@ impl Translator {
     /// G19 (Item 1): maps:keys/1 and maps:values/1 on a runtime
     /// map — build the result array from the vals (scalar elements
     /// only). The result Ty uses the source MapOut capacity as the
-    /// static bound; the runtime count governs. Bytes keys/values
-    /// stay loud 4012 (no runtime print form), as do nested-map
-    /// values (returning them would alias the source array).
+    /// static bound; the runtime count governs. G25: Bytes
+    /// keys/values are allowed now — the array build is
+    /// type-agnostic (zero_map_value(Bytes) is bytes_new(), the
+    /// copy loop moves Bytes values) and the result is a proper
+    /// List(Bytes) value; only the PRINT of such a list stays
+    /// refused downstream (4013, no bytes-to-string in SLA — see
+    /// G21), and nested-map values still refuse 4012 (returning
+    /// them would alias the source array).
     fn lower_maps_runtime_keys_values(
         &mut self,
         name: &str,
@@ -133,16 +138,6 @@ impl Translator {
     ) -> Result<Val, Refusal> {
         let (m_tmp, _, kty, vty, cap) = self.runtime_map_parts(m_node, env, w, atoms)?;
         let ety = if name == "keys" { kty } else { vty };
-        if ety == Ty::Bytes {
-            return Err(Refusal::new(
-                "4012",
-                format!(
-                    "maps:{} on a runtime map with Bytes {} has no runtime form",
-                    name,
-                    if name == "keys" { "keys" } else { "values" }
-                ),
-            ));
-        }
         if self.is_map_out_ty(&ety) {
             return Err(Refusal::new(
                 "4012",

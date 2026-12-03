@@ -658,5 +658,29 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G25: +9 (137 -> 146). Tri three-form params (tri_param,
+    // tri_helper), is_number via Tri (guard_isnumber), binary/list
+    // union (guard_isbinary_mixed, guard_isbinary_helper), Bytes
+    // keys/values op consumed by length (keys_len, values_len),
+    // Dual returns (dual_ret, dual_ret_helper). All Rust baselines.
+    for n in [
+        "tri_param",
+        "tri_helper",
+        "guard_isnumber",
+        "guard_isbinary_mixed",
+        "guard_isbinary_helper",
+        "keys_len",
+        "values_len",
+        "dual_ret",
+        "dual_ret_helper",
+    ] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

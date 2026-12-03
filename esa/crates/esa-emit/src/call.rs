@@ -5,77 +5,8 @@ use crate::expr::VEnv;
 use crate::{ Translator, Writer };
 use esa_ast::value::{ Env };
 use esa_ast::{ Code, FnInfo, Node, Refusal, Ty, Val, Value };
-use esa_ast::ty::{ float_lit };
 
 impl Translator {
-    /// Push the (flag, int slot, float slot) triple for one dual
-    /// argument (G9 kind A; G24 kind B + pure-trace Dual). Kind A:
-    /// Int -> (true, n, float(n)), Float -> (false, 0, f). Kind B:
-    /// Float -> (true, 0, f), Atom -> (false, code, 0.0) with the
-    /// callee's input-atom code (same convention as a bare Atom
-    /// argument). A lowered expr takes the matching slot; anything
-    /// else — including an unguarded Dual value, which has no
-    /// single slot — is refused 4011.
-    fn push_dual_triple(
-        &mut self,
-        kind: &str,
-        a: &Node,
-        env: &mut VEnv,
-        w: &mut Writer,
-        atoms: Option<&[(String, i64)]>,
-        info: &FnInfo,
-        sla_args: &mut Vec<String>,
-    ) -> Result<(), Refusal> {
-        let sv = self.ev.ev(a, &mut Env::new()).ok();
-        match &sv {
-            Some(Value::Int(n)) if kind == "A" => {
-                sla_args.push("true".to_string());
-                sla_args.push(n.to_string());
-                sla_args.push(float_lit(*n as f64));
-            }
-            Some(Value::Float(f)) => {
-                // Kind A: float is the second form; kind B: the first.
-                sla_args.push(if kind == "A" { "false" } else { "true" }.to_string());
-                sla_args.push("0".to_string());
-                sla_args.push(float_lit(*f));
-            }
-            Some(Value::Atom(name)) if kind == "B" => {
-                sla_args.push("false".to_string());
-                sla_args.push(self.input_atom_code(info, name).to_string());
-                sla_args.push("0.0".to_string());
-            }
-            _ => {
-                let v = self.lower_expr(a, env, w, atoms, None)?;
-                if kind == "A" && v.ty == Ty::I64 {
-                    sla_args.push("true".to_string());
-                    sla_args.push(v.code.as_str().to_string());
-                    sla_args.push(format!("({} as f64)", v.code.as_str()));
-                } else if v.ty == Ty::F64 {
-                    sla_args.push(if kind == "A" { "false" } else { "true" }.to_string());
-                    sla_args.push("0".to_string());
-                    sla_args.push(v.code.as_str().to_string());
-                } else if kind == "B" && v.ty == Ty::Atom {
-                    sla_args.push("false".to_string());
-                    sla_args.push(v.code.as_str().to_string());
-                    sla_args.push("0.0".to_string());
-                } else if v.ty == Ty::Dual {
-                    return Err(Refusal::new(
-                        "4011",
-                        "cannot pass unguarded dual value".to_string(),
-                    ));
-                } else {
-                    let msg = if kind == "A" {
-                        "dual param needs int/float value"
-                    } else {
-                        "dual param needs float/atom value"
-                    };
-                    return Err(Refusal::new("4011", msg.to_string()));
-                }
-            }
-        }
-        Ok(())
-    }
-
     pub(crate) fn lower_local_call(
         &mut self,
         info: &esa_ast::FnInfo,
@@ -148,6 +79,21 @@ impl Translator {
                         ));
                     }
                 }
+                continue;
+            }
+            // G25: a Tri parameter travels as a triple with flag
+            // istr_ ("is int"); a BL parameter as four slots.
+            // Tri is checked before dual_kind (dual_kind answers
+            // "A" for an is_number-only param and None for a
+            // three-form one); BL is skipped for Tri params (Tri
+            // wins on a both-marked param — same order as
+            // scalar_clause_env and sla_params).
+            if info.is_tri(j) {
+                self.push_dual_triple("T", a, env, w, atoms, info, &mut sla_args)?;
+                continue;
+            }
+            if info.is_bl(j) {
+                self.push_bl_slots(j, a, env, w, atoms, info, &mut sla_args)?;
                 continue;
             }
             // G9 (L8) + G24: a dual parameter travels as a triple
@@ -469,6 +415,26 @@ impl Translator {
             w.w(&format!("let {} = {};", tmp, code));
             let out_name = info.out_struct.clone().ok_or_else(|| {
                 Refusal::new("4012", "map return without out struct".to_string())
+            })?;
+            return Ok(Val::new(
+                Code::Str(tmp),
+                Ty::Struct(out_name),
+                static_v,
+            ));
+        }
+        // G25: a call to a Dual-returning scalar function yields
+        // the out-struct triple {is_float, i, f}; spill it into a
+        // temp and hand out the struct value. The comparison
+        // recognises the struct name (see dual_out_structs) and
+        // reads the triple's fields; any other consumer sees an
+        // ordinary struct and refuses loudly (arithmetic via coerce
+        // 4011, print 4013).
+        if info.out_scheme.as_deref() == Some("dual") {
+            let code = format!("{}({})", name, sla_args.join(", "));
+            let tmp = self.tmp();
+            w.w(&format!("let {} = {};", tmp, code));
+            let out_name = info.out_struct.clone().ok_or_else(|| {
+                Refusal::new("4012", "dual return without out struct".to_string())
             })?;
             return Ok(Val::new(
                 Code::Str(tmp),

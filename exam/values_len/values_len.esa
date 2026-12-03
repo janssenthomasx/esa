@@ -1,0 +1,10 @@
+-module(values_len).
+-export([main/0]).
+%% G25: maps:values on a string-keyed runtime map, consumed by
+%% length/1 (values are ints, so no Bytes representation issue;
+%% exercises the values side of the G25 keys/values op).
+%% Native expects 2.
+vs(M) -> length(maps:values(M)).
+main() ->
+    M = #{"a" => 1, "b" => 2},
+    io:format("~p~n", [vs(M)]).

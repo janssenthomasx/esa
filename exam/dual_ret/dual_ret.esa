@@ -1,0 +1,11 @@
+-module(dual_ret).
+-export([main/0]).
+%% G25: function returning a Dual value (float clause + atom
+%% clause) — the return travels as the out-struct triple
+%% (is_float, i, f) and == works on it.
+%% Native expects true, true.
+f(X) when is_float(X) -> X;
+f(X) when is_atom(X) -> X.
+main() ->
+    io:format("~p~n", [f(1.5) == 1.5]),
+    io:format("~p~n", [f(foo) == foo]).

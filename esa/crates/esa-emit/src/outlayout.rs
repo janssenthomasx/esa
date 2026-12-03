@@ -281,6 +281,30 @@ impl Translator {
                 info.out_scheme = Some("list".to_string());
                 return Ok(());
             }
+            // G25: a scalar function returning a Dual value returns
+            // the out-struct triple {is_float, i, f} (the same
+            // triple a Dual parameter travels as). ret_type stays
+            // Dual so callers see a Dual value; the out-struct name
+            // is recorded so the comparison can recognise the
+            // triple (see dual_out_structs). The signature renders
+            // the out-struct name, not sla_type(Dual).
+            if ret == Some(Ty::Dual) {
+                let out_name = self.out_struct_name(key);
+                self.add_struct(
+                    &out_name,
+                    vec![
+                        ("is_float".to_string(), Ty::Bool),
+                        ("i".to_string(), Ty::I64),
+                        ("f".to_string(), Ty::F64),
+                    ],
+                )?;
+                self.dual_out_structs.push(out_name.clone());
+                let info = self.fn_info_mut(key);
+                info.out_struct = Some(out_name);
+                info.ret_type = Some(Ty::Dual);
+                info.out_scheme = Some("dual".to_string());
+                return Ok(());
+            }
             let info = self.fn_info_mut(key);
             info.out_scheme = Some("scalar".to_string());
             info.ret_type = ret;

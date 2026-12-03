@@ -1,0 +1,15 @@
+-module(neg_rt_byteskey_print).
+-export([main/0]).
+%% G25: printing a runtime List(Bytes) -> 4013. The keys op itself
+%% works now (see keys_len), but the printer has no runtime form
+%% for a List(Bytes) — SLA has no bytes-to-string constructor
+%% (sla_std/bytes.sla:43, G21) — so the print refuses loudly.
+%% The map arrives as a parameter (runtime path): a literal map in
+%% main would take the static path and print from its static value.
+%% The io:format sits in statement position (followed by ok): in
+%% return position the call would refuse 4012 in lower_call
+%% instead of reaching the print lowering.
+p(M) -> io:format("~p~n", [maps:keys(M)]), ok.
+main() ->
+    M = #{"a" => 1, "b" => 2},
+    p(M).

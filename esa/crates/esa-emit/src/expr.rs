@@ -497,6 +497,14 @@ impl Translator {
             {
                 return self.lower_binary_comparison(op, l, r, w);
             }
+            // G25: a Dual return triple (a call result typed
+            // Struct(<Fn>Out)) compares by its fields — see
+            // slice_mat::lower_dual_struct_comparison.
+            if matches!(&lt, Ty::Struct(s) if self.dual_out_structs.iter().any(|n| n == s))
+                || matches!(&rt, Ty::Struct(s) if self.dual_out_structs.iter().any(|n| n == s))
+            {
+                return self.lower_dual_struct_comparison(op, l, r, w);
+            }
             if matches!(l.code, Code::Pair(..) | Code::Slice(..))
                 || matches!(r.code, Code::Pair(..) | Code::Slice(..))
             {

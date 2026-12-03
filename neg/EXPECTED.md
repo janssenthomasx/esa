@@ -5,7 +5,6 @@ code listed below; a silent translation or a wrong code fails.
 
 - neg_map.esa -> ERLSA-4012
 - neg_record.esa -> ERLSA-4002
-- neg_guard_isnumber.esa -> ERLSA-4011
 - neg_binseg.esa -> ERLSA-4004
 - neg_comp2.esa -> ERLSA-4005
 - neg_try.esa -> ERLSA-4006
@@ -60,7 +59,11 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_dual_int_arg.esa -> ERLSA-4011
 - neg_dual_fa_unguarded.esa -> ERLSA-4011
 - neg_dual_cmp.esa -> ERLSA-4012
-- neg_dual_return.esa -> ERLSA-4011
+- neg_tri_dual_arg.esa -> ERLSA-4011
+- neg_bl_int_arg.esa -> ERLSA-4011
+- neg_rt_byteskey_print.esa -> ERLSA-4013
+- neg_dual_ret_unguarded.esa -> ERLSA-4011
+- neg_dual_ret_order.esa -> ERLSA-4012
 - neg_try_stacktrace.esa -> ERLSA-4006
 - neg_record_default.esa -> ERLSA-4002
 
@@ -399,3 +402,56 @@ Gate 24 notes (2026-12-03):
   coerce Atom to F64"). The return type join stays first-wins, so the
   atom clause's return cannot coerce. No native golden file (refusal
   case; Erlang itself prints true).
+
+Gate 25 notes (2026-12-03):
+- neg_guard_isnumber RETIRED (G17): is_number/1 in guard position
+  is now implemented (see positive case guard_isnumber). The Tri
+  triple carries the runtime tag, so the mixed numeric+atom shape
+  no longer refuses. The refusal file is deleted and the entry
+  line above is removed. No native golden file (it is a positive
+  now; Erlang itself prints 1, 1, 0).
+- neg_dual_return RETIRED (G24): a function returning a Dual value
+  is now implemented (see positive case dual_ret). The ret-join
+  gains the (F64,Atom)->Dual arm and the return travels as the
+  out-struct triple. The refusal file is deleted and the entry
+  line above is removed. No native golden file (it is a positive
+  now; Erlang itself prints true, true).
+- neg_tri_dual_arg: passing an unguarded pure-trace Dual value to
+  a Tri param -> 4011 ("cannot pass unguarded dual value"). The
+  Tri triple needs a discriminated form (int/float/atom slot), and
+  an unguarded Dual carries no tag. No native golden file
+  (refusal case; Erlang itself prints 2, 3).
+- neg_bl_int_arg: an int argument to a binary/list param -> 4011
+  ("binary/list param needs binary or list value"). A BL param
+  travels as (flag, Bytes, list array, list len); an int is
+  neither form, so the call site refuses instead of coercing it
+  (coercing would repeat the G19 silent miscompilation). The
+  param is genuinely BL here (binary + list call sites), so the
+  refusal comes from the BL slot push, not the general coerce
+  path. No native golden file (refusal case; Erlang itself
+  prints 1, 0, 0).
+- neg_rt_byteskey_print: printing a runtime List(Bytes) (the
+  maps:keys result on a parameter map) -> 4013 ("dynamic print of
+  List(Bytes, 2) not supported"). The keys op itself works now
+  (see keys_len); the printer has no runtime form for a List(Bytes)
+  because SLA has no bytes-to-string constructor
+  (sla_std/bytes.sla:43, G21). The map must arrive as a parameter:
+  a literal map in main takes the static path and prints from its
+  static value. The io:format sits in statement position: in return
+  position the call refuses 4012 in lower_call instead of reaching
+  the print lowering. No native golden file (refusal case; Erlang
+  itself prints ["a","b"]).
+- neg_dual_ret_unguarded: arithmetic on an unguarded Dual return
+  value -> 4011 ("cannot coerce Struct(\"FOut\") to I64"). The
+  triple has no single numeric slot until a guard discriminates
+  it. The first line forces the atom call site so the trace types
+  f's return Dual; without it the atom clause itself would refuse.
+  No native golden file (refusal case; Erlang itself prints true,
+  2.5).
+- neg_dual_ret_order: ordering comparison on a Dual return value
+  -> 4012 ("ordering comparison on dual return value not
+  supported"). ==/= work on the triple (see dual_ret); <, >, =<, >=
+  need a runtime branch across the two forms and are not emitted
+  yet. The first line forces the atom call site so the trace types
+  f's return Dual. No native golden file (refusal case; Erlang
+  itself prints true, true).

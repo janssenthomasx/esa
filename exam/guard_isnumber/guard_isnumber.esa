@@ -1,0 +1,11 @@
+-module(guard_isnumber).
+-export([main/0]).
+%% G25: is_number/1 in guard position — the Tri triple carries
+%% the runtime tag (is_number = flag || i == 0).
+%% Native expects 1, 1, 0.
+f(X) when is_number(X) -> 1;
+f(_) -> 0.
+main() ->
+    io:format("~p~n", [f(3)]),
+    io:format("~p~n", [f(1.5)]),
+    io:format("~p~n", [f(a)]).

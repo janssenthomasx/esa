@@ -178,6 +178,12 @@ impl Translator {
             }
             return Ok(v.code.as_str().to_string());
         }
+        // G25: a Dual return builds the out-struct triple from the
+        // lowered value instead of coercing (coerce has no Dual
+        // arm — the triple needs the out-struct name from info).
+        if scheme == "dual" {
+            return self.build_dual_return_struct(v, info, w);
+        }
         if let Some(rt) = &info.ret_type {
             let rt = rt.clone();
             // G19 (Item 1): a boolean-valued helper whose traced
@@ -201,6 +207,61 @@ impl Translator {
             return Ok(self.coerce(v, &rt)?.code.as_str().to_string());
         }
         Ok(v.code.as_str().to_string())
+    }
+
+    /// Build the out-struct triple {is_float, i, f} for a Dual
+    /// return (G25) from a lowered scalar value. A Float value is
+    /// (true, 0, f); an Atom value is (false, code, 0.0); a Bool
+    /// value is an atom (true/false) and converts to its atom code
+    /// via the G19 temp-plus-if pattern. Anything else refuses
+    /// 4011 — a Dual return cannot carry it (an Int clause would
+    /// have joined the trace to F64, so an Int here means the
+    /// trace missed a clause; refuse rather than conflate it with
+    /// a float in the flag).
+    pub(crate) fn build_dual_return_struct(
+        &mut self,
+        v: &Val,
+        info: &FnInfo,
+        w: &mut Writer,
+    ) -> Result<String, Refusal> {
+        let out_name = info.out_struct.clone().ok_or_else(|| {
+            Refusal::new("4012", "dual return without out struct".to_string())
+        })?;
+        if v.ty == Ty::Bool {
+            let tc = self.atom_code_global("true");
+            let fc = self.atom_code_global("false");
+            let t = self.tmp();
+            w.w(&format!("let {} = {};", t, fc));
+            w.open(&format!("if {}", v.code.as_str()));
+            w.w(&format!("{} = {};", t, tc));
+            w.close();
+            return Ok(format!(
+                "{} {{ is_float: false, i: {}, f: 0.0 }}",
+                out_name, t
+            ));
+        }
+        let (flag, i, f) = match &v.ty {
+            Ty::F64 => (
+                "true".to_string(),
+                "0".to_string(),
+                v.code.as_str().to_string(),
+            ),
+            Ty::Atom => (
+                "false".to_string(),
+                v.code.as_str().to_string(),
+                "0.0".to_string(),
+            ),
+            _ => {
+                return Err(Refusal::new(
+                    "4011",
+                    format!("cannot return {:?} as dual value", v.ty),
+                ));
+            }
+        };
+        Ok(format!(
+            "{} {{ is_float: {}, i: {}, f: {} }}",
+            out_name, flag, i, f
+        ))
     }
 
     /// Build the out-struct `{vals, n}` for a list-returning scalar
@@ -361,6 +422,12 @@ impl Translator {
         // into the out MapOut (see build_map_return_struct).
         if scheme == "map" {
             return self.build_map_return_struct(&v, info, w);
+        }
+        // G25: a Dual return builds the out-struct triple from the
+        // lowered value instead of coercing (coerce has no Dual
+        // arm — the triple needs the out-struct name from info).
+        if scheme == "dual" {
+            return self.build_dual_return_struct(&v, info, w);
         }
         if let Some(rt) = &info.ret_type {
             let rt = rt.clone();

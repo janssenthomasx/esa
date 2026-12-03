@@ -1,0 +1,12 @@
+-module(tri_param).
+-export([main/0]).
+%% G25: three-form param — is_integer + is_float + is_atom guards
+%% on one param (Tri triple representation).
+%% Native expects 1, 2, 3.
+f(X) when is_integer(X) -> 1;
+f(X) when is_float(X) -> 2;
+f(X) when is_atom(X) -> 3.
+main() ->
+    io:format("~p~n", [f(3)]),
+    io:format("~p~n", [f(1.5)]),
+    io:format("~p~n", [f(foo)]).

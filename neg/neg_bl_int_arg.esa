@@ -1,0 +1,15 @@
+-module(neg_bl_int_arg).
+-export([main/0]).
+%% G25: an int argument to a binary/list param -> 4011. A BL
+%% param travels as (flag, Bytes, list array, list len); an int
+%% is neither form, so the call site refuses instead of coercing
+%% it (coercing would repeat the G19 silent miscompilation).
+%% The param is genuinely BL here (binary + list call sites),
+%% so the refusal comes from the BL slot push, not the general
+%% coerce path.
+f(X) when is_binary(X) -> 1;
+f(_) -> 0.
+main() ->
+    io:format("~p~n", [f(<<"a">>)]),
+    io:format("~p~n", [f("a")]),
+    io:format("~p~n", [f(3)]).

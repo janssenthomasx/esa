@@ -148,58 +148,6 @@ impl Translator {
         format!("{}_f", nm)
     }
 
-    pub(crate) fn sla_params(&self, key: &FnKey, info: &FnInfo) -> Result<Vec<(String, String)>, Refusal> {
-        let names = self.sla_param_names(key, info);
-        let mut params = Vec::new();
-        for (j, nm) in names.iter().enumerate() {
-            // G9 (L8) + G24: a dual parameter travels as a triple
-            // (flag, int slot, float slot). Kind B (float/atom)
-            // names its flag isfa_<nm> ("is float"); kind A keeps
-            // is_<nm> ("is int"); a pure-trace Dual param (no guard
-            // marks) is a kind-B triple too. The flag name carries
-            // the kind.
-            let flag = match info.dual_kind(j) {
-                Some("B") => Some(format!("isfa_{}", nm)),
-                Some(_) => Some(format!("is_{}", nm)),
-                None if info.param_types.get(j) == Some(&Ty::Dual) => {
-                    Some(format!("isfa_{}", nm))
-                }
-                None => None,
-            };
-            if let Some(flag) = flag {
-                params.push((flag, "bool".to_string()));
-                params.push((Self::dual_int_name(nm), "i64".to_string()));
-                params.push((Self::dual_float_name(nm), "f64".to_string()));
-            } else {
-                let t = info
-                    .param_types
-                    .get(j)
-                    .cloned()
-                    .unwrap_or(Ty::I64);
-                match &t {
-                    // D2 (G8): a list parameter travels as (arr, len)
-                    // — the call site already pushes the pair (see
-                    // lower_local_call); the signature declares both.
-                    Ty::List(_, _) => {
-                        params.push((nm.clone(), sla_type(&t)?));
-                        params.push((Self::list_len_name(nm), "i64".to_string()));
-                    }
-                    // D1 (G8): a tagged-tuple parameter travels as
-                    // (tag, payload) — the call site pushes the tag
-                    // code plus the payload (see lower_local_call).
-                    Ty::TupleVal(ts)
-                        if ts.len() == 2 && ts[0] == Ty::Atom =>
-                    {
-                        params.push((Self::tuple_tag_name(nm), "i64".to_string()));
-                        params.push((Self::tuple_val_name(nm), sla_type(&ts[1])?));
-                    }
-                    _ => params.push((nm.clone(), sla_type(&t)?)),
-                }
-            }
-        }
-        Ok(params)
-    }
-
     pub(crate) fn ret_want(&self, info: &FnInfo) -> Option<Ty> {
         if matches!(info.out_scheme.as_deref(), Some("tagged") | Some("plain")) {
             if let Some(s) = &info.out_struct {
@@ -211,6 +159,19 @@ impl Translator {
 
     pub fn default_return_expr(&mut self, info: &FnInfo) -> String {
         let rt = info.ret_type.clone();
+        // G25: a Dual return's default is the zero triple (the
+        // out-struct, not a scalar zero — ret_type stays Dual so
+        // the struct name comes from out_struct).
+        if info.out_scheme.as_deref() == Some("dual") {
+            if let Some(sname) = &info.out_struct {
+                let fields = self.struct_fields(sname).unwrap_or_default();
+                let inits: Vec<String> = fields
+                    .iter()
+                    .map(|(fname, ftype)| format!("{}: {}", fname, self.zero_expr(ftype)))
+                    .collect();
+                return format!("{} {{ {} }}", sname, inits.join(", "));
+            }
+        }
         if let Some(Ty::Struct(sname)) = &rt {
             let fields = self.struct_fields(sname).unwrap_or_default();
             let inits: Vec<String> = fields
@@ -253,6 +214,10 @@ impl Translator {
         // plain i64 the Erlang trace reports.
         let ret = if self.mb_clients.contains(key) {
             "MbRet".to_string()
+        } else if info.out_scheme.as_deref() == Some("dual") {
+            // G25: a Dual return travels as the out-struct triple;
+            // sla_type cannot render Ty::Dual.
+            info.out_struct.clone().unwrap_or_else(|| "i64".to_string())
         } else {
             match &info.ret_type {
                 Some(t) => sla_type(t)?,
@@ -345,6 +310,32 @@ impl Translator {
                             } else {
                                 d.clone()
                             });
+                        }
+                        // G25: a kind-T flag `istr_<param>` means "the
+                        // value is an integer" and the i64 slot holds
+                        // the atom code when the value is an atom
+                        // (atom codes start at 1, never 0 — layout.rs
+                        // pattern_atoms). So is_float is "not int and
+                        // the slot is 0", is_atom is "not int and the
+                        // slot is nonzero", is_number is "int, or the
+                        // slot is 0 (float)".
+                        if d.starts_with("istr_") {
+                            let nm = d.strip_prefix("istr_").unwrap();
+                            let i = Self::dual_int_name(nm);
+                            return Ok(match name.as_str() {
+                                "is_integer" => d.clone(),
+                                "is_float" => {
+                                    format!("(!{} && {} == 0)", d, i)
+                                }
+                                _ => format!("({} || {} == 0)", d, i),
+                            });
+                        }
+                        // G25: a kind-BL flag `isbin_<param>` means
+                        // "the value is a binary": it is never a
+                        // number, so all three numeric predicates
+                        // are false here.
+                        if d.starts_with("isbin_") {
+                            return Ok("false".to_string());
                         }
                         if name == "is_integer" {
                             return Ok(d.clone());
@@ -522,9 +513,27 @@ impl Translator {
                 // G24: a kind-B dual var (flag "isfa_<param>") is an
                 // atom exactly when the flag is false; any other
                 // dual var is never an atom (or a list/tuple/fun).
+                // G25: a kind-T var (flag "istr_<param>") is an atom
+                // exactly when the flag is false and the i64 slot
+                // (the atom code, never 0) is nonzero; a kind-BL var
+                // (flag "isbin_<param>") is a binary exactly when
+                // the flag is true and a list exactly when false.
                 if let Some(d) = dual.get(a) {
                     if d.starts_with("isfa_") && name == "is_atom" {
                         return Ok(format!("(!{})", d));
+                    }
+                    if d.starts_with("istr_") && name == "is_atom" {
+                        let nm = d.strip_prefix("istr_").unwrap();
+                        let i = Self::dual_int_name(nm);
+                        return Ok(format!("(!{} && {} != 0)", d, i));
+                    }
+                    if d.starts_with("isbin_") {
+                        if name == "is_binary" {
+                            return Ok(d.clone());
+                        }
+                        if name == "is_list" {
+                            return Ok(format!("(!{})", d));
+                        }
                     }
                     return Ok("false".to_string());
                 }

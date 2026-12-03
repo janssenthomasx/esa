@@ -1,0 +1,13 @@
+-module(guard_isbinary_helper).
+-export([main/0]).
+%% G25: BL value through a helper — each clause discriminates
+%% first, then forwards to the BL helper g/1 (Bytes slot in the
+%% is_binary clause, list pair in the catch-all).
+%% Native expects 1, 0.
+g(X) when is_binary(X) -> 1;
+g(_) -> 0.
+f(X) when is_binary(X) -> g(X);
+f(X) -> g(X).
+main() ->
+    io:format("~p~n", [f(<<"a">>)]),
+    io:format("~p~n", [f("a")]).

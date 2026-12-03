@@ -75,10 +75,18 @@ impl Translator {
     /// is_atom is recorded separately in is_fa_param. A param is
     /// kind B (float/atom) iff its guard set is exactly
     /// {"is_float"} and it is in is_fa_param (see dual_kind).
+    /// G25: is_number is recorded separately in is_number_param
+    /// (it is not a dual mark — the param is Tri only when the
+    /// trace also says Dual, see is_tri); is_binary is recorded
+    /// separately in is_bin_param (kind BL).
     pub(crate) fn guard_dual(&mut self, node: &Node, args: &[Node], key: &FnKey) {
         if let Node::Call { module, name, args: cargs } = node {
             if module.is_none()
-                && (name == "is_integer" || name == "is_float" || name == "is_atom")
+                && (name == "is_integer"
+                    || name == "is_float"
+                    || name == "is_atom"
+                    || name == "is_number"
+                    || name == "is_binary")
             {
                 if let Node::Var(v) = &cargs[0] {
                     for (j, p) in args.iter().enumerate() {
@@ -88,6 +96,14 @@ impl Translator {
                                 if name == "is_atom" {
                                     if !info.is_fa_param.contains(&j) {
                                         info.is_fa_param.push(j);
+                                    }
+                                } else if name == "is_number" {
+                                    if !info.is_number_param.contains(&j) {
+                                        info.is_number_param.push(j);
+                                    }
+                                } else if name == "is_binary" {
+                                    if !info.is_bin_param.contains(&j) {
+                                        info.is_bin_param.push(j);
                                     }
                                 } else if let Some(slot) = info
                                     .is_int_param
@@ -112,6 +128,33 @@ impl Translator {
         }
     }
 
+    /// True iff this clause guards `var` with is_binary(var)
+    /// (G25, kind BL): walks the guard for an is_binary call on
+    /// the variable. Mirrors clause_dual_kind's walk.
+    pub(crate) fn clause_is_binary(cl: &FnClause, var: &str) -> bool {
+        fn walk(node: &Node, var: &str) -> bool {
+            if let Node::Call { module, name, args } = node {
+                if module.is_none() && name == "is_binary" {
+                    if let Some(Node::Var(v)) = args.first() {
+                        if v == var {
+                            return true;
+                        }
+                    }
+                }
+            }
+            for child in node_children(node) {
+                if walk(&child, var) {
+                    return true;
+                }
+            }
+            false
+        }
+        let Some(guard) = cl.guard.as_ref() else {
+            return false;
+        };
+        guard.iter().any(|t| walk(t, var))
+    }
+
     pub(crate) fn scalar_clause_env(
         &self,
         _key: &FnKey,
@@ -124,15 +167,27 @@ impl Translator {
         let mut tails: Vec<TailCopy> = Vec::new();
         for (j, p) in cl.args.iter().enumerate() {
             let nm = &names[j];
-            if let Some(kind) = info.dual_kind(j) {
+            // G25: a Tri param (three-form, or is_number + trace
+            // Dual) takes the same triple as a Dual param; its
+            // flag is istr_<nm> ("is int"). Checked before
+            // dual_kind: dual_kind answers "A" for an
+            // is_number-only param and None for a three-form one.
+            // A param marked both Tri and BL takes the Tri branch
+            // here; binary/list call sites then refuse loudly.
+            let tri = info.is_tri(j);
+            if tri || info.dual_kind(j).is_some() {
+                let kind = info.dual_kind(j);
                 let var_name = match p {
                     Node::Var(v) => v.clone(),
                     _ => nm.clone(),
                 };
                 // G24: kind B names its flag isfa_<nm> ("is
                 // float"); the flag name carries the kind (see
-                // lower_guard / guard_type_pred).
-                let flag = if kind == "B" {
+                // lower_guard / guard_type_pred). G25: kind T
+                // names its flag istr_<nm> ("is int").
+                let flag = if tri {
+                    format!("istr_{}", nm)
+                } else if kind == Some("B") {
                     format!("isfa_{}", nm)
                 } else {
                     format!("is_{}", nm)
@@ -181,6 +236,51 @@ impl Translator {
                                 );
                             }
                             _ => {}
+                        }
+                    }
+                }
+                continue;
+            }
+            // G25: kind BL (binary/list union) travels as four
+            // slots (flag isbin_<nm> "is binary", Bytes slot
+            // <nm>_b, list array <nm>, list len <nm>_len). An
+            // is_binary clause binds the Bytes slot; any other
+            // clause binds the list pair (the value is not a
+            // binary there, so — call sites refuse non-Bytes /
+            // non-List args — it is the list form).
+            if info.is_bl(j) {
+                let var_name = match p {
+                    Node::Var(v) => v.clone(),
+                    _ => nm.clone(),
+                };
+                dual.insert(var_name, format!("isbin_{}", nm));
+                if let Node::Var(v) = p {
+                    if v != "_" {
+                        if Self::clause_is_binary(cl, v) {
+                            env.insert(
+                                v.clone(),
+                                Val::new(
+                                    Code::Str(format!("{}_b", nm)),
+                                    Ty::Bytes,
+                                    None,
+                                ),
+                            );
+                        } else {
+                            let lt = info.bl_list_ty(j).unwrap_or(Ty::List(
+                                Box::new(Ty::I64),
+                                1,
+                            ));
+                            env.insert(
+                                v.clone(),
+                                Val::new(
+                                    Code::Pair(
+                                        nm.clone(),
+                                        Self::list_len_name(nm),
+                                    ),
+                                    lt,
+                                    None,
+                                ),
+                            );
                         }
                     }
                 }

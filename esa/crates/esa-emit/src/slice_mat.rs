@@ -236,4 +236,96 @@ impl Translator {
             "comparison between binary and non-binary not supported".to_string(),
         ))
     }
+
+    /// G25: comparison on a Dual return triple (a call result typed
+    /// Struct(<Fn>Out) with the triple fields {is_float, i, f}).
+    /// Only == / /= / =:= / =/= are supported. A Dual equals a
+    /// number exactly when it is the float form and its f slot
+    /// matches (== coerces int/float by value; =:= is exact, so a
+    /// float form never equals an int); it equals an atom exactly
+    /// when it is the atom form and its i slot is the atom's code;
+    /// two Duals are equal exactly when their flags and slots all
+    /// match. Against any other type (list, binary, tuple, struct)
+    /// a Dual is never equal (Erlang term order). A Bool other side
+    /// refuses 4012 (its code is a bool literal, not an atom code).
+    /// Ordering (<, >, =<, >=) on a Dual return refuses 4012 (term
+    /// order across the two forms needs a runtime branch the
+    /// comparison does not emit yet).
+    pub fn lower_dual_struct_comparison(
+        &mut self,
+        op: &str,
+        l: Val,
+        r: Val,
+        _w: &mut Writer,
+    ) -> Result<Val, Refusal> {
+        let trimmed = op.trim();
+        if !matches!(trimmed, "==" | "/=" | "=:=" | "=/=") {
+            return Err(Refusal::new(
+                "4012",
+                "ordering comparison on dual return value not supported".to_string(),
+            ));
+        }
+        let exact = matches!(trimmed, "=:=" | "=/=");
+        let negated = matches!(trimmed, "/=" | "=/=");
+        let is_dual = |v: &Val| {
+            matches!(&v.ty, Ty::Struct(s) if self.dual_out_structs.iter().any(|n| n == s))
+        };
+        if is_dual(&l) && is_dual(&r) {
+            let eq = format!(
+                "({}.is_float == {}.is_float && {}.i == {}.i && {}.f == {}.f)",
+                l.code.as_str(),
+                r.code.as_str(),
+                l.code.as_str(),
+                r.code.as_str(),
+                l.code.as_str(),
+                r.code.as_str()
+            );
+            let code = if negated {
+                format!("(!{})", eq)
+            } else {
+                format!("({})", eq)
+            };
+            return Ok(Val::new(Code::Str(code), Ty::Bool, None));
+        }
+        let (d, other) = if is_dual(&l) {
+            (l, r)
+        } else {
+            (r, l)
+        };
+        let dc = d.code.as_str();
+        let eq = match &other.ty {
+            Ty::F64 => {
+                format!("({}.is_float && {}.f == {})", dc, dc, other.code.as_str())
+            }
+            Ty::I64 => {
+                if exact {
+                    "false".to_string()
+                } else {
+                    format!(
+                        "({}.is_float && {}.f == ({} as f64))",
+                        dc,
+                        dc,
+                        other.code.as_str()
+                    )
+                }
+            }
+            Ty::Atom => {
+                format!("(!{}.is_float && {}.i == {})", dc, dc, other.code.as_str())
+            }
+            Ty::Bool => {
+                return Err(Refusal::new(
+                    "4012",
+                    "comparison between dual return value and boolean not supported"
+                        .to_string(),
+                ));
+            }
+            _ => "false".to_string(),
+        };
+        let code = if negated {
+            format!("(!{})", eq)
+        } else {
+            format!("({})", eq)
+        };
+        Ok(Val::new(Code::Str(code), Ty::Bool, None))
+    }
 }

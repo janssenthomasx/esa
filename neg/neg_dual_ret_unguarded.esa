@@ -1,0 +1,12 @@
+-module(neg_dual_ret_unguarded).
+-export([main/0]).
+%% G25: arithmetic on an unguarded Dual return value -> 4011.
+%% f returns a Dual triple; + needs a number, and the triple has
+%% no single numeric slot until a guard discriminates it. The
+%% first line forces the atom call site so the trace types f's
+%% return Dual (without it the atom clause itself would refuse).
+f(X) when is_float(X) -> X;
+f(X) when is_atom(X) -> X.
+main() ->
+    io:format("~p~n", [f(foo) == foo]),
+    io:format("~p~n", [f(1.5) + 1]).

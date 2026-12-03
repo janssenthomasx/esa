@@ -297,6 +297,16 @@ impl Evaluator {
                         let t = trace_ty(t);
                         if let Ok(joined) = join_types(&ent.ret, &t) {
                             ent.ret = joined;
+                        } else if matches!(
+                            (&ent.ret, &t),
+                            (Ty::F64, Ty::Atom) | (Ty::Atom, Ty::F64)
+                        ) {
+                            // G25: a float/atom two-form return is a
+                            // Dual — the join cannot merge them, so
+                            // record the dual form instead of silently
+                            // keeping the first-seen type (mirror of
+                            // the G24 arg-join arm above).
+                            ent.ret = Ty::Dual;
                         }
                     }
                 }

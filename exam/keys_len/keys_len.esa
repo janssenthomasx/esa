@@ -1,0 +1,10 @@
+-module(keys_len).
+-export([main/0]).
+%% G25: maps:keys on a string-keyed runtime map, consumed by
+%% length/1 (no print of the List(Bytes) itself — that stays
+%% base-blocked, see neg_rt_byteskey_print).
+%% Native expects 2.
+ks(M) -> length(maps:keys(M)).
+main() ->
+    M = #{"a" => 1, "b" => 2},
+    io:format("~p~n", [ks(M)]).

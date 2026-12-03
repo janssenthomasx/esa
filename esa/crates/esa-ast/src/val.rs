@@ -148,6 +148,32 @@ pub struct FnInfo {
     /// kind B). A param is kind B iff it is in this set and its
     /// guard set is exactly {"is_float"} (see dual_kind).
     pub is_fa_param: Vec<usize>,
+    /// param idxs with an is_binary guard (G25: binary/list
+    /// union, kind BL). Recorded separately from is_int_param
+    /// because is_binary is not a numeric guard.
+    pub is_bin_param: Vec<usize>,
+    /// param idxs with an is_number guard (G25: recorded
+    /// separately, NOT in is_int_param, so the param_types push
+    /// keeps the trace type — an is_number-only param is Dual
+    /// only when the trace says so; see is_tri).
+    pub is_number_param: Vec<usize>,
+    /// param idx -> the List type a BL param's list form carries
+    /// (G25): the tracer's arg-join loses the List side when the
+    /// first-seen type is Bytes, so infer re-scans the call sites
+    /// for List-typed args and records the joined type here. None
+    /// when no call site passes a list (a dummy [i64; 1] is then
+    /// used for the slot, never indexed, len 0).
+    pub bl_list_ty: Vec<(usize, Ty)>,
+    /// param idxs that are genuinely mixed binary/list (G25 fix):
+    /// at least one call site passes a Bytes value and at least
+    /// one passes a List value, or some call site is not
+    /// statically knowable (a variable, e.g. a helper forwarding
+    /// a BL value — the re-scan cannot see through it). A param
+    /// whose literal call sites are all one form is NOT mixed:
+    /// it keeps its single type (G19 guard_isbinary fb/fl — a
+    /// binary-only param stays Bytes, a list-only one stays a
+    /// list). Computed by collect_bl_list_ty; is_bl reads this.
+    pub bl_mixed: Vec<usize>,
     pub actor: bool,
     /// out_scheme: "atom" | "res" | "tagged" | "plain" | "scalar" |
     /// "list" (a scalar function returning a list via the out-struct
@@ -181,6 +207,10 @@ impl FnInfo {
             atom_codes: Vec::new(),
             is_int_param: Vec::new(),
             is_fa_param: Vec::new(),
+            is_bin_param: Vec::new(),
+            is_number_param: Vec::new(),
+            bl_list_ty: Vec::new(),
+            bl_mixed: Vec::new(),
             actor: false,
             out_scheme: None,
             input_atom_codes: Vec::new(),
@@ -204,7 +234,7 @@ impl FnInfo {
     /// int/float-guarded param is A — including {is_integer,
     /// is_float} with no atom (the ordinary G9 shape). A
     /// three-form param (is_integer + is_float + is_atom) is
-    /// neither — infer refuses it loudly (see is_three_form).
+    /// neither — it is Tri (see is_tri), not a dual kind.
     pub fn dual_kind(&self, j: usize) -> Option<&'static str> {
         let set = self.is_int_param(j)?;
         let kinds: Vec<&str> = set.split('+').collect();
@@ -228,6 +258,40 @@ impl FnInfo {
         kinds.contains(&"is_float")
             && kinds.contains(&"is_integer")
             && self.is_fa_param.contains(&j)
+    }
+    /// True iff param j is a Tri param (G25): it takes three
+    /// shapes (int | float | atom) in one triple (flag istr_,
+    /// i64 slot, f64 slot). Either a three-form guard set, or
+    /// an is_number guard on a trace-Dual param (is_number is
+    /// int|float|atom; Tri is a superset of Dual-B, so a
+    /// float|atom-only value still travels correctly, the int
+    /// state simply unused). Checked BEFORE dual_kind at every
+    /// dispatch site: dual_kind answers "A" for an is_number-only
+    /// param (is_number is neither is_float nor is_integer).
+    pub fn is_tri(&self, j: usize) -> bool {
+        if self.is_three_form(j) {
+            return true;
+        }
+        self.is_number_param.contains(&j)
+            && self.param_types.get(j) == Some(&Ty::Dual)
+    }
+    /// True iff param j is a BL param (G25): a genuinely mixed
+    /// binary/list union (see bl_mixed). The flag isbin_ means
+    /// "is binary"; the param travels as (flag, Bytes slot, list
+    /// array, list len). A merely is_binary-guarded param is NOT
+    /// BL unless its call sites mix the two forms — a binary-only
+    /// param stays Bytes, a list-only one stays a list (G19
+    /// guard_isbinary fb/fl).
+    pub fn is_bl(&self, j: usize) -> bool {
+        self.bl_mixed.contains(&j)
+    }
+    /// The List type a BL param's list form carries, if recorded
+    /// (see bl_list_ty).
+    pub fn bl_list_ty(&self, j: usize) -> Option<Ty> {
+        self.bl_list_ty
+            .iter()
+            .find(|(k, _)| *k == j)
+            .map(|(_, t)| t.clone())
     }
     pub fn atom_code(&self, name: &str) -> Option<i64> {
         self.atom_codes

@@ -1,0 +1,15 @@
+-module(tri_helper).
+-export([main/0]).
+%% G25: Tri value through a helper — each clause discriminates
+%% first, then forwards the scalar slot to the Tri helper g/1.
+%% Native expects 1, 2, 3.
+g(X) when is_integer(X) -> 1;
+g(X) when is_float(X) -> 2;
+g(X) when is_atom(X) -> 3.
+f(X) when is_integer(X) -> g(X);
+f(X) when is_float(X) -> g(X);
+f(X) when is_atom(X) -> g(X).
+main() ->
+    io:format("~p~n", [f(3)]),
+    io:format("~p~n", [f(1.5)]),
+    io:format("~p~n", [f(foo)]).
