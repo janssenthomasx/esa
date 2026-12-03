@@ -1,0 +1,23 @@
+-module(dual_helper).
+-export([main/0]).
+
+%% G24: Dual param passed to a guard-less helper (trace-Dual shape)
+%% that compares against Bytes, plus the two-param alignment shape
+%% (Dual param + string param, Dual vs ByteSlice). The helper lines
+%% have a native golden (true, true); the slice lines are exe
+%% first-run (no native golden: binary patterns on strings are
+%% badmatch in Erlang; esa treats a string as a byte array, G23).
+lt(X) -> X < <<"a">>.
+cmp(X) when is_float(X) -> lt(X);
+cmp(X) when is_atom(X) -> lt(X).
+cmp2(X, S) when is_float(X) ->
+    <<_:8, R/binary>> = S,
+    X < R;
+cmp2(X, S) when is_atom(X) ->
+    <<_:8, R/binary>> = S,
+    X < R.
+main() ->
+    io:format("~p~n", [cmp(1.5)]),
+    io:format("~p~n", [cmp(foo)]),
+    io:format("~p~n", [cmp2(1.5, "ab")]),
+    io:format("~p~n", [cmp2(foo, "ab")]).

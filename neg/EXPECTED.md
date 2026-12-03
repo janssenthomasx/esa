@@ -57,6 +57,10 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_recv_value_server_call.esa -> ERLSA-3002
 
 - neg_dual_unguarded_use.esa -> ERLSA-4011
+- neg_dual_int_arg.esa -> ERLSA-4011
+- neg_dual_fa_unguarded.esa -> ERLSA-4011
+- neg_dual_cmp.esa -> ERLSA-4012
+- neg_dual_return.esa -> ERLSA-4011
 - neg_try_stacktrace.esa -> ERLSA-4006
 - neg_record_default.esa -> ERLSA-4002
 
@@ -376,3 +380,22 @@ Gate 22 notes (2026-12-03):
   deleted and the entry lines above are removed; the shape stays covered
   by census probe q_nth_static_rt_use (g18-probe). No native golden
   file (Erlang itself crashes, function_clause).
+
+Gate 24 notes (2026-12-03):
+- neg_dual_int_arg: int literal passed to a Dual (float/atom) param
+  -> 4011 ("dual param needs float/atom value"). A kind-B triple has
+  no int form. No native golden file (refusal case; Erlang itself
+  prints true).
+- neg_dual_fa_unguarded: a kind-B function whose third clause has no
+  type guard on X but uses X -> 4011 (unbound variable). Same rule as
+  neg_dual_unguarded_use (kind A). No native golden file (refusal
+  case; Erlang itself prints true).
+- neg_dual_cmp: Dual vs Dual comparison (two pure-trace Dual params)
+  -> 4012 ("comparison on dual value not supported"). Comparing two
+  Dual values needs a runtime tag dispatch, not a constant fold. No
+  native golden file (refusal case; Erlang itself prints false,
+  false).
+- neg_dual_return: a function returning a Dual value -> 4011 ("cannot
+  coerce Atom to F64"). The return type join stays first-wins, so the
+  atom clause's return cannot coerce. No native golden file (refusal
+  case; Erlang itself prints true).

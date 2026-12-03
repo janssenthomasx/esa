@@ -138,8 +138,16 @@ pub struct FnInfo {
     pub out_struct: Option<String>,
     /// Result-atom codes, in first-seen order.
     pub atom_codes: Vec<(String, i64)>,
-    /// param idx -> "is_integer" / "is_float" (dual params).
+    /// param idx -> guard set ("is_integer" / "is_float",
+    /// '+'-joined, first-seen order) for dual params (G9; G24:
+    /// the set, not the last guard, so a three-form param is
+    /// detectable — the string value is write-only, every reader
+    /// uses is_some() only).
     pub is_int_param: Vec<(usize, String)>,
+    /// param idxs with an is_atom guard (G24: float/atom dual,
+    /// kind B). A param is kind B iff it is in this set and its
+    /// guard set is exactly {"is_float"} (see dual_kind).
+    pub is_fa_param: Vec<usize>,
     pub actor: bool,
     /// out_scheme: "atom" | "res" | "tagged" | "plain" | "scalar" |
     /// "list" (a scalar function returning a list via the out-struct
@@ -172,6 +180,7 @@ impl FnInfo {
             out_struct: None,
             atom_codes: Vec::new(),
             is_int_param: Vec::new(),
+            is_fa_param: Vec::new(),
             actor: false,
             out_scheme: None,
             input_atom_codes: Vec::new(),
@@ -188,6 +197,37 @@ impl FnInfo {
             .iter()
             .find(|(k, _)| *k == j)
             .map(|(_, v)| v.as_str())
+    }
+    /// Dual kind of param j (G24): "A" (int/float) or "B"
+    /// (float/atom), if dual. B iff the guard set is exactly
+    /// {"is_float"} and an is_atom guard exists; any other
+    /// int/float-guarded param is A — including {is_integer,
+    /// is_float} with no atom (the ordinary G9 shape). A
+    /// three-form param (is_integer + is_float + is_atom) is
+    /// neither — infer refuses it loudly (see is_three_form).
+    pub fn dual_kind(&self, j: usize) -> Option<&'static str> {
+        let set = self.is_int_param(j)?;
+        let kinds: Vec<&str> = set.split('+').collect();
+        let has_float = kinds.contains(&"is_float");
+        let has_int = kinds.contains(&"is_integer");
+        if has_float && has_int && self.is_fa_param.contains(&j) {
+            return None;
+        }
+        if has_float && self.is_fa_param.contains(&j) {
+            return Some("B");
+        }
+        Some("A")
+    }
+    /// True iff param j carries all three type guards
+    /// (is_integer + is_float + is_atom): not a dual kind.
+    pub fn is_three_form(&self, j: usize) -> bool {
+        let Some(set) = self.is_int_param(j) else {
+            return false;
+        };
+        let kinds: Vec<&str> = set.split('+').collect();
+        kinds.contains(&"is_float")
+            && kinds.contains(&"is_integer")
+            && self.is_fa_param.contains(&j)
     }
     pub fn atom_code(&self, name: &str) -> Option<i64> {
         self.atom_codes

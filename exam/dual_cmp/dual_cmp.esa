@@ -1,0 +1,28 @@
+-module(dual_cmp).
+-export([main/0]).
+
+%% G24: Dual (float/atom) param compared against Bytes, guarded
+%% direct shape: <, ==, /=, > both sides. Native golden: a float
+%% and an atom are both non-bitstring, hence always < Bytes and
+%% never == Bytes.
+lt(X) when is_float(X) -> X < <<"a">>;
+lt(X) when is_atom(X) -> X < <<"a">>.
+eq(X) when is_float(X) -> X == <<"a">>;
+eq(X) when is_atom(X) -> X == <<"a">>.
+neq(X) when is_float(X) -> X /= <<"a">>;
+neq(X) when is_atom(X) -> X /= <<"a">>.
+gt(X) when is_float(X) -> X > <<"a">>;
+gt(X) when is_atom(X) -> X > <<"a">>.
+ltb(X) when is_float(X) -> <<"a">> > X;
+ltb(X) when is_atom(X) -> <<"a">> > X.
+main() ->
+    io:format("~p~n", [lt(1.5)]),
+    io:format("~p~n", [lt(foo)]),
+    io:format("~p~n", [eq(1.5)]),
+    io:format("~p~n", [eq(foo)]),
+    io:format("~p~n", [neq(1.5)]),
+    io:format("~p~n", [neq(foo)]),
+    io:format("~p~n", [gt(1.5)]),
+    io:format("~p~n", [gt(foo)]),
+    io:format("~p~n", [ltb(1.5)]),
+    io:format("~p~n", [ltb(foo)]).

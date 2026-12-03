@@ -505,6 +505,40 @@ impl Translator {
                     "equality comparison on lists not supported".to_string(),
                 ));
             }
+            // G24: a Dual-typed operand has no single value to
+            // compare — its flag/slots only make sense after a guard
+            // discriminates the form. Refuse loudly instead of
+            // comparing the flag (the dummy's code).
+            if lt == Ty::Dual || rt == Ty::Dual {
+                return Err(Refusal::new(
+                    "4012",
+                    "comparison on dual value not supported".to_string(),
+                ));
+            }
+            // G24: a number vs an atom never compares equal (Erlang
+            // term order: number < atom). The old path coerced both
+            // to i64, so (1.5 as i64) == atom-code read true whenever
+            // the code coincided with the truncated float
+            // (q_dual_dual's emitted clause 1: 1 == 1). Fold
+            // constants instead; Atom-vs-Atom still takes the coerce
+            // path below (code equality is correct there).
+            if (matches!(lt, Ty::I64 | Ty::F64) && rt == Ty::Atom)
+                || (lt == Ty::Atom && matches!(rt, Ty::I64 | Ty::F64))
+            {
+                let num_left = matches!(lt, Ty::I64 | Ty::F64);
+                let c = match op {
+                    "==" | "=:= " | "=:" | "=:=" => false,
+                    "/=" | "=/=" => true,
+                    "<" | "=<" => num_left,
+                    ">" | ">=" => !num_left,
+                    _ => unreachable!(),
+                };
+                return Ok(Val::new(
+                    Code::Str(c.to_string()),
+                    Ty::Bool,
+                    None,
+                ));
+            }
             if matches!(lt, Ty::I64 | Ty::F64) && matches!(rt, Ty::I64 | Ty::F64) {
                 let t = if lt == Ty::F64 || rt == Ty::F64 {
                     Ty::F64

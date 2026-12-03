@@ -3,7 +3,7 @@
 //! _lower_binmatch_fn/_lower_actor_*_fn family plus _lower_body/_lower_stmt/
 //! _lower_return/_lower_guard/_lower_case_* helpers).
 use crate::expr::VEnv;
-use crate::{ node_children, Translator, Writer };
+use crate::{Translator, Writer};
 use esa_ast::value::{ type_of_value, Env };
 use esa_ast::{ Code, FnClause, FnInfo, FnKey, Node, Refusal, Ty, Val, Value };
 use esa_ast::ty::sla_type;
@@ -148,53 +148,26 @@ impl Translator {
         format!("{}_f", nm)
     }
 
-    /// The type guard this clause pins on `var`, if any: scans the
-    /// clause guard for `is_integer(var)` / `is_float(var)` (G9 L8).
-    /// A clause with no type guard on the var returns None; the var
-    /// is then left unbound in the clause env, so any use of it is
-    /// refused 4011 ("unbound variable") by the ordinary lowering
-    /// path instead of silently reading the wrong slot.
-    pub(crate) fn clause_dual_kind(cl: &FnClause, var: &str) -> Option<&'static str> {
-        fn walk(node: &Node, var: &str) -> Option<&'static str> {
-            if let Node::Call { module, name, args } = node {
-                if module.is_none() && (name == "is_integer" || name == "is_float") {
-                    if let Some(Node::Var(v)) = args.first() {
-                        if v == var {
-                            return Some(if name == "is_integer" {
-                                "is_integer"
-                            } else {
-                                "is_float"
-                            });
-                        }
-                    }
-                }
-            }
-            for child in node_children(node) {
-                if let Some(k) = walk(&child, var) {
-                    return Some(k);
-                }
-            }
-            None
-        }
-        let guard = cl.guard.as_ref()?;
-        for t in guard {
-            if let Some(k) = walk(t, var) {
-                return Some(k);
-            }
-        }
-        None
-    }
-
     pub(crate) fn sla_params(&self, key: &FnKey, info: &FnInfo) -> Result<Vec<(String, String)>, Refusal> {
         let names = self.sla_param_names(key, info);
         let mut params = Vec::new();
         for (j, nm) in names.iter().enumerate() {
-            if info.is_int_param(j).is_some() {
-                // G9 (L8): a dual parameter travels as a triple —
-                // the flag plus one slot per type. The old single
-                // slot took its type from the last-appearing guard,
-                // so a float value arrived as 0 in an i64 slot.
-                params.push((format!("is_{}", nm), "bool".to_string()));
+            // G9 (L8) + G24: a dual parameter travels as a triple
+            // (flag, int slot, float slot). Kind B (float/atom)
+            // names its flag isfa_<nm> ("is float"); kind A keeps
+            // is_<nm> ("is int"); a pure-trace Dual param (no guard
+            // marks) is a kind-B triple too. The flag name carries
+            // the kind.
+            let flag = match info.dual_kind(j) {
+                Some("B") => Some(format!("isfa_{}", nm)),
+                Some(_) => Some(format!("is_{}", nm)),
+                None if info.param_types.get(j) == Some(&Ty::Dual) => {
+                    Some(format!("isfa_{}", nm))
+                }
+                None => None,
+            };
+            if let Some(flag) = flag {
+                params.push((flag, "bool".to_string()));
                 params.push((Self::dual_int_name(nm), "i64".to_string()));
                 params.push((Self::dual_float_name(nm), "f64".to_string()));
             } else {
@@ -363,6 +336,16 @@ impl Translator {
                         // is_integer as its second; without the negation
                         // both lowered to `if is_x` and the float clause
                         // was unreachable, so @test panicked 107.)
+                        // G24: a kind-B flag `isfa_<param>` means "the
+                        // value is a float": is_float / is_number read
+                        // it directly, is_integer is false.
+                        if d.starts_with("isfa_") {
+                            return Ok(if name == "is_integer" {
+                                "false".to_string()
+                            } else {
+                                d.clone()
+                            });
+                        }
                         if name == "is_integer" {
                             return Ok(d.clone());
                         }
@@ -372,6 +355,17 @@ impl Translator {
                         return Ok("true".to_string());
                     }
                     if let Some(v) = env.get(a) {
+                        // G24: a pure-trace Dual var is dummy-bound
+                        // to its flag code ("isfa_<param>", "is
+                        // float"): is_float / is_number read the
+                        // flag, is_integer is false.
+                        if v.ty == Ty::Dual {
+                            return Ok(if name == "is_integer" {
+                                "false".to_string()
+                            } else {
+                                v.code.as_str().to_string()
+                            });
+                        }
                         if name == "is_integer" {
                             return Ok(if v.ty == Ty::I64 {
                                 "true".to_string()
@@ -525,7 +519,13 @@ impl Translator {
         }
         let v: Option<Val> = match arg {
             Node::Var(a) => {
-                if dual.contains_key(a) {
+                // G24: a kind-B dual var (flag "isfa_<param>") is an
+                // atom exactly when the flag is false; any other
+                // dual var is never an atom (or a list/tuple/fun).
+                if let Some(d) = dual.get(a) {
+                    if d.starts_with("isfa_") && name == "is_atom" {
+                        return Ok(format!("(!{})", d));
+                    }
                     return Ok("false".to_string());
                 }
                 env.get(a).cloned()
@@ -555,6 +555,12 @@ impl Translator {
                 "type test on unknown var".to_string(),
             ));
         };
+        // G24: a pure-trace Dual var is dummy-bound to its flag
+        // code; only is_atom reads the flag (negated), every other
+        // predicate is false for it (the match below agrees).
+        if v.ty == Ty::Dual && name == "is_atom" {
+            return Ok(format!("(!{})", v.code.as_str()));
+        }
         let r = match name {
             "is_list" => matches!(v.ty, Ty::List(..)) || self.is_list_out_struct(&v.ty),
             "is_tuple" => {

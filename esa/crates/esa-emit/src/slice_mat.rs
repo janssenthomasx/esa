@@ -89,8 +89,9 @@ impl Translator {
         // non-binary type it folds by Erlang term order without
         // materializing: only the type is rewritten to Bytes and the
         // mixed fold below returns a constant (the operand code is
-        // already lowered, so no side effect is lost). Dual and
-        // Unknown stay refused.
+        // already lowered, so no side effect is lost). Unknown stays
+        // refused (G24: Dual folds — a Dual value is never a
+        // bitstring).
         let lt = l.ty.clone();
         let rt = r.ty.clone();
         if matches!(lt, Ty::ByteSlice(..)) || matches!(rt, Ty::ByteSlice(..)) {
@@ -118,6 +119,7 @@ impl Translator {
                     | Ty::TupleVal(..)
                     | Ty::Struct(..)
                     | Ty::Res
+                    | Ty::Dual
             ) {
                 if matches!(lt, Ty::ByteSlice(..)) {
                     l.ty = Ty::Bytes;
@@ -191,9 +193,9 @@ impl Translator {
             // Exactly one side is a binary: fold by Erlang term
             // order. Bitstring outranks every other type, so a
             // non-binary value is always smaller and never
-            // equal. Only concrete other-side types fold;
-            // Dual (two-form representation) and Unknown stay
-            // refused below.
+            // equal. Only concrete other-side types fold; Unknown
+            // stays refused below (G24: Dual folds — a Dual value
+            // is never a bitstring).
             let (b_left, other) = if lt == Ty::Bytes {
                 (true, rt.clone())
             } else {
@@ -209,6 +211,7 @@ impl Translator {
                     | Ty::TupleVal(..)
                     | Ty::Struct(..)
                     | Ty::Res
+                    | Ty::Dual
             ) {
                 let c = match op {
                     "==" | "=:=" | "=:= " => false,

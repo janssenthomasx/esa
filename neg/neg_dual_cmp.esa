@@ -1,0 +1,10 @@
+-module(neg_dual_cmp).
+-export([main/0]).
+
+%% G24: Dual vs Dual comparison (two pure-trace Dual params) ->
+%% 4012. Comparing two Dual values needs a runtime tag dispatch,
+%% not a constant fold; refused loudly.
+eq(X, Y) -> X == Y.
+main() ->
+    io:format("~p~n", [eq(1.5, foo)]),
+    io:format("~p~n", [eq(foo, 1.5)]).

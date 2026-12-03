@@ -385,6 +385,17 @@ impl Translator {
                 }
             }
         }
+        // G24: a three-form param (is_integer + is_float + is_atom
+        // guards) is not a dual kind — refuse loudly instead of
+        // silently degrading a clause.
+        for j in 0..clauses[0].args.len() {
+            if self.fn_info(key).is_three_form(j) {
+                return Err(Refusal::new(
+                    "4011",
+                    format!("three-form dual param {} not supported", j),
+                ));
+            }
+        }
         let kind = self.fn_info(key).kind.clone();
         match kind.as_str() {
             "struct" => {
@@ -461,6 +472,12 @@ impl Translator {
         let pid_params = self.pid_param_idxs(key);
         for j in 0..clauses[0].args.len() {
             if self.fn_info(key).is_int_param(j).is_some() {
+                // G24: a dual param occupies its position with a
+                // Dual placeholder — the old `continue` skipped the
+                // push, so param_types indices after a dual param
+                // shifted and scalar_clause_env read the wrong type
+                // (q_bisect_mis: length/1 on non-list).
+                self.fn_info_mut(key).param_types.push(Ty::Dual);
                 continue; // dual, handled in sla_params
             }
             let t = if pid_params.contains(&j) {
@@ -494,34 +511,6 @@ impl Translator {
             self.fn_info_mut(key).ret_type = Some(tr_ret);
         }
         Ok(())
-    }
-
-    fn guard_dual(&mut self, node: &Node, args: &[Node], key: &FnKey) {
-        if let Node::Call { module, name, args: cargs } = node {
-            if module.is_none() && (name == "is_integer" || name == "is_float") {
-                if let Node::Var(v) = &cargs[0] {
-                    for (j, p) in args.iter().enumerate() {
-                        if let Node::Var(pv) = p {
-                            if pv == v {
-                                let info = self.fn_info_mut(key);
-                                if let Some(slot) = info
-                                    .is_int_param
-                                    .iter_mut()
-                                    .find(|(k, _)| *k == j)
-                                {
-                                    slot.1 = name.clone();
-                                } else {
-                                    info.is_int_param.push((j, name.clone()));
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        for child in node_children(node) {
-            self.guard_dual(&child, args, key);
-        }
     }
 
     pub fn out_struct_name(&self, key: &FnKey) -> String {

@@ -1,0 +1,12 @@
+-module(neg_dual_fa_unguarded).
+-export([main/0]).
+
+%% G24: a kind-B (float/atom) function whose third clause has no
+%% type guard on X but uses X in its body -> 4011. Same rule as
+%% neg_dual_unguarded_use (kind A): the value slot cannot be
+%% determined without a guard.
+cmp(X) when is_float(X) -> X < <<"a">>;
+cmp(X) when is_atom(X) -> X < <<"a">>;
+cmp(X) -> X < <<"a">>.
+main() ->
+    io:format("~p~n", [cmp(1.5)]).

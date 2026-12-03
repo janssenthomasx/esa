@@ -1,0 +1,9 @@
+-module(neg_dual_int_arg).
+-export([main/0]).
+
+%% G24: int literal passed to a Dual (float/atom) param -> 4011.
+%% A kind-B triple has no int form; the call site refuses loudly.
+cmp(X) when is_float(X) -> X < <<"a">>;
+cmp(X) when is_atom(X) -> X < <<"a">>.
+main() ->
+    io:format("~p~n", [cmp(3)]).

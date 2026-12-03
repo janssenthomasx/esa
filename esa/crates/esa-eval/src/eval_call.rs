@@ -6,7 +6,7 @@
 use crate::ev_match;
 use esa_ast::value::{as_f64, atom, ev_num, type_of_value, Env};
 use esa_ast::ty::join_types;
-use esa_ast::{FnKey, Node, Value};
+use esa_ast::{FnKey, Node, Ty, Value};
 use crate::eval::refusal;
 use crate::eval::{EvalResult, Evaluator, EVAL_MAX_DEPTH};
 use crate::eval::trace_ty;
@@ -253,6 +253,15 @@ impl Evaluator {
                         let t = trace_ty(t);
                         if let Ok(joined) = join_types(&ent.args[j], &t) {
                             ent.args[j] = joined;
+                        } else if matches!(
+                            (&ent.args[j], &t),
+                            (Ty::F64, Ty::Atom) | (Ty::Atom, Ty::F64)
+                        ) {
+                            // G24: a float/atom two-form parameter is
+                            // a Dual — the join cannot merge them, so
+                            // record the dual form instead of silently
+                            // keeping the first-seen type.
+                            ent.args[j] = Ty::Dual;
                         }
                     }
                 }

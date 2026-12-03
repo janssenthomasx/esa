@@ -8,6 +8,74 @@ use esa_ast::{ Code, FnInfo, Node, Refusal, Ty, Val, Value };
 use esa_ast::ty::{ float_lit };
 
 impl Translator {
+    /// Push the (flag, int slot, float slot) triple for one dual
+    /// argument (G9 kind A; G24 kind B + pure-trace Dual). Kind A:
+    /// Int -> (true, n, float(n)), Float -> (false, 0, f). Kind B:
+    /// Float -> (true, 0, f), Atom -> (false, code, 0.0) with the
+    /// callee's input-atom code (same convention as a bare Atom
+    /// argument). A lowered expr takes the matching slot; anything
+    /// else — including an unguarded Dual value, which has no
+    /// single slot — is refused 4011.
+    fn push_dual_triple(
+        &mut self,
+        kind: &str,
+        a: &Node,
+        env: &mut VEnv,
+        w: &mut Writer,
+        atoms: Option<&[(String, i64)]>,
+        info: &FnInfo,
+        sla_args: &mut Vec<String>,
+    ) -> Result<(), Refusal> {
+        let sv = self.ev.ev(a, &mut Env::new()).ok();
+        match &sv {
+            Some(Value::Int(n)) if kind == "A" => {
+                sla_args.push("true".to_string());
+                sla_args.push(n.to_string());
+                sla_args.push(float_lit(*n as f64));
+            }
+            Some(Value::Float(f)) => {
+                // Kind A: float is the second form; kind B: the first.
+                sla_args.push(if kind == "A" { "false" } else { "true" }.to_string());
+                sla_args.push("0".to_string());
+                sla_args.push(float_lit(*f));
+            }
+            Some(Value::Atom(name)) if kind == "B" => {
+                sla_args.push("false".to_string());
+                sla_args.push(self.input_atom_code(info, name).to_string());
+                sla_args.push("0.0".to_string());
+            }
+            _ => {
+                let v = self.lower_expr(a, env, w, atoms, None)?;
+                if kind == "A" && v.ty == Ty::I64 {
+                    sla_args.push("true".to_string());
+                    sla_args.push(v.code.as_str().to_string());
+                    sla_args.push(format!("({} as f64)", v.code.as_str()));
+                } else if v.ty == Ty::F64 {
+                    sla_args.push(if kind == "A" { "false" } else { "true" }.to_string());
+                    sla_args.push("0".to_string());
+                    sla_args.push(v.code.as_str().to_string());
+                } else if kind == "B" && v.ty == Ty::Atom {
+                    sla_args.push("false".to_string());
+                    sla_args.push(v.code.as_str().to_string());
+                    sla_args.push("0.0".to_string());
+                } else if v.ty == Ty::Dual {
+                    return Err(Refusal::new(
+                        "4011",
+                        "cannot pass unguarded dual value".to_string(),
+                    ));
+                } else {
+                    let msg = if kind == "A" {
+                        "dual param needs int/float value"
+                    } else {
+                        "dual param needs float/atom value"
+                    };
+                    return Err(Refusal::new("4011", msg.to_string()));
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn lower_local_call(
         &mut self,
         info: &esa_ast::FnInfo,
@@ -82,41 +150,17 @@ impl Translator {
                 }
                 continue;
             }
-            if info.is_int_param(j).is_some() {
-                // G9 (L8): a dual parameter travels as a triple
-                // (flag, int slot, float slot) — the call site pushes
-                // both representations. The old code pushed a single
-                // slot and dropped a static float value to 0.
-                let sv = self.ev.ev(a, &mut Env::new()).ok();
-                match &sv {
-                    Some(Value::Int(n)) => {
-                        sla_args.push("true".to_string());
-                        sla_args.push(n.to_string());
-                        sla_args.push(float_lit(*n as f64));
-                    }
-                    Some(Value::Float(f)) => {
-                        sla_args.push("false".to_string());
-                        sla_args.push("0".to_string());
-                        sla_args.push(float_lit(*f));
-                    }
-                    _ => {
-                        let v = self.lower_expr(a, env, w, atoms, None)?;
-                        if v.ty == Ty::I64 {
-                            sla_args.push("true".to_string());
-                            sla_args.push(v.code.as_str().to_string());
-                            sla_args.push(format!("({} as f64)", v.code.as_str()));
-                        } else if v.ty == Ty::F64 {
-                            sla_args.push("false".to_string());
-                            sla_args.push("0".to_string());
-                            sla_args.push(v.code.as_str().to_string());
-                        } else {
-                            return Err(Refusal::new(
-                                "4011",
-                                "dual param needs int/float value".to_string(),
-                            ));
-                        }
-                    }
+            // G9 (L8) + G24: a dual parameter travels as a triple
+            // (flag, int slot, float slot). A pure-trace Dual param
+            // (no guard marks) is a kind-B triple too.
+            if let Some(kind) = info.dual_kind(j).or_else(|| {
+                if info.param_types.get(j) == Some(&Ty::Dual) {
+                    Some("B")
+                } else {
+                    None
                 }
+            }) {
+                self.push_dual_triple(kind, a, env, w, atoms, info, &mut sla_args)?;
                 continue;
             }
             if info.kind == "listrec" {

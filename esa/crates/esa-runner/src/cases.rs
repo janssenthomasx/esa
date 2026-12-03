@@ -595,6 +595,22 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G24: +2 (135 -> 137). Dual (float/atom) vs Bytes: guarded
+    // direct comparisons (dual_cmp: <, ==, /=, > both sides) and
+    // the trace-Dual helper shape (dual_helper: guard-less helper
+    // + two-param alignment shape, Dual vs ByteSlice). All Rust
+    // baselines. dual_cmp has a native golden; dual_helper's slice
+    // lines are exe first-run (binary patterns on strings are
+    // badmatch in Erlang; esa treats a string as a byte array).
+    for n in ["dual_cmp", "dual_helper"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     for n in ["map_get_deep3", "map_get_deep3b", "map_bin_keys"] {
         v.push(Case {
             name: n,

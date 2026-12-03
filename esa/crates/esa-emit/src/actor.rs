@@ -95,8 +95,14 @@ impl Translator {
             }
             if info.is_int_param(j).is_some() {
                 // G9 (L8): dual parameter as a triple (flag, int
-                // slot, float slot) — same as sla_params.
-                params.push(format!("is_{}: bool", nm));
+                // slot, float slot) — same as sla_params. G24: kind
+                // B names its flag isfa_<nm> ("is float").
+                let flag = if info.dual_kind(j) == Some("B") {
+                    format!("isfa_{}: bool", nm)
+                } else {
+                    format!("is_{}: bool", nm)
+                };
+                params.push(flag);
                 params.push(format!("{}_i: i64", nm));
                 params.push(format!("{}_f: f64", nm));
                 continue;

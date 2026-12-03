@@ -1,6 +1,6 @@
 //! Scalar clause patterns (G11 Item 2) — split out of fnlower.rs (700-line file cap).
 use crate::expr::VEnv;
-use crate::{Translator, Writer};
+use crate::{node_children, Translator, Writer};
 use esa_ast::{Code, FnClause, FnInfo, FnKey, Node, Refusal, Ty, Val};
 use esa_ast::ty::float_lit;
 use std::collections::HashMap;
@@ -25,6 +25,93 @@ pub(crate) struct TailCopy {
 }
 
 impl Translator {
+    /// The type guard this clause pins on `var`, if any: scans the
+    /// clause guard for `is_integer(var)` / `is_float(var)` (G9 L8)
+    /// / `is_atom(var)` (G24). A clause with no type guard on the
+    /// var returns None; the var is then left unbound in the clause
+    /// env, so any use of it is refused 4011 ("unbound variable")
+    /// by the ordinary lowering path instead of silently reading
+    /// the wrong slot. (Moved here from fnlower.rs in G24 — that
+    /// file was near the 700-line cap.)
+    pub(crate) fn clause_dual_kind(cl: &FnClause, var: &str) -> Option<&'static str> {
+        fn walk(node: &Node, var: &str) -> Option<&'static str> {
+            if let Node::Call { module, name, args } = node {
+                if module.is_none()
+                    && (name == "is_integer" || name == "is_float" || name == "is_atom")
+                {
+                    if let Some(Node::Var(v)) = args.first() {
+                        if v == var {
+                            return Some(if name == "is_integer" {
+                                "is_integer"
+                            } else if name == "is_float" {
+                                "is_float"
+                            } else {
+                                "is_atom"
+                            });
+                        }
+                    }
+                }
+            }
+            for child in node_children(node) {
+                if let Some(k) = walk(&child, var) {
+                    return Some(k);
+                }
+            }
+            None
+        }
+        let guard = cl.guard.as_ref()?;
+        for t in guard {
+            if let Some(k) = walk(t, var) {
+                return Some(k);
+            }
+        }
+        None
+    }
+
+    /// Scan a guard for type predicates on a parameter and record
+    /// the dual marks (G9; moved here from lib.rs in G24 — lib.rs
+    /// was at the 700-line cap). is_integer/is_float accumulate in
+    /// is_int_param as a '+'-joined guard set (first-seen order);
+    /// is_atom is recorded separately in is_fa_param. A param is
+    /// kind B (float/atom) iff its guard set is exactly
+    /// {"is_float"} and it is in is_fa_param (see dual_kind).
+    pub(crate) fn guard_dual(&mut self, node: &Node, args: &[Node], key: &FnKey) {
+        if let Node::Call { module, name, args: cargs } = node {
+            if module.is_none()
+                && (name == "is_integer" || name == "is_float" || name == "is_atom")
+            {
+                if let Node::Var(v) = &cargs[0] {
+                    for (j, p) in args.iter().enumerate() {
+                        if let Node::Var(pv) = p {
+                            if pv == v {
+                                let info = self.fn_info_mut(key);
+                                if name == "is_atom" {
+                                    if !info.is_fa_param.contains(&j) {
+                                        info.is_fa_param.push(j);
+                                    }
+                                } else if let Some(slot) = info
+                                    .is_int_param
+                                    .iter_mut()
+                                    .find(|(k, _)| *k == j)
+                                {
+                                    if !slot.1.split('+').any(|g| g == name) {
+                                        slot.1.push('+');
+                                        slot.1.push_str(name);
+                                    }
+                                } else {
+                                    info.is_int_param.push((j, name.clone()));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for child in node_children(node) {
+            self.guard_dual(&child, args, key);
+        }
+    }
+
     pub(crate) fn scalar_clause_env(
         &self,
         _key: &FnKey,
@@ -37,12 +124,20 @@ impl Translator {
         let mut tails: Vec<TailCopy> = Vec::new();
         for (j, p) in cl.args.iter().enumerate() {
             let nm = &names[j];
-            if info.is_int_param(j).is_some() {
+            if let Some(kind) = info.dual_kind(j) {
                 let var_name = match p {
                     Node::Var(v) => v.clone(),
                     _ => nm.clone(),
                 };
-                dual.insert(var_name, format!("is_{}", nm));
+                // G24: kind B names its flag isfa_<nm> ("is
+                // float"); the flag name carries the kind (see
+                // lower_guard / guard_type_pred).
+                let flag = if kind == "B" {
+                    format!("isfa_{}", nm)
+                } else {
+                    format!("is_{}", nm)
+                };
+                dual.insert(var_name, flag);
                 if let Node::Var(v) = p {
                     if v != "_" {
                         // G9 (L8): the value slot is chosen by THIS
@@ -52,6 +147,8 @@ impl Translator {
                         // read the i64 slot). A clause with no type
                         // guard on the var leaves it unbound here;
                         // any use is then refused 4011 as unbound.
+                        // G24: a kind-B atom clause binds the i64
+                        // slot as an Atom (it holds the atom code).
                         match Self::clause_dual_kind(cl, v) {
                             Some("is_integer") => {
                                 env.insert(
@@ -73,8 +170,41 @@ impl Translator {
                                     ),
                                 );
                             }
+                            Some("is_atom") => {
+                                env.insert(
+                                    v.clone(),
+                                    Val::new(
+                                        Code::Str(Self::dual_int_name(nm)),
+                                        Ty::Atom,
+                                        None,
+                                    ),
+                                );
+                            }
                             _ => {}
                         }
+                    }
+                }
+                continue;
+            }
+            // G24: a pure-trace Dual param (no guard marks, the
+            // trace saw float and atom) has no clause guard to
+            // discriminate it, so it is dummy-bound to its flag code
+            // with type Dual. Only type-only uses reach a value: a
+            // Bytes comparison folds on the type (the flag code is
+            // discarded); every value-needing use refuses loudly
+            // (arithmetic via coerce 4011, non-Bytes comparison
+            // 4012, print 4013, return via coerce 4011).
+            if info.param_types.get(j) == Some(&Ty::Dual) {
+                if let Node::Var(v) = p {
+                    if v != "_" {
+                        env.insert(
+                            v.clone(),
+                            Val::new(
+                                Code::Str(format!("isfa_{}", nm)),
+                                Ty::Dual,
+                                None,
+                            ),
+                        );
                     }
                 }
                 continue;
