@@ -91,6 +91,38 @@ impl Translator {
                         },
                         None => Ty::Unknown,
                     },
+                    // G22 (K4): lists:nth/2 — the element type of the
+                    // list argument, when the index is proven an
+                    // integer. Without this arm a helper whose body
+                    // ends in nth abstains, its return stays Unknown,
+                    // and emission fails with the generic 4012
+                    // "cannot render type Unknown" instead of reaching
+                    // lower_lists_nth's named diagnostics / runtime
+                    // bounds check (q_nth_oob, q_nth_static_rt_use).
+                    // A non-integer index abstains (keeps today's
+                    // refusal path); a non-list argument abstains too.
+                    (Some("lists"), "nth") => {
+                        let idx_ok = match args.first() {
+                            Some(k) => {
+                                self.derive_expr_type(k, key, cl, tr_args) == Ty::I64
+                            }
+                            None => false,
+                        };
+                        if !idx_ok {
+                            Ty::Unknown
+                        } else {
+                            match args.get(1) {
+                                Some(a) => {
+                                    match self.derive_expr_type(a, key, cl, tr_args)
+                                    {
+                                        Ty::List(e, _) => (*e).clone(),
+                                        _ => Ty::Unknown,
+                                    }
+                                }
+                                None => Ty::Unknown,
+                            }
+                        }
+                    },
                     _ => Ty::Unknown,
                 }
             }

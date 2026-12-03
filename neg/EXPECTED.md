@@ -79,7 +79,6 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_map_list_tuple_arg.esa -> ERLSA-4012
 - neg_map_arg_listuse.esa -> ERLSA-4012
 - neg_map_ret_mixed.esa -> ERLSA-4012
-- neg_nth_static_rt_use.esa -> ERLSA-4012
 - neg_str_eq.esa -> ERLSA-4012
 
 Gate 14 notes (2026-12-02):
@@ -349,12 +348,6 @@ Gate 18 notes (2026-12-02):
   lists, so the traced key type is a list with no pair struct and the
   parameter never converts to a MapOut. No native golden file (refusal case;
   Erlang itself prints 1).
-- neg_nth_static_rt_use (G18 K4): static index 2 into a runtime-length
-  1-element list, value used (`f(T) -> lists:nth(2, T)`, `f([7])`) -> 4012
-  ("cannot render type Unknown"). The trace crashes evaluating f([7]), so
-  the return type stays Unknown; only the value-discarded shape reaches the
-  runtime bounds check (q_nth_static_rt, exe rc=116). No native golden file
-  (refusal case; Erlang itself crashes, function_clause).
 Gate 19 notes (2026-12-02):
 - neg_map_rt_keys, neg_map_rt_remove, neg_map_rt_byteskey, neg_guard
   CONVERTED to positives (map_rt_keys, map_rt_remove, map_rt_byteskey,
@@ -372,3 +365,14 @@ Gate 19 notes (2026-12-02):
   refused — it becomes positive bytes_list_print, so no new negative was
   added for it. Same for the string/nested list literals (list_str,
   list_nested).
+Gate 22 notes (2026-12-03):
+- neg_nth_static_rt_use RETIRED (G18 K4): static index 2 into a
+  runtime-length 1-element list, value used (`f(T) -> lists:nth(2, T)`,
+  `f([7])`). The pinned 4012 ("cannot render type Unknown") was a
+  tracer limitation, not a designed restriction: the G22 lists:nth type
+  arm in retderive.rs derives the element type, so the value-used shape
+  now reaches the runtime bounds check like its discarded sibling
+  (q_nth_static_rt, exe rc=116 PANIC code=500). The refusal file is
+  deleted and the entry lines above are removed; the shape stays covered
+  by census probe q_nth_static_rt_use (g18-probe). No native golden
+  file (Erlang itself crashes, function_clause).
