@@ -530,50 +530,23 @@ impl Translator {
             w.w(&format!("if {} == -1 {{ panic({}); }};", ridx, p));
         }
         if nested {
-            // Deep-copy the matched nested map into a fresh MapOut
-            // (the source pair's array belongs to the source map).
+            // G20 (Item 1): deep-copy the matched nested map into
+            // a fresh MapOut via deep_copy_map_out — a pair copy
+            // would alias its nested array (the G11 rule); the
+            // pair's array belongs to the source map, which drops
+            // at frame exit. Capacity is checked inside the copy
+            // (panics 500 when over).
             let nested_name = match &vty {
                 Ty::Struct(s) => s.clone(),
                 _ => unreachable!(),
             };
-            let nfields = self.struct_fields(&nested_name)?;
-            let (npair, ncap) = match &nfields[0].1 {
-                Ty::List(e, n) => match &**e {
-                    Ty::Struct(p) => (p.clone(), *n),
-                    _ => {
-                        return Err(Refusal::new(
-                            "4012",
-                            "runtime maps:get on bad nested MapOut".to_string(),
-                        ))
-                    }
-                },
-                _ => {
-                    return Err(Refusal::new(
-                        "4012",
-                        "runtime maps:get on bad nested MapOut".to_string(),
-                    ))
-                }
-            };
-            let narr = self.tmp();
-            let nzero = self.zero_map_pair(&npair)?;
-            let nzeros: Vec<String> = (0..ncap).map(|_| nzero.clone()).collect();
-            w.w(&format!("let {} = [{}];", narr, nzeros.join(", ")));
-            let nidx = self.tmp();
-            w.w(&format!("let {} = 0;", nidx));
-            w.open(&format!(
-                "while {} < {}.vals[{}].v.n",
-                nidx, m_tmp, ridx
-            ));
-            w.w(&format!(
-                "{}[{}] = {}.vals[{}].v.vals[{}];",
-                narr, nidx, m_tmp, ridx, nidx
-            ));
-            w.w(&format!("{} = {} + 1;", nidx, nidx));
-            w.close_nosemi();
-            w.w(&format!(
-                "{} = {} {{ vals: {}, n: {}.vals[{}].v.n }};",
-                res, nested_name, narr, m_tmp, ridx
-            ));
+            let nv_src = Val::new(
+                Code::Str(format!("{}.vals[{}].v", m_tmp, ridx)),
+                vty.clone(),
+                None,
+            );
+            let nv = self.deep_copy_map_out(&nv_src, &nested_name, w)?;
+            w.w(&format!("{} = {};", res, nv));
         } else {
             w.w(&format!("{} = {}.vals[{}].v;", res, m_tmp, ridx));
         }
@@ -591,9 +564,9 @@ impl Translator {
     /// unsorted tail — no runtime consumer depends on the sorted
     /// order (static consumers use the tracer's static pairs), and
     /// every later runtime operation searches by key equality.
-    /// Nested-map values are refused 4012: copying a pair would
-    /// alias its nested array (G11 rule) and a deep copy is not
-    /// implemented in this gate.
+    /// Nested-map values are deep-copied into a fresh MapOut (G19
+    /// Item 3; a pair copy would alias its nested array — the
+    /// G11 rule).
     pub(crate) fn lower_maps_runtime_put(
         &mut self,
         name: &str,

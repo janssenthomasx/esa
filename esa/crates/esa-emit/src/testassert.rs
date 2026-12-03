@@ -278,6 +278,25 @@ impl Translator {
                             counter
                         ));
                     }
+                    // G20: a [Bytes; N] array cannot be indexed
+                    // usefully at the base layer (bytes_len/get/eq
+                    // all fail on arr[i]; a direct Bytes temp works)
+                    // — assert each Bytes element from a fresh temp
+                    // instead of indexing the array.
+                    if let Ty::List(e, _) = &v.ty {
+                        if **e == Ty::Bytes {
+                            for it in items {
+                                let code = self.bytes_from_static(it, w)?;
+                                let vv = Val::new(
+                                    Code::Str(code),
+                                    Ty::Bytes,
+                                    Some(it.clone()),
+                                );
+                                self.assert_value(&vv, it, node, w, counter)?;
+                            }
+                            return Ok(());
+                        }
+                    }
                     for (i, it) in items.iter().enumerate() {
                         let vv = Val::new(
                             Code::Str(format!("{}[{}]", arr, i)),

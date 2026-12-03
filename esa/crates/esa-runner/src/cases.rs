@@ -564,6 +564,19 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G20: +3 (128 -> 131). Item 1 maps:get 3+ deep copy incl.
+    // helper-return classification (map_get_deep3, map_get_deep3b);
+    // Item 2 binary literal map keys (map_bin_keys). All Rust
+    // baselines.
+    for n in ["map_get_deep3", "map_get_deep3b", "map_bin_keys"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     // G19: +16 (112 -> 128). Item 1 runtime maps ops on parameter
     // maps (map_rt_keys, map_rt_values, map_rt_tolist, map_rt_size,
     // map_rt_iskey, map_rt_remove); Item 2 string-keyed maps as

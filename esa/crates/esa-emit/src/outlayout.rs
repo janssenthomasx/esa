@@ -352,7 +352,7 @@ impl Translator {
         match node {
             Node::Call { module, name, .. } => {
                 module.as_deref() == Some("maps")
-                    && matches!(name.as_str(), "from_list" | "put" | "update" | "remove")
+                    && matches!(name.as_str(), "from_list" | "put" | "update" | "remove" | "get")
             }
             Node::Var(v) => self.var_bound_to_map(key, v),
             _ => false,
@@ -362,7 +362,8 @@ impl Translator {
     /// True when a variable is a map value: a parameter whose
     /// traced type converted to a MapOut, or a variable bound (in
     /// its clause, last binding wins) to a maps constructor call
-    /// or, transitively, to another map variable. A variable bound
+    /// or a maps:get, or transitively to another map variable.
+    /// A variable bound
     /// inside a case branch, or to any other expression, is not
     /// recognised — the return then refuses loudly downstream.
     fn var_bound_to_map(&self, key: &FnKey, var: &str) -> bool {
@@ -423,7 +424,7 @@ impl Translator {
         match node {
             Node::Call { module, name, .. } => {
                 module.as_deref() == Some("maps")
-                    && matches!(name.as_str(), "from_list" | "put" | "update" | "remove")
+                    && matches!(name.as_str(), "from_list" | "put" | "update" | "remove" | "get")
             }
             Node::Var(v) => {
                 self.var_is_map_param(key, cl, v)

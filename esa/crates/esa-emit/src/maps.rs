@@ -293,9 +293,9 @@ impl Translator {
             }
         };
         let v = self.lower_expr(node, env, w, atoms, None)?;
-        // A string held in a variable (or built by an expression)
-        // is a char list statically: store it as Bytes.
-        if matches!(v.ty, Ty::List(..)) && is_char_list(&sv) {
+        // A string (char list, or a binary literal evaluating to
+        // Bytes) is stored as Bytes (G20: <<"a">> keys).
+        if matches!(v.ty, Ty::List(..)) && (is_char_list(&sv) || matches!(sv, Value::Bytes(_))) {
             let code = self.bytes_from_static(&sv, w)?;
             return Ok((Ty::Bytes, code, sv));
         }
