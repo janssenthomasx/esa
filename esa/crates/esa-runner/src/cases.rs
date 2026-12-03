@@ -682,5 +682,17 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G26: +1 (146 -> 147). Item A maps:keys on a string-keyed
+    // runtime (parameter) map returned from a helper (keys_ret),
+    // consumed by length/1. All Rust baselines.
+    for n in ["keys_ret"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

@@ -334,6 +334,13 @@ impl Translator {
         // a zero pair struct, not the "0" zero_lit gives for any
         // non-F64/Bool type — "0" would make the out array [i64; n]
         // and the struct copy fail the SLA type check.
+        // G26 (A): the zero must match the element type. Bytes
+        // elements initialise to bytes_new(), not "0" (zero_lit
+        // gives "0" for every non-F64/Bool type, which makes the
+        // out array [i64; n] and the struct copy fail the SLA type
+        // check). A List element is a zero inner array of the same
+        // form — this also repairs the static keys/values return,
+        // which emitted an ill-typed [i64; n] temp before.
         let zero = match &vet {
             Ty::Struct(s) => {
                 let fields = self.struct_fields(s)?;
@@ -342,6 +349,14 @@ impl Translator {
                 } else {
                     self.zero_lit(&vet)
                 }
+            }
+            Ty::Bytes => "bytes_new()".to_string(),
+            Ty::List(inner, m) => {
+                let izero = match &**inner {
+                    Ty::Bytes => "bytes_new()".to_string(),
+                    _ => self.zero_lit(inner),
+                };
+                format!("[{}]", vec![izero; *m].join(", "))
             }
             _ => self.zero_lit(&vet),
         };

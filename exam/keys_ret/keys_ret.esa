@@ -1,0 +1,8 @@
+-module(keys_ret).
+-export([main/0]).
+%% G26 Item A: maps:keys on a string-keyed runtime (parameter) map,
+%% returned from a helper and consumed by length/1. Native prints 2.
+ks(M) -> maps:keys(M).
+main() ->
+    M = #{"a" => 1, "b" => 2},
+    io:format("~p~n", [length(ks(M))]).

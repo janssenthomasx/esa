@@ -253,7 +253,7 @@ impl Translator {
                 // struct for the traced (key, value) types. A pair
                 // type with no pair struct keeps TupleVal and fails
                 // at struct emission with 4012, as today.
-                let e = match *e {
+                let mut e = match *e {
                     Ty::TupleVal(ts) if ts.len() == 2 => {
                         match (
                             crate::maps::map_field_ty(&ts[0]),
@@ -267,6 +267,22 @@ impl Translator {
                     }
                     other => other,
                 };
+                // G26 (A): a list of char lists (strings) returned
+                // by maps:keys/1 or maps:values/1 on a RUNTIME map
+                // is stored as Bytes by the pair-struct layer
+                // (map_out_from_list_ty maps List(I64) keys/values
+                // to Bytes), while the tracer types it List(I64).
+                // The out-struct must use Bytes, or the return
+                // refuses 4011 against the emitter's List(Bytes).
+                // A STATIC map keeps the char-list array form
+                // (render_static_value), so only rewrite when every
+                // clause returns a runtime keys/values result;
+                // anything unrecognised keeps the 4011.
+                if matches!(&e, Ty::List(inner, _) if **inner == Ty::I64)
+                    && self.all_clauses_runtime_keys_values(key)
+                {
+                    e = Ty::Bytes;
+                }
                 let out_name = self.out_struct_name(key);
                 self.add_struct(
                     &out_name,
@@ -454,6 +470,187 @@ impl Translator {
                 self.var_is_map_param(key, cl, v)
                     || self.clause_binds_map(key, cl, v, depth + 1)
             }
+            _ => false,
+        }
+    }
+
+    /// G26 (A): true when every clause of `key` returns a
+    /// maps:keys/1 or maps:values/1 result on a RUNTIME map — the
+    /// case where the emitter stores string keys/values as Bytes
+    /// while the tracer types them as char lists. Used by the list
+    /// branch of derive_output_layout to record the out-struct
+    /// element type as Bytes.
+    fn all_clauses_runtime_keys_values(&self, key: &FnKey) -> bool {
+        let Some(clauses) = self.module.get_func(key) else {
+            return false;
+        };
+        if clauses.is_empty() {
+            return false;
+        }
+        clauses.iter().all(|cl| {
+            cl.body
+                .last()
+                .map(|last| self.node_is_runtime_keys_values(key, cl, last, 0))
+                .unwrap_or(false)
+        })
+    }
+
+    /// G26 (A): is `node` (a clause's returned value) a
+    /// maps:keys/1 or maps:values/1 result on a runtime map?
+    /// A Case/Begin returns one when every branch does; a
+    /// variable returns one when it is bound (in-clause, last
+    /// binding wins) to such a result; anything else is not.
+    fn node_is_runtime_keys_values(
+        &self,
+        key: &FnKey,
+        cl: &FnClause,
+        node: &Node,
+        depth: usize,
+    ) -> bool {
+        if depth > 4 {
+            return false;
+        }
+        match node {
+            Node::Call { module, name, args } => {
+                if module.as_deref() == Some("maps")
+                    && matches!(name.as_str(), "keys" | "values")
+                    && args.len() == 1
+                {
+                    self.node_is_runtime_map(key, cl, &args[0], depth)
+                } else {
+                    false
+                }
+            }
+            Node::Var(v) => self.clause_binds_runtime_keys_values(key, cl, v, depth),
+            Node::Match { expr, .. } => {
+                self.node_is_runtime_keys_values(key, cl, expr, depth + 1)
+            }
+            Node::Case { clauses, .. } => clauses.iter().all(|c| {
+                c.body
+                    .last()
+                    .map(|last| self.node_is_runtime_keys_values(key, cl, last, depth + 1))
+                    .unwrap_or(false)
+            }),
+            Node::Begin { body } => body
+                .last()
+                .map(|last| self.node_is_runtime_keys_values(key, cl, last, depth + 1))
+                .unwrap_or(false),
+            _ => false,
+        }
+    }
+
+    /// G26 (A): is variable `var` bound (in-clause, last binding
+    /// wins) to a runtime maps:keys/values result?
+    fn clause_binds_runtime_keys_values(
+        &self,
+        key: &FnKey,
+        cl: &FnClause,
+        var: &str,
+        depth: usize,
+    ) -> bool {
+        if depth > 4 {
+            return false;
+        }
+        for stmt in cl.body.iter().rev() {
+            if let Node::Match { pat, expr } = stmt {
+                if let Node::Var(v) = &**pat {
+                    if v == var {
+                        return self.node_is_runtime_keys_values(key, cl, expr, depth + 1);
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// G26 (A): is `node` (a maps:keys/values map argument) a
+    /// RUNTIME map in clause `cl`? A runtime map is one the
+    /// emitter cannot evaluate statically: a map parameter, a
+    /// variable bound to a maps constructor/get call on a runtime
+    /// map, or a maps:put/update/remove/get on a runtime map. A
+    /// literal map, a from_list of literal pairs, or a variable
+    /// bound to one of those is STATIC (the emitter renders
+    /// char-list keys). A plain call is conservatively STATIC:
+    /// evaluable calls render statically, and an unevaluable one
+    /// keeps the 4011. Unknown forms return false.
+    fn node_is_runtime_map(
+        &self,
+        key: &FnKey,
+        cl: &FnClause,
+        node: &Node,
+        depth: usize,
+    ) -> bool {
+        if depth > 4 {
+            return false;
+        }
+        match node {
+            Node::Var(v) => {
+                if self.var_is_map_param(key, cl, v) {
+                    return true;
+                }
+                if cl.args.iter().any(|a| matches!(a, Node::Var(pv) if pv == v)) {
+                    return false;
+                }
+                for stmt in cl.body.iter().rev() {
+                    if let Node::Match { pat, expr } = stmt {
+                        if let Node::Var(bv) = &**pat {
+                            if bv == v {
+                                return self.expr_is_runtime_map(key, cl, expr, depth + 1);
+                            }
+                        }
+                    }
+                }
+                false
+            }
+            Node::Call { module, name, args } => {
+                if module.as_deref() != Some("maps") {
+                    return false;
+                }
+                match (name.as_str(), args.len()) {
+                    ("from_list", 1) => !Self::node_is_literal(&args[0]),
+                    ("put", 3) | ("update", 3) => {
+                        self.node_is_runtime_map(key, cl, &args[2], depth + 1)
+                    }
+                    ("remove", 2) => {
+                        self.node_is_runtime_map(key, cl, &args[1], depth + 1)
+                    }
+                    ("get", 2) | ("get", 3) => {
+                        self.node_is_runtime_map(key, cl, &args[1], depth + 1)
+                    }
+                    _ => false,
+                }
+            }
+            _ => false,
+        }
+    }
+
+    /// G26 (A): is `node` (a variable's binding expression) a
+    /// runtime map? Mirrors node_is_runtime_map for bound values.
+    fn expr_is_runtime_map(
+        &self,
+        key: &FnKey,
+        cl: &FnClause,
+        node: &Node,
+        depth: usize,
+    ) -> bool {
+        self.node_is_runtime_map(key, cl, node, depth)
+    }
+
+    /// G26 (A): is `node` a literal (no variables, no calls)?
+    fn node_is_literal(node: &Node) -> bool {
+        match node {
+            Node::Int(_) | Node::Float(_) | Node::Atom(_) | Node::Str(_)
+            | Node::BinStr(_) => true,
+            Node::Tuple(items) => items.iter().all(Self::node_is_literal),
+            Node::List { items, tail } => {
+                items.iter().all(Self::node_is_literal)
+                    && tail
+                        .as_ref()
+                        .map(|t| Self::node_is_literal(t))
+                        .unwrap_or(true)
+            }
+            Node::Bin { segs } => segs.iter().all(Self::node_is_literal),
+            Node::BinSeg { e, .. } => Self::node_is_literal(e),
             _ => false,
         }
     }
