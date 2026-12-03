@@ -1,0 +1,16 @@
+-module(bytes_mixed).
+-export([main/0]).
+%% G21 Item 2: mixed binary/non-binary comparison folds by Erlang term order.
+%% Native prints false,true,false,true,true,false,true,false,true.
+ltb(B) -> B < 1.
+gtb(X) -> 1 < X.
+main() ->
+    io:format("~p~n", [<<"a">> < 1]),
+    io:format("~p~n", [1 < <<"a">>]),
+    io:format("~p~n", [<<"a">> == 1]),
+    io:format("~p~n", [<<"a">> /= "a"]),
+    io:format("~p~n", [<<"a">> > [1]]),
+    io:format("~p~n", [<<"a">> == foo]),
+    io:format("~p~n", [#{a => 1} < <<"a">>]),
+    io:format("~p~n", [ltb(<<"a">>)]),
+    io:format("~p~n", [gtb(<<"a">>)]).

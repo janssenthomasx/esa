@@ -1,6 +1,8 @@
 //! The constant evaluator (mirrors Python Evaluator).
 use crate::ev_match;
+use crate::maps::term_cmp;
 use esa_ast::value::{as_f64, as_i64, atom, ev_eq, ev_num, is_true, Env};
+use std::cmp::Ordering;
 use esa_ast::{BinSize, FnKey, Module, Node, Refusal, Ty, Value};
 
 /// Evaluation failure: a refusal, or division by zero (caught by try).
@@ -432,14 +434,37 @@ impl Evaluator {
                             && ev_eq(&l, &r))
                     }
                     _ => {
-                        let a = as_f64(&ev_num(&l)?);
-                        let b = as_f64(&ev_num(&r)?);
-                        match op.as_str() {
-                            "=<" => a <= b,
-                            "<" => a < b,
-                            ">" => a > b,
-                            ">=" => a >= b,
-                            _ => unreachable!(),
+                        // G21: ordering involving a binary goes
+                        // through Erlang term order (term_cmp:
+                        // binaries byte-wise, mixed by rank) so
+                        // the tracer can evaluate ordering
+                        // comparisons past binary literals — without
+                        // it the trace aborts at the first such
+                        // comparison and helpers called later lose
+                        // their param types (4011 "no type for
+                        // param"). Pairs with no binary keep the
+                        // numeric path (and its failure) exactly.
+                        if matches!(&l, Value::Bytes(_))
+                            || matches!(&r, Value::Bytes(_))
+                        {
+                            let ord = term_cmp(&l, &r);
+                            match op.as_str() {
+                                "=<" => ord != Ordering::Greater,
+                                "<" => ord == Ordering::Less,
+                                ">" => ord == Ordering::Greater,
+                                ">=" => ord != Ordering::Less,
+                                _ => unreachable!(),
+                            }
+                        } else {
+                            let a = as_f64(&ev_num(&l)?);
+                            let b = as_f64(&ev_num(&r)?);
+                            match op.as_str() {
+                                "=<" => a <= b,
+                                "<" => a < b,
+                                ">" => a > b,
+                                ">=" => a >= b,
+                                _ => unreachable!(),
+                            }
                         }
                     }
                 };

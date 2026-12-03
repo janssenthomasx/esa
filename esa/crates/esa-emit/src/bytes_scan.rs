@@ -2,15 +2,17 @@
 //! `sla_std/bytes.sla` import.
 //!
 //! Two shapes emit bytes_* calls:
-//! (a) a Bytes equality (==, /=, =:=, =/=) emits bytes_eq — the
-//!     comparison operands may be variables holding dynamic
-//!     binaries, so the scan is conjunctive: the module must
-//!     contain both a binary source (a Bin node — literals and
-//!     constructions are the only way a Bytes value enters a
-//!     program that has no binctor/binmatch fn and no maps: call)
-//!     and an equality comparison. Neither binary2 nor
-//!     expr_isbinary has ==, and no == positive has a Bin node, so
-//!     no existing golden gains the import for this reason.
+//! (a) a Bytes comparison emits bytes_eq (equality) or bytes_cmp
+//!     (ordering, G21 Item 1) — the comparison operands may be
+//!     variables holding dynamic binaries, so the scan is
+//!     conjunctive: the module must contain both a binary source
+//!     (a Bin node — literals and constructions are the only way
+//!     a Bytes value enters a program that has no binctor/binmatch
+//!     fn and no maps: call) and a comparison. Neither binary2
+//!     nor expr_isbinary has ==, and no == positive has a Bin
+//!     node, so no existing golden gains the import for this
+//!     reason; the same holds for ordering (no Bin positive has
+//!     an ordering comparison, verified per-case in PLAN-gate21).
 //! (b) a function with a Bytes-typed parameter (or returning
 //!     Bytes) may receive a binary literal, which the call
 //!     lowering materializes with bytes_new/bytes_push (Item 5's
@@ -49,7 +51,10 @@ fn scan(node: &Node, has_bin: &mut bool, has_eq: &mut bool) {
         *has_bin = true;
     }
     if let Node::BinOp { op, .. } = node {
-        if matches!(op.as_str(), "==" | "/=" | "=:=" | "=:= " | "=/=") {
+        if matches!(
+            op.as_str(),
+            "==" | "/=" | "=:=" | "=:= " | "=/=" | "<" | "=<" | ">" | ">="
+        ) {
             *has_eq = true;
         }
     }

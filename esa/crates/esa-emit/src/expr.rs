@@ -481,36 +481,91 @@ impl Translator {
             // G19 (Item 6): Bytes equality goes through bytes_eq (a
             // Bytes value has no == form in .sla; calling as_str()
             // on a Bytes operand panicked the emitter, e.g.
-            // <<"a">> == <<"a">> crashed). Ordering on Bytes, and
-            // Bytes mixed with any other type, stay refused 4012.
-            // A list operand (Pair/Slice code) likewise has no
-            // scalar == form and is refused loudly instead of
-            // panicking (e.g. "a" == "b" crashed the same way).
+            // <<"a">> == <<"a">> crashed). A list operand (Pair/Slice
+            // code) likewise has no scalar == form and is refused
+            // loudly instead of panicking (e.g. "a" == "b" crashed
+            // the same way).
+            // G21 (Items 1-2): Bytes ordering goes through bytes_cmp,
+            // and a mixed binary/non-binary comparison folds by
+            // Erlang term order (bitstring is maximal).
             if lt == Ty::Bytes || rt == Ty::Bytes {
                 if lt == Ty::Bytes && rt == Ty::Bytes {
-                    if !matches!(op, "==" | "/=" | "=:=" | "=:= " | "=/=") {
-                        return Err(Refusal::new(
-                            "4012",
-                            "ordering comparison on binaries not supported".to_string(),
-                        ));
-                    }
                     let ls = self.materialize(l.code.as_str(), w);
                     let rs = self.materialize(r.code.as_str(), w);
                     if ls == rs {
-                        let c = matches!(op, "==" | "=:=" | "=:= ");
+                        // Same temp: == / =:= / =< / >= are
+                        // true, /= / < / > are false.
+                        let c = matches!(
+                            op,
+                            "==" | "=:=" | "=:= " | "=<" | ">="
+                        );
                         return Ok(Val::new(
                             Code::Str(c.to_string()),
                             Ty::Bool,
                             None,
                         ));
                     }
-                    let eq = format!("bytes_eq(&{}, &{})", ls, rs);
-                    let code = if matches!(op, "/=" | "=/=") {
-                        format!("(!{})", eq)
-                    } else {
-                        format!("({})", eq)
+                    if matches!(op, "==" | "/=" | "=:=" | "=:= " | "=/=") {
+                        let eq = format!("bytes_eq(&{}, &{})", ls, rs);
+                        let code = if matches!(op, "/=" | "=/=") {
+                            format!("(!{})", eq)
+                        } else {
+                            format!("({})", eq)
+                        };
+                        return Ok(Val::new(Code::Str(code), Ty::Bool, None));
+                    }
+                    // Bytes ordering: bytes_cmp is byte-wise
+                    // lexicographic with the shorter prefix first
+                    // (sla_std/bytes.sla §204) — the Erlang
+                    // binary order.
+                    let cmp = format!("bytes_cmp(&{}, &{})", ls, rs);
+                    let rop = match op {
+                        "<" => "<",
+                        "=<" => "<=",
+                        ">" => ">",
+                        ">=" => ">=",
+                        _ => unreachable!(),
                     };
-                    return Ok(Val::new(Code::Str(code), Ty::Bool, None));
+                    return Ok(Val::new(
+                        Code::Str(format!("({} {} 0)", cmp, rop)),
+                        Ty::Bool,
+                        None,
+                    ));
+                }
+                // Exactly one side is a binary: fold by Erlang term
+                // order. Bitstring outranks every other type, so a
+                // non-binary value is always smaller and never
+                // equal. Only concrete other-side types fold;
+                // ByteSlice (itself binary), Dual (two-form
+                // representation) and Unknown stay refused below.
+                let (b_left, other) = if lt == Ty::Bytes {
+                    (true, rt.clone())
+                } else {
+                    (false, lt.clone())
+                };
+                if matches!(
+                    other,
+                    Ty::I64
+                        | Ty::F64
+                        | Ty::Bool
+                        | Ty::Atom
+                        | Ty::List(..)
+                        | Ty::TupleVal(..)
+                        | Ty::Struct(..)
+                        | Ty::Res
+                ) {
+                    let c = match op {
+                        "==" | "=:=" | "=:= " => false,
+                        "/=" | "=/=" => true,
+                        "<" | "=<" => !b_left,
+                        ">" | ">=" => b_left,
+                        _ => unreachable!(),
+                    };
+                    return Ok(Val::new(
+                        Code::Str(c.to_string()),
+                        Ty::Bool,
+                        None,
+                    ));
                 }
                 return Err(Refusal::new(
                     "4012",

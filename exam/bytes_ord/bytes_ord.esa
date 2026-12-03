@@ -1,0 +1,11 @@
+-module(bytes_ord).
+-export([main/0]).
+%% G21 Item 1: Bytes ordering via bytes_cmp. Native prints true x6.
+lt(A, B) -> A < B.
+main() ->
+    io:format("~p~n", [<<"a">> < <<"b">>]),
+    io:format("~p~n", [<<"b">> > <<"a">>]),
+    io:format("~p~n", [<<"a">> =< <<"a">>]),
+    io:format("~p~n", [<<"ab">> > <<"a">>]),
+    io:format("~p~n", [<<>> < <<"a">>]),
+    io:format("~p~n", [lt(<<"a">>, <<"b">>)]).

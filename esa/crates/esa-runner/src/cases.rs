@@ -568,6 +568,18 @@ pub fn cases() -> Vec<Case> {
     // helper-return classification (map_get_deep3, map_get_deep3b);
     // Item 2 binary literal map keys (map_bin_keys). All Rust
     // baselines.
+    // G21: +2 (131 -> 133). Item 1 Bytes ordering via bytes_cmp
+    // (bytes_ord); Item 2 mixed binary/non-binary fold by Erlang
+    // term order (bytes_mixed). All Rust baselines.
+    for n in ["bytes_ord", "bytes_mixed"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     for n in ["map_get_deep3", "map_get_deep3b", "map_bin_keys"] {
         v.push(Case {
             name: n,
