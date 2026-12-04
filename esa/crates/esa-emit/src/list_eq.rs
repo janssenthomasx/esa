@@ -303,9 +303,9 @@ impl Translator {
         }
         // Both Bytes: bytes_cmp is byte-wise lexicographic with the
         // shorter prefix first (sla_std/bytes.sla §204) — the Erlang
-        // binary order. Emission-correct; no runtime positive exists
-        // because the base array defect (G28 t21–t23) means runtime
-        // arrays hold no Bytes payload.
+        // binary order. DEF-BYTES-ARR (plugin 87b451bc, G31) fixed the
+        // base array payload defect (G28 t21–t23); see census probe
+        // q_list_eq_bytes_ord.
         if le == &Ty::Bytes && re == &Ty::Bytes {
             w.open(&format!("if (bytes_cmp(&{}, &{}) < 0)", lc, rc));
             w.w(&format!("{} = -1;", ord));

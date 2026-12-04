@@ -1,0 +1,15 @@
+-module(list_eq_bytes_rt).
+-export([main/0]).
+%% G31: runtime Bytes-element list equality (helper return, ++, parameter).
+%% mk/one take Bytes-typed params (a Bin literal inside a list literal
+%% stays a nested char-list, so lists are built from params, as in
+%% list_eq_bytes). t18 shape (struct literal returning a Bytes array)
+%% is NOT used here: it still segfaults on plugin 87b451bc (base).
+mk(A, B) -> [A, B].
+one(A) -> [A].
+eq(X, Y) -> X == Y.
+main() ->
+    io:format("~p~n", [mk(<<"a">>, <<"b">>) == mk(<<"a">>, <<"b">>)]),
+    io:format("~p~n", [mk(<<"a">>, <<"b">>) == mk(<<"a">>, <<"c">>)]),
+    io:format("~p~n", [one(<<"a">>) ++ one(<<"b">>) == mk(<<"a">>, <<"b">>)]),
+    io:format("~p~n", [eq(mk(<<"a">>, <<"b">>), mk(<<"a">>, <<"c">>))]).

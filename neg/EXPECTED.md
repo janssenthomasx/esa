@@ -84,6 +84,7 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_map_list_tuple_arg.esa -> ERLSA-4012
 - neg_map_arg_listuse.esa -> ERLSA-4012
 - neg_map_ret_mixed.esa -> ERLSA-4012
+- neg_list_eq_bytes_nested.esa -> ERLSA-4012
 - neg_list_ord_atom.esa -> ERLSA-4012
 - neg_list_ord_nested.esa -> ERLSA-4012
 - neg_str_guard_ord.esa -> ERLSA-4012
@@ -518,3 +519,9 @@ Gate 30 notes (2026-12-04):
   elements (`[1, 2.5] =:= [1.0, 2.5]`) -> 4012. The literal joins
   to F64 at emission, so exactness is already lost. No native golden
   file (refusal case; Erlang itself prints false).
+
+Gate 31 notes (2026-12-04):
+- neg_list_eq_bytes_nested: equality comparison on lists of Bytes lists
+  (`[[<<"a">>]] == [[<<"a">>]]`) -> 4012. Nested-list elements stay refused
+  (same boundary as G28). No native golden file (refusal case; Erlang
+  itself prints true).

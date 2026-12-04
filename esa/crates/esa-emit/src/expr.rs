@@ -26,21 +26,14 @@ pub(crate) fn py_str_value(v: &Value) -> String {
             format!("[{}]", inner.join(", "))
         }
         Value::Bytes(bs) => {
-            // Python repr(bytes): b'...' with printable chars literal,
-            // backslash/quote escaped, other bytes as \xNN.
-            let mut s = String::new();
+            // G31: no Bytes literal exists in SLA (an int array does
+            // not coerce to Bytes); render as a bytes_push chain over
+            // bytes_new(), verified by /home/ctyun/g31-probe/pushchain.sla.
+            let mut s = "bytes_new()".to_string();
             for b in bs {
-                match b {
-                    0x5c => s.push_str("\\\\"),
-                    0x27 => s.push_str("\\'"),
-                    0x0a => s.push_str("\\n"),
-                    0x0d => s.push_str("\\r"),
-                    0x09 => s.push_str("\\t"),
-                    0x20..=0x7e => s.push(*b as char),
-                    _ => s.push_str(&format!("\\x{:02x}", b)),
-                }
+                s = format!("bytes_push(&{}, {})", s, b);
             }
-            format!("b'{}'", s)
+            s
         }
         Value::Fun(_, _, _) => "<fun>".to_string(),
     }

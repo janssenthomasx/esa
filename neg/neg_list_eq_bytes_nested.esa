@@ -1,0 +1,7 @@
+-module(neg_list_eq_bytes_nested).
+-export([main/0]).
+
+%% G31: equality comparison on lists of Bytes lists (4012).
+%% Nested-list elements stay refused (same boundary as G28).
+main() ->
+    io:format("~p~n", [[[<<"a">>]] == [[<<"a">>]]]).

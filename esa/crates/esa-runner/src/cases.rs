@@ -447,5 +447,18 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G31: +2 (156 -> 158). Bytes-element list equality (list_eq_bytes,
+    // list_eq_bytes_rt). DEF-BYTES-ARR (plugin 87b451bc) unblocked the
+    // G28-pending case; nested Bytes lists stay refused 4012 (see
+    // neg_list_eq_bytes_nested). All Rust baselines.
+    for n in ["list_eq_bytes", "list_eq_bytes_rt"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

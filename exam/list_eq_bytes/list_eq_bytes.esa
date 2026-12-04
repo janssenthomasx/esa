@@ -1,0 +1,17 @@
+-module(list_eq_bytes).
+-export([main/0]).
+%% G31: Bytes-element list equality via bytes_eq (Bytes params;
+%% a Bin literal inside a list literal stays a nested char-list,
+%% so the elements must arrive as Bytes-typed values).
+%% G28 planned this third positive but dropped it: SLA arrays could
+%% not hold Bytes payloads (base layer; see RESULT-gate28.md).
+%% DEF-BYTES-ARR (plugin 87b451bc) unblocked it; t21/t22/t23/t17
+%% verified green on the new plugin, t18 still segfaults (base).
+f(A, B) -> [A] == [B].
+mk(A, B) -> [A, B].
+main() ->
+    io:format("~p~n", [f(<<"a">>, <<"a">>)]),
+    io:format("~p~n", [f(<<"a">>, <<"b">>)]),
+    io:format("~p~n", [mk(<<"a">>, <<"b">>) == mk(<<"a">>, <<"b">>)]),
+    io:format("~p~n", [mk(<<"a">>, <<"b">>) == mk(<<"a">>, <<"c">>)]),
+    io:format("~p~n", [mk(<<"a">>, <<"b">>) /= mk(<<"a">>, <<"c">>)]).
