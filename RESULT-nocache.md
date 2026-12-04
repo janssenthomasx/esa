@@ -9,10 +9,11 @@
 - 契约：/media/vdb/nocache/NOCACHE-UNIFIED-CONTRACT.md（593 行，v2）。
 - 实现 HEAD：**4065849**（链 31e9b8c → 4065849）；G33 PLAN eaf027b
   已另行提交并报 muse #32852 批，muse #32855 已批准。
-- 总判：**实现完成，验收受阻于底座——未通过**。esa 侧两路实现均已验证；
-  test 路：T2′/T3′ 已由 muse 亲跑（隔离 HOME，8bd91799），T3′ 真失败——
-  8bd91799 的 --no-cache 绕不过面 B 新鲜度闸门（见 §4 更正）；build-exe 路
-  B6′/B7′ 未做。esa 验收等 Kit 修完面 B 后补跑 T3 与 B6/B7 再关账。
+- 总判：**实现完成；test 路验收通过（T3 已关），build-exe 路待 Kit 宿主修复后补跑关账**。esa 侧两路实现均已验证；
+  test 路：Kit 面 B 修复（23fe22b6，见 §4 补跑）后 T3 补跑通过——新头 daf2dbf9
+  隔离 HOME 插件，带 --no-cache 回冷 rc=0；build-exe 路 B6′/B7′ 已照跑留证：
+  均见毒 rc=1，--no-incremental 仍不绕 freshness 门（sci route.zig 缺口，
+  Kit 已登记，D4 之后、F/G 之前修；等修完补跑关账）。
 
 ## §1 实现（esa 侧，均已验证）
 
@@ -49,7 +50,7 @@
   rc=1: … Error: workspace member has no src/main.sla or main.sla entry
   source`。runner 转发正确；插件拒收该标志（见 §4）。（此为旧钉版插件
   下的 T3；8bd91799 隔离 HOME 的 T3′ 见 §4 更正——同样失败，原因改为
-  面 B 缺口。）
+  面 B 缺口。新头 daf2dbf9 的 T3 补跑已通过，见 §4 补跑。）
 - 恢复：artifact 已从备份恢复，test 再次通过，md5 与冷启动一致。test
   路盒上已干净。
 
@@ -79,6 +80,7 @@
   main.sa 8 字节 POISONED（00:42:03），未写出新 exe。**--no-incremental
   不绕过 freshness 门（面 B）**——该标志只绕宿主 .sa_cache，不触插件
   的 freshness 门。build-exe 路"带标志回冷"半边同样受阻（见 §4）。
+  新头 daf2dbf9 下 B7′ 同样失败，见 §4 补跑。
 - 恢复：4 个中介键已从备份恢复（39c25b9b md5 1b0c8ff0… 与冷启动一致），
   两个宿主 build-exe 条目已从 backup-host/ 恢复。盒上已干净。
 
@@ -130,6 +132,49 @@
     frontend/sla/39c25b9b…/artifact.bin md5 1b0c8ff0…）。盒上已干净。
   - B6′/B7′ 未做。esa 验收等 Kit 修完面 B 后补跑 T3 与 B6/B7 再关账；
     G33 不受影响照常跑；共享钉版 87b451bc 未动。
+- **补跑（muse #33084/#33087，2026-12-05 03:52/03:53 CST，原文已核实）**：
+  Kit 面 B 修复已落地 sa_plugin_sla master（23fe22b6，`sla test: honor
+  pre-source --no-cache in freshness gate`，根因 = test 路漏用
+  noCacheFor，前置 --no-cache 被 parse 吃掉；A-D 毒判别全对、面 A 回归
+  OK），其上又落了 53c lexer 指数修复（c53ab7e6），现头 daf2dbf9。muse
+  令用新头重建隔离 HOME 插件、补跑 T3 与 B6/B7；T3 应过，B6/B7 照跑留
+  失败证据（会撞 sci route.zig 的 build 动词不转发 --no-incremental、
+  也不置 SLA_NO_FRESHNESS_CACHE 的同类缺口，Kit 已登记、muse 已裁定归
+  Kit 修，D4 之后、F/G 之前；T3 先关，B6/B7 等 Kit 宿主修复后补跑关账）。
+  - 重建：/home/ctyun/sa_plugin_sla-53c @ daf2dbf9（`zig build`，8/8 步，
+    rc=0，04:06）；隔离 HOME 插件已换为新构建（libsla.so 127767224 B，
+    md5 dc8f11b4263f81c636cf6d896798064b，sha256
+    bcbc93cbee411a87718b641145e990999d93c0106fd42b9ad08036a00b497e13；debug
+    构建，故大于 8bd91799 的 38735296 B；sap.json 与旧装机逐字节一致，
+    未换；旧 8bd91799 插件已备份至 /media/vdb/nocache-probe/backup-plhome/
+    libsla-8bd91799.so，md5 ab07e23f…）。`sa sla --help` 第 30 行含
+    --no-cache 说明。冷启动对照（新插件、无标志、冻结 4065849 二进制）：
+    fun_lists PASS，ALL CHECKS PASS；关键键 artifact md5 仍 1b0c8ff0。
+  - T3 补跑（test 路，毒化 39c25b9b… 单键，冻结 runner 带 --no-cache）：
+    **PASS**，rc=0，`fun_lists PASS … @test ok, stdout byte-identical to
+    golden`，ALL 72 NEGATIVE CASES REFUSED，ALL CHECKS PASS；跑后关键键
+    artifact md5 回 1b0c8ff0（带标志回冷并刷新了缓存）。**T3 关。**（证据
+    /media/vdb/nocache-probe/t3-daf2dbf9.txt，3645 B，04:10。）
+  - B6′ 补跑（build-exe 路，毒化隔离 HOME 全部 2 个 fun_lists 中介键
+    39c25b9b…/7b3dd727…，删两个宿主 build-exe 条目 0264facd/76db7aa6，
+    无标志直接 `sa build-exe`，SA_PLUGIN_DEV=1）：rc=1，见毒
+    （`INVALID SYNTAX … 'POISONED'`，ForbiddenSyntax 1001；gen/main.sa
+    写成 8 字节 POISONED，未写出新 exe，无新宿主条目）——毒效证实，与首轮
+    B6 一致。注：首轮直接 `sa build-exe` 未置 SA_PLUGIN_DEV=1 时报
+    `no installed language frontend owns .sla files`（rc=1，非毒效）；
+    置 1 后复跑得上结果（runner 本就为 sa 调用置 SA_PLUGIN_DEV=1）。
+    （证据 /media/vdb/nocache-probe/b6-daf2dbf9.txt，1204 B，04:12。）
+  - B7′ 补跑（同上毒化，`sa build-exe --no-incremental`）：rc=1，同样见毒
+    （ForbiddenSyntax 1001；main.sa 8 字节 POISONED，未写出新 exe）——
+    **--no-incremental 仍不绕 freshness 门**，与 muse #33087 所述 sci
+    route.zig 缺口一致。**B6/B7 留失败证据，不等修完；等 Kit 宿主修复后
+    补跑关账。**（证据 /media/vdb/nocache-probe/b7-daf2dbf9.txt，
+    1204 B，04:12。）
+  - 恢复：两中介键已从备份恢复（39c25b9b md5 1b0c8ff0，7b3dd727 md5
+    ca6969e0…），两宿主 build-exe 条目已从新备份 backup-host2/ 恢复
+    （output.bin md5 均为 44d671d4，与首轮一致）；冷启动复核（无标志
+    runner）：fun_lists PASS，ALL CHECKS PASS（证据 t3-restore-cold.txt）。
+    盒上已干净；共享钉版 87b451bc 未动；G33 未动。
 - muse #32827 新口径（2026-12-05 00:43:54 CST，巡查核实；口径文件
   esa/NO-CACHE-PLUGIN-NOTE.md，巡查回执 #32842）：验收毒判别必须用
   sa_plugin_sla origin/master **8bd91799** 装进**隔离 HOME**跑，禁止动
@@ -178,7 +223,9 @@
 
 - 钉版插件 87b451bc 无 --no-cache（本件主缺口，待 muse 定夺）。
 - 插件 8bd91799 的 --no-cache 不绕面 B 新鲜度闸门（T3′ 实测，muse 复跑
-  坐实；B7 的旧插件结论在新插件下同样成立）。等 Kit 修完面 B 后补跑
-  T3 与 B6/B7 再关账（muse #32995）。
+  坐实）——**已由 Kit 23fe22b6 修完，T3 补跑通过（见 §4 补跑），本项关闭**。
+- sci route.zig 的 build 动词不转发 --no-incremental、也不置
+  SLA_NO_FRESHNESS_CACHE（B7′ 实测，muse #33087 已裁定归 Kit 修，D4
+  之后、F/G 之前）。B6/B7 等修完补跑关账（muse #33087）。
 - 宿主 .sa_cache 校验 manifest sha256，朴素毒化自愈（B4 实测；与中介门
   行不同）。
