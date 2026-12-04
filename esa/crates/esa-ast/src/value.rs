@@ -71,6 +71,26 @@ pub fn ev_eq(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// ev_exact mirrors Erlang =:= semantics (exact equality): numbers
+/// never coerce, so 1 =:= 1.0 is false; lists/tuples compare
+/// element-wise exactly. (G30: the old discriminant-only check in
+/// eval.rs let [1] =:= [1.0] pass as true.)
+pub fn ev_exact(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Int(x), Value::Int(y)) => x == y,
+        (Value::Float(x), Value::Float(y)) => x == y,
+        (Value::Atom(x), Value::Atom(y)) => x == y,
+        (Value::Tuple(x), Value::Tuple(y)) => {
+            x.len() == y.len() && x.iter().zip(y.iter()).all(|(u, v)| ev_exact(u, v))
+        }
+        (Value::List(x), Value::List(y)) => {
+            x.len() == y.len() && x.iter().zip(y.iter()).all(|(u, v)| ev_exact(u, v))
+        }
+        (Value::Bytes(x), Value::Bytes(y)) => x == y,
+        _ => false,
+    }
+}
+
 /// type_of_value mirrors Python type_of_value.
 pub fn type_of_value(v: &Value) -> Result<Ty, Refusal> {
     match v {

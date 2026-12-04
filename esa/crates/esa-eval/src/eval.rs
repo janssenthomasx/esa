@@ -1,7 +1,7 @@
 //! The constant evaluator (mirrors Python Evaluator).
 use crate::ev_match;
 use crate::maps::term_cmp;
-use esa_ast::value::{as_f64, as_i64, atom, ev_eq, ev_num, is_true, Env};
+use esa_ast::value::{as_f64, as_i64, atom, ev_eq, ev_exact, ev_num, is_true, Env};
 use std::cmp::Ordering;
 use esa_ast::{BinSize, FnKey, Module, Node, Refusal, Ty, Value};
 
@@ -425,14 +425,8 @@ impl Evaluator {
                 let res = match op.as_str() {
                     "==" => ev_eq(&l, &r),
                     "/=" => !ev_eq(&l, &r),
-                    "=:= " | "=:=" => {
-                        std::mem::discriminant(&l) == std::mem::discriminant(&r)
-                            && ev_eq(&l, &r)
-                    }
-                    "=/=" => {
-                        !(std::mem::discriminant(&l) == std::mem::discriminant(&r)
-                            && ev_eq(&l, &r))
-                    }
+                    "=:= " | "=:=" => ev_exact(&l, &r),
+                    "=/=" => !ev_exact(&l, &r),
                     _ => {
                         // G21: ordering involving a binary goes
                         // through Erlang term order (term_cmp:

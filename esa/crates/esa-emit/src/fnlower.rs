@@ -434,6 +434,23 @@ impl Translator {
                     "statement-emitting expression in guard".to_string(),
                 ));
             }
+            // G30: a list operand (a string is a char list) cannot be
+            // compared in a guard -- the while-loop form needs
+            // statements, and the scalar format below would panic on
+            // as_str() (a Pair code is not a plain string; probes
+            // p08/p14). Refuse loudly instead of panicking.
+            if matches!(l.ty, Ty::List(..) | Ty::ByteSlice(..))
+                || matches!(r.ty, Ty::List(..) | Ty::ByteSlice(..))
+                || l.code.is_pair()
+                || r.code.is_pair()
+                || l.code.is_slice()
+                || r.code.is_slice()
+            {
+                return Err(Refusal::new(
+                    "4012",
+                    "comparison on lists not supported in guard".to_string(),
+                ));
+            }
             if matches!(l.ty, Ty::I64 | Ty::F64) && matches!(r.ty, Ty::I64 | Ty::F64) {
                 let t = if l.ty == Ty::F64 || r.ty == Ty::F64 {
                     Ty::F64

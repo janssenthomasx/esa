@@ -86,7 +86,9 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_map_ret_mixed.esa -> ERLSA-4012
 - neg_list_ord_atom.esa -> ERLSA-4012
 - neg_list_ord_nested.esa -> ERLSA-4012
-- neg_list_exact.esa -> ERLSA-4012
+- neg_str_guard_ord.esa -> ERLSA-4012
+- neg_str_guard_eq.esa -> ERLSA-4012
+- neg_str_exact_mixed.esa -> ERLSA-4012
 
 Gate 14 notes (2026-12-02):
 - neg_recv_bind REPURPOSED (same code 4011): the old shape (a
@@ -493,7 +495,26 @@ Gate 29 notes (2026-12-04):
   (`[[1]] < [[2]]`) -> 4012. Nested-list elements stay refused
   (same boundary as G28 list equality). No native golden file
   (refusal case; Erlang itself prints true).
-- neg_list_exact: exact equality (`=:=`) on lists
-  (`[1, 2] =:= [1, 2]`) -> 4012. Only == / /= lower element-wise
-  (G28/G29). No native golden file (refusal case; Erlang itself
-  prints true).
+- neg_list_exact RETIRED (G30): exact equality (`=:=`, `=/=`) on lists
+  is now implemented (see positive cases str_exact, str_exact_rt).
+  Two lists lower to a length check plus a while loop comparing
+  elements exactly (numbers never coerce; I64-vs-F64 folds false;
+  F64-involved pairs stay refused, see neg_str_exact_mixed). The
+  refusal file is deleted and the entry line above is removed. No
+  native golden file (it is a positive now; Erlang itself prints
+  true, true, false, false, true, true for str_exact and true, true,
+  true for str_exact_rt).
+
+Gate 30 notes (2026-12-04):
+- neg_str_guard_ord: ordering comparison on strings in a guard
+  (`S < "m"`) -> 4012. Guards are single expressions; the list
+  while-loop form cannot live there (was a translator panic pre-G30:
+  `Val.code is not a plain string`). No native golden file
+  (refusal case; Erlang itself prints small).
+- neg_str_guard_eq: exact equality on strings in a guard
+  (`S =:= "ab"`) -> 4012. Same boundary as ordering. No native
+  golden file (refusal case; Erlang itself prints yes).
+- neg_str_exact_mixed: exact equality on lists with mixed int/float
+  elements (`[1, 2.5] =:= [1.0, 2.5]`) -> 4012. The literal joins
+  to F64 at emission, so exactness is already lost. No native golden
+  file (refusal case; Erlang itself prints false).

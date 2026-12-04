@@ -1,0 +1,9 @@
+-module(neg_str_guard_ord).
+-export([main/0]).
+
+%% G30: ordering comparison on strings in a guard (4012).
+%% Guards are single expressions; the list while-loop form cannot live there.
+classify(S) when S < "m" -> small;
+classify(_) -> big.
+main() ->
+    io:format("~p~n", [classify("ab")]).

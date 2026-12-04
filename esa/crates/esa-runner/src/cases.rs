@@ -434,5 +434,18 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G30: +3 (153 -> 156). String comparison completion (str_cmp_rt,
+    // str_exact, str_exact_rt). Guard string comparison stays refused
+    // 4012 (see neg_str_guard_ord, neg_str_guard_eq); mixed int/float
+    // =:= stays refused (see neg_str_exact_mixed). All Rust baselines.
+    for n in ["str_cmp_rt", "str_exact", "str_exact_rt"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

@@ -68,6 +68,9 @@ impl Translator {
             };
             return match op {
                 "==" | "/=" => self.lower_list_eq(op, &l, &r, &le, &re, w),
+                "=:=" | "=:= " | "=/=" => {
+                    self.lower_list_exact(op, &l, &r, &le, &re, w)
+                }
                 "<" | "=<" | "<=" | ">" | ">=" => {
                     self.lower_list_ord(op, &l, &r, &le, &re, w)
                 }
@@ -323,6 +326,106 @@ impl Translator {
             return Ok(());
         }
         Err(list_ord_refusal())
+    }
+
+
+    /// Emit the length check + while loop for `=:=` / `=/=` on two
+    /// lists (G30: exact equality -- numbers are NOT coerced, so
+    /// `[1] =:= [1.0]` is false). Static element-type mismatches
+    /// between numbers fold to a constant; F64-involved pairs refuse
+    /// 4012 (a literal like `[1, 2.5]` joins to F64 at emission,
+    /// so exactness is already lost -- see neg_str_exact_mixed).
+    /// Nested-list elements refuse 4012, like `==`.
+    fn lower_list_exact(
+        &mut self,
+        op: &str,
+        l: &Val,
+        r: &Val,
+        le: &Ty,
+        re: &Ty,
+        w: &mut Writer,
+    ) -> Result<Val, Refusal> {
+        // Number-vs-atom and I64-vs-F64 are provably unequal by
+        // exact equality (Erlang term order / strict number tags).
+        let num_atom = (matches!(le, Ty::I64 | Ty::F64) && re == &Ty::Atom)
+            || (le == &Ty::Atom && matches!(re, Ty::I64 | Ty::F64));
+        let num_mixed = matches!(le, Ty::I64 | Ty::F64)
+            && matches!(re, Ty::I64 | Ty::F64)
+            && le != re;
+        if num_atom || num_mixed {
+            let c = op == "=/=";
+            return Ok(Val::new(Code::Str(c.to_string()), Ty::Bool, None));
+        }
+        let (arr_l, len_l) = match &l.code {
+            Code::Pair(a, ln) => (a.clone(), ln.clone()),
+            _ => return Err(list_refusal()),
+        };
+        let (arr_r, len_r) = match &r.code {
+            Code::Pair(a, ln) => (a.clone(), ln.clone()),
+            _ => return Err(list_refusal()),
+        };
+        let arr_l = self.materialize(&arr_l, w);
+        let arr_r = self.materialize(&arr_r, w);
+        let len_l = self.materialize(&len_l, w);
+        let len_r = self.materialize(&len_r, w);
+        let res = self.tmp();
+        w.w(&format!("let {} = ({} == {});", res, len_l, len_r));
+        let idx = self.tmp();
+        w.w(&format!("let {} = 0;", idx));
+        w.open(&format!("while {} && {} < {}", res, idx, len_l));
+        let cmp = self.list_elem_exact(
+            le,
+            re,
+            &format!("{}[{}]", arr_l, idx),
+            &format!("{}[{}]", arr_r, idx),
+        )?;
+        w.w(&format!("{} = {};", res, cmp));
+        w.w(&format!("{} = {} + 1;", idx, idx));
+        w.close_nosemi();
+        let code = if op == "=/=" {
+            format!("(!{})", res)
+        } else {
+            res
+        };
+        Ok(Val::new(Code::Str(code), Ty::Bool, None))
+    }
+
+    /// One element-pair exact comparison as an SLA bool expression.
+    /// Like list_elem_cmp but numbers are never coerced: I64 vs F64
+    /// is already folded by the caller, and an F64 pair refuses
+    /// (its elements may be ints coerced at literal construction).
+    fn list_elem_exact(
+        &self,
+        le: &Ty,
+        re: &Ty,
+        lc: &str,
+        rc: &str,
+    ) -> Result<String, Refusal> {
+        // Both integers: exact.
+        if le == &Ty::I64 && re == &Ty::I64 {
+            return Ok(format!("({} == {})", lc, rc));
+        }
+        // Both atoms: compare codes (identity is exact).
+        if le == &Ty::Atom && re == &Ty::Atom {
+            let lv = Val::new(Code::Str(lc.to_string()), le.clone(), None);
+            let rv = Val::new(Code::Str(rc.to_string()), re.clone(), None);
+            let lv = self.coerce(&lv, &Ty::I64)?;
+            let rv = self.coerce(&rv, &Ty::I64)?;
+            return Ok(format!(
+                "({} == {})",
+                lv.code.as_str(),
+                rv.code.as_str()
+            ));
+        }
+        // Both bools.
+        if le == &Ty::Bool && re == &Ty::Bool {
+            return Ok(format!("({} == {})", lc, rc));
+        }
+        // Both Bytes: bytes_eq is exact.
+        if le == &Ty::Bytes && re == &Ty::Bytes {
+            return Ok(format!("(bytes_eq(&{}, &{}))", lc, rc));
+        }
+        Err(list_refusal())
     }
 
     /// One element-pair comparison as an SLA bool expression.

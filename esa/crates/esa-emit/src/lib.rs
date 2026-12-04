@@ -27,6 +27,7 @@ pub mod bind;
 pub mod bytes_scan;
 pub mod call;
 pub mod case;
+pub mod case_value;
 pub mod coerce;
 pub mod cons;
 pub mod expr;

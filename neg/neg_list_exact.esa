@@ -1,7 +1,0 @@
--module(neg_list_exact).
--export([main/0]).
-
-%% G29: exact equality (=:=) on lists (4012).
-%% =:= on lists is not implemented; == / /= only (G28/G29).
-main() ->
-    io:format("~p~n", [[1, 2] =:= [1, 2]]).
