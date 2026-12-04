@@ -62,8 +62,6 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_tri_dual_arg.esa -> ERLSA-4011
 - neg_bl_int_arg.esa -> ERLSA-4011
 - neg_rt_byteskey_print.esa -> ERLSA-4013
-- neg_dual_ret_unguarded.esa -> ERLSA-4011
-- neg_dual_ret_order.esa -> ERLSA-4012
 - neg_try_stacktrace.esa -> ERLSA-4006
 - neg_record_default.esa -> ERLSA-4002
 
@@ -455,3 +453,20 @@ Gate 25 notes (2026-12-03):
   yet. The first line forces the atom call site so the trace types
   f's return Dual. No native golden file (refusal case; Erlang
   itself prints true, true).
+
+Gate 27 notes (2026-12-04):
+- neg_dual_ret_order RETIRED (G27): ordering comparison on a Dual
+  return value is now implemented (see positive case
+  dual_ret_order). <, >, =<, >= lower by Erlang term order
+  (number < atom) over the out-struct triple. The refusal file is
+  deleted and the entry line above is removed. No native golden
+  file (it is a positive now; Erlang itself prints true, true,
+  true, true, true, true, true, false, true).
+- neg_dual_ret_unguarded RETIRED (G27): arithmetic on an
+  unguarded Dual return value is now implemented (see positive
+  case dual_ret_arith). +, -, *, / guard the float form at
+  statement level and use the .f slot (an atom form panics, by
+  the runtime-type-failure convention). The refusal file is
+  deleted and the entry line above is removed. No native golden
+  file (it is a positive now; Erlang itself prints true, true,
+  true, true, true).

@@ -438,7 +438,21 @@ impl Translator {
     ) -> Result<Val, Refusal> {
         if matches!(op, "andalso" | "orelse" | "and" | "or") {
             let l = self.lower_expr(l_node, env, w, atoms, None)?;
-            let r = self.lower_expr(r_node, env, w, atoms, None)?;
+            // G27 (B): the right operand of andalso/orelse is
+            // short-circuited at runtime but lowered eagerly into
+            // the same statement block, so a statement-level guard
+            // emitted while lowering it would run even when the
+            // left operand already decides the result. Mark the
+            // position unsafe; Dual arithmetic there refuses 4011.
+            // `and`/`or` evaluate both sides, so they stay safe.
+            let r = if matches!(op, "andalso" | "orelse") {
+                self.guard_unsafe += 1;
+                let r = self.lower_expr(r_node, env, w, atoms, None);
+                self.guard_unsafe -= 1;
+                r?
+            } else {
+                self.lower_expr(r_node, env, w, atoms, None)?
+            };
             let sop = if op == "andalso" || op == "and" { "&&" } else { "||" };
             return Ok(Val::new(
                 Code::Str(format!(
@@ -614,6 +628,27 @@ impl Translator {
         if matches!(op, "+" | "-" | "*" | "/" | "div" | "rem") {
             let mut l = self.lower_expr(l_node, env, w, atoms, None)?;
             let mut r = self.lower_expr(r_node, env, w, atoms, None)?;
+            // G27 (B): a Dual return triple used unguarded in
+            // arithmetic (+, -, *, / only; div/rem keep the old
+            // 4011): guard the float form at statement level,
+            // then use its .f slot as the F64 operand. The call
+            // result is already materialized as a let tN temp, so
+            // guard and use share one value with no re-evaluation.
+            // In a short-circuit position the guard would run even
+            // when the value is never used — refuse loudly there.
+            if matches!(op, "+" | "-" | "*" | "/")
+                && (self.is_dual_out(&l) || self.is_dual_out(&r))
+            {
+                if self.guard_unsafe > 0 {
+                    return Err(Refusal::new(
+                        "4011",
+                        "unguarded dual arithmetic in short-circuit position not supported"
+                            .to_string(),
+                    ));
+                }
+                self.dual_arith_operand(&mut l, w);
+                self.dual_arith_operand(&mut r, w);
+            }
             if op == "/" {
                 l = self.coerce(&l, &Ty::F64)?;
                 r = self.coerce(&r, &Ty::F64)?;

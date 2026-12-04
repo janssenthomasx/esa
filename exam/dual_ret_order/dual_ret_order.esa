@@ -1,0 +1,17 @@
+-module(dual_ret_order).
+-export([main/0]).
+%% G27 (A): ordering comparison on a Dual return value (float/atom
+%% forms, Erlang term order number < atom). The first line forces the
+%% atom call site so the trace types f's return Dual.
+f(X) when is_float(X) -> X;
+f(X) when is_atom(X) -> X.
+main() ->
+    io:format("~p~n", [f(foo) == foo]),
+    io:format("~p~n", [f(1.5) < 2.0]),
+    io:format("~p~n", [f(1.5) =< 1.5]),
+    io:format("~p~n", [f(2.5) > 2.0]),
+    io:format("~p~n", [f(foo) > bar]),
+    io:format("~p~n", [f(foo) =< foo]),
+    io:format("~p~n", [f(1.5) < f(2.5)]),
+    io:format("~p~n", [f(foo) < f(1.5)]),
+    io:format("~p~n", [f(2.5) >= f(1.5)]).

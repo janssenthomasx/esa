@@ -12,8 +12,8 @@
 //! statically known, a while loop otherwise (the loop form is
 //! verified by /tmp/t_loop_g23.sla: `[PASS] slice loop materialize`;
 //! note a while block takes no trailing `;`, unlike an if block).
-use crate::{is_simple_path, Translator, Writer};
-use esa_ast::{Code, Refusal, Ty, Val};
+use crate::{is_simple_path, node_children, Translator, Writer};
+use esa_ast::{Code, Node, Refusal, Ty, Val, Value};
 
 impl Translator {
     /// Materialize a ByteSlice Val into a fresh Bytes temp holding the
@@ -239,7 +239,7 @@ impl Translator {
 
     /// G25: comparison on a Dual return triple (a call result typed
     /// Struct(<Fn>Out) with the triple fields {is_float, i, f}).
-    /// Only == / /= / =:= / =/= are supported. A Dual equals a
+    /// == / /= / =:= / =/= compare by the fields: a Dual equals a
     /// number exactly when it is the float form and its f slot
     /// matches (== coerces int/float by value; =:= is exact, so a
     /// float form never equals an int); it equals an atom exactly
@@ -248,9 +248,10 @@ impl Translator {
     /// match. Against any other type (list, binary, tuple, struct)
     /// a Dual is never equal (Erlang term order). A Bool other side
     /// refuses 4012 (its code is a bool literal, not an atom code).
-    /// Ordering (<, >, =<, >=) on a Dual return refuses 4012 (term
-    /// order across the two forms needs a runtime branch the
-    /// comparison does not emit yet).
+    /// G27 (A): ordering (<, >, =<, >=) is supported too, by
+    /// Erlang term order (number < atom) — see
+    /// lower_dual_struct_ordering. A pure-trace Ty::Dual operand
+    /// still refuses 4012 in expr.rs.
     pub fn lower_dual_struct_comparison(
         &mut self,
         op: &str,
@@ -259,10 +260,13 @@ impl Translator {
         _w: &mut Writer,
     ) -> Result<Val, Refusal> {
         let trimmed = op.trim();
+        if matches!(trimmed, "<" | ">" | "=<" | ">=") {
+            return self.lower_dual_struct_ordering(trimmed, l, r);
+        }
         if !matches!(trimmed, "==" | "/=" | "=:=" | "=/=") {
             return Err(Refusal::new(
                 "4012",
-                "ordering comparison on dual return value not supported".to_string(),
+                "comparison on dual return value not supported".to_string(),
             ));
         }
         let exact = matches!(trimmed, "=:=" | "=/=");
@@ -328,4 +332,324 @@ impl Translator {
         };
         Ok(Val::new(Code::Str(code), Ty::Bool, None))
     }
+
+    /// G27 (A): ordering (<, >, =<, >=) on a Dual return triple,
+    /// by Erlang term order (number < atom). A Dual is float-form
+    /// or atom-form: against a number it compares by its f slot
+    /// when float (an atom form is greater than any number);
+    /// against an atom it compares by the ALPHABETICAL rank of its
+    /// atom — atom codes are assigned in first-encounter order, so
+    /// raw code order does not match Erlang atom order; the
+    /// comparison is expanded over the module's atoms (see
+    /// module_atoms) instead of comparing codes. Two Duals combine
+    /// the three term-order cases (float-float by f, float-atom by
+    /// form, atom-atom by rank pairs). The operator is normalized
+    /// so the Dual is always on the left (a Dual on the right flips
+    /// < with > and =< with >=). Only number/atom/Dual other sides
+    /// are handled; a Bool or any other type refuses 4012, as the
+    /// equality arm does. The rank expansion refuses 4012 when
+    /// some module atom has no code assigned yet (the expansion
+    /// would silently miss it), when the atom side is not a literal
+    /// (its name is unknown), or when a Dual-vs-Dual ordering
+    /// would need more than 8 atoms (pair expansion cap).
+    fn lower_dual_struct_ordering(
+        &mut self,
+        op: &str,
+        l: Val,
+        r: Val,
+    ) -> Result<Val, Refusal> {
+        let is_dual = |v: &Val| {
+            matches!(&v.ty, Ty::Struct(s) if self.dual_out_structs.iter().any(|n| n == s))
+        };
+        let (d, other, flipped) = if is_dual(&l) {
+            (l, r, false)
+        } else if is_dual(&r) {
+            (r, l, true)
+        } else {
+            return Err(Refusal::new(
+                "4012",
+                "ordering comparison on dual return value not supported".to_string(),
+            ));
+        };
+        let op = if flipped {
+            match op {
+                "<" => ">",
+                ">" => "<",
+                "=<" => ">=",
+                ">=" => "=<",
+                _ => unreachable!(),
+            }
+        } else {
+            op
+        };
+        let dc = d.code.as_str();
+        let oc = other.code.as_str();
+        // SLA spells the operator <= (Erlang =<); the Erlang `op`
+        // is kept for the formula selection below.
+        let sop = match op {
+            "=<" => "<=",
+            _ => op,
+        };
+        let ord = match &other.ty {
+            Ty::F64 => match op {
+                "<" | "=<" => format!("({}.is_float && {}.f {} {})", dc, dc, sop, oc),
+                _ => format!("(!{}.is_float || {}.f {} {})", dc, dc, sop, oc),
+            },
+            Ty::I64 => match op {
+                "<" | "=<" => {
+                    format!("({}.is_float && {}.f {} ({} as f64))", dc, dc, sop, oc)
+                }
+                _ => {
+                    format!("(!{}.is_float || {}.f {} ({} as f64))", dc, dc, sop, oc)
+                }
+            },
+            Ty::Atom => {
+                // Rank table: only an atom-involving ordering
+                // needs it (a number comparison never touches
+                // atoms, so it must not wait for atoms that only
+                // appear later in the module).
+                let ranks = self.atom_ranks()?;
+                let rank_of = |name: &str| -> Option<usize> {
+                    ranks.iter().find(|(n, _, _)| n == name).map(|(_, _, r)| *r)
+                };
+                let aname = match &other.statik {
+                    Some(Value::Atom(n)) => n.clone(),
+                    _ => {
+                        return Err(Refusal::new(
+                            "4012",
+                            "ordering comparison on dual return value needs a literal atom"
+                                .to_string(),
+                        ));
+                    }
+                };
+                let arank = match rank_of(&aname) {
+                    Some(r) => r,
+                    None => {
+                        return Err(Refusal::new(
+                            "4012",
+                            "ordering comparison on dual return value needs all module atoms assigned"
+                                .to_string(),
+                        ));
+                    }
+                };
+                let acode = ranks
+                    .iter()
+                    .find(|(n, _, _)| n == &aname)
+                    .map(|(_, c, _)| *c)
+                    .unwrap();
+                let below: Vec<i64> = ranks
+                    .iter()
+                    .filter(|(_, _, r)| *r < arank)
+                    .map(|(_, c, _)| *c)
+                    .collect();
+                let above: Vec<i64> = ranks
+                    .iter()
+                    .filter(|(_, _, r)| *r > arank)
+                    .map(|(_, c, _)| *c)
+                    .collect();
+                match op {
+                    "<" => Self::dual_atom_cmp(dc, &below, acode, true, false),
+                    "=<" => Self::dual_atom_cmp(dc, &below, acode, true, true),
+                    ">" => Self::dual_atom_cmp(dc, &above, acode, false, false),
+                    ">=" => Self::dual_atom_cmp(dc, &above, acode, false, true),
+                    _ => unreachable!(),
+                }
+            }
+            Ty::Struct(_) if is_dual(&other) => {
+                let ec = other.code.as_str();
+                let ranks = self.atom_ranks()?;
+                if ranks.len() > 8 {
+                    return Err(Refusal::new(
+                        "4012",
+                        "ordering comparison between dual return values needs at most 8 module atoms"
+                            .to_string(),
+                    ));
+                }
+                let mut lt_pairs: Vec<String> = Vec::new();
+                let mut gt_pairs: Vec<String> = Vec::new();
+                for (_, gc, gr) in &ranks {
+                    for (_, hc, hr) in &ranks {
+                        if gr < hr {
+                            lt_pairs.push(format!(
+                                "(({}.i == {}) && ({}.i == {}))",
+                                dc, gc, ec, hc
+                            ));
+                        }
+                        if gr > hr {
+                            gt_pairs.push(format!(
+                                "(({}.i == {}) && ({}.i == {}))",
+                                dc, gc, ec, hc
+                            ));
+                        }
+                    }
+                }
+                let lt = if lt_pairs.is_empty() {
+                    "false".to_string()
+                } else {
+                    format!("({})", lt_pairs.join(" || "))
+                };
+                let gt = if gt_pairs.is_empty() {
+                    "false".to_string()
+                } else {
+                    format!("({})", gt_pairs.join(" || "))
+                };
+                let atom_arm = match op {
+                    "<" => lt,
+                    "=<" => format!("((({}.i == {}.i)) || {})", dc, ec, lt),
+                    ">" => gt,
+                    ">=" => format!("((({}.i == {}.i)) || {})", dc, ec, gt),
+                    _ => unreachable!(),
+                };
+                match op {
+                    "<" => format!(
+                        "(({}.is_float && {}.is_float && {}.f < {}.f) || ({}.is_float && !{}.is_float) || (!{}.is_float && !{}.is_float && {}))",
+                        dc, ec, dc, ec, dc, ec, dc, ec, atom_arm
+                    ),
+                    "=<" => format!(
+                        "(({}.is_float && {}.is_float && {}.f <= {}.f) || ({}.is_float && !{}.is_float) || (!{}.is_float && !{}.is_float && {}))",
+                        dc, ec, dc, ec, dc, ec, dc, ec, atom_arm
+                    ),
+                    ">" => format!(
+                        "(({}.is_float && {}.is_float && {}.f > {}.f) || (!{}.is_float && {}.is_float) || (!{}.is_float && !{}.is_float && {}))",
+                        dc, ec, dc, ec, dc, ec, dc, ec, atom_arm
+                    ),
+                    ">=" => format!(
+                        "(({}.is_float && {}.is_float && {}.f >= {}.f) || (!{}.is_float && {}.is_float) || (!{}.is_float && !{}.is_float && {}))",
+                        dc, ec, dc, ec, dc, ec, dc, ec, atom_arm
+                    ),
+                    _ => unreachable!(),
+                }
+            }
+            _ => {
+                return Err(Refusal::new(
+                    "4012",
+                    "ordering comparison on dual return value not supported".to_string(),
+                ));
+            }
+        };
+        Ok(Val::new(Code::Str(format!("({})", ord)), Ty::Bool, None))
+    }
+
+    /// G27 (A): the Dual-vs-atom ordering formula. `codes` are the
+    /// atom codes on the matching side of `a` (alphabetically below
+    /// for </=<, above for >/>=); `float_first` selects the
+    /// float-form arm (a float form is less than any atom);
+    /// `with_eq` adds the `d.i == acode` equality for =</>=.
+    fn dual_atom_cmp(dc: &str, codes: &[i64], acode: i64, float_first: bool, with_eq: bool) -> String {
+        let mut terms: Vec<String> = Vec::new();
+        if with_eq {
+            terms.push(format!("({}.i == {})", dc, acode));
+        }
+        for c in codes {
+            terms.push(format!("({}.i == {})", dc, c));
+        }
+        let disj = terms.join(" || ");
+        if float_first {
+            if disj.is_empty() {
+                format!("({}.is_float)", dc)
+            } else {
+                format!("({}.is_float || {})", dc, disj)
+            }
+        } else if disj.is_empty() {
+            "false".to_string()
+        } else {
+            format!("(!{}.is_float && ({}))", dc, disj)
+        }
+    }
+
+    /// G27 (A): the rank table for an atom-involving Dual
+    /// ordering: alphabetical order of all module atoms with each
+    /// atom's assigned code. Refuses 4012 if any module atom has
+    /// no code assigned yet — the expansion over this table would
+    /// silently miss it. Only called from the Atom / Dual-vs-Dual
+    /// arms, so a number comparison never waits on atoms that
+    /// appear later in the module.
+    fn atom_ranks(&self) -> Result<Vec<(String, i64, usize)>, Refusal> {
+        let atoms = self.module_atoms();
+        let mut ranks: Vec<(String, i64, usize)> = Vec::new();
+        for (rank, name) in atoms.iter().enumerate() {
+            match self
+                .global_atoms
+                .iter()
+                .find(|(n, _)| n == name)
+                .map(|(_, c)| *c)
+            {
+                Some(c) => ranks.push((name.clone(), c, rank)),
+                None => {
+                    return Err(Refusal::new(
+                        "4012",
+                        "ordering comparison on dual return value needs all module atoms assigned"
+                            .to_string(),
+                    ));
+                }
+            }
+        }
+        Ok(ranks)
+    }
+
+    /// G27 (A): all atom literals in the module (excluding
+    /// true/false, which lower as Bool), sorted alphabetically.
+    /// Atom codes are assigned in first-encounter order, so code
+    /// order does not match Erlang atom order — ordering
+    /// comparisons use the alphabetical rank from this set
+    /// instead of raw codes. The set is complete: every atom value
+    /// a program can produce is a literal in the module AST, so a
+    /// rank expansion over this set covers every atom that can
+    /// flow into a Dual.
+    fn module_atoms(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for (_, clauses) in &self.module.funcs {
+            for cl in clauses {
+                for n in &cl.args {
+                    Self::collect_atoms(n, &mut out);
+                }
+                if let Some(g) = &cl.guard {
+                    for n in g {
+                        Self::collect_atoms(n, &mut out);
+                    }
+                }
+                for n in &cl.body {
+                    Self::collect_atoms(n, &mut out);
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
+    /// Collect atom literal names under `node` (via
+    /// node_children), excluding true/false.
+    fn collect_atoms(node: &Node, out: &mut Vec<String>) {
+        if let Node::Atom(name) = node {
+            if name != "true" && name != "false" && !out.contains(name) {
+                out.push(name.clone());
+            }
+        }
+        for child in node_children(node) {
+            Self::collect_atoms(&child, out);
+        }
+    }
+
+
+    /// G27 (B): whether a value is a Dual return triple (a call
+    /// result typed Struct(<Fn>Out)).
+    pub(crate) fn is_dual_out(&self, v: &Val) -> bool {
+        matches!(&v.ty, Ty::Struct(s) if self.dual_out_structs.iter().any(|n| n == s))
+    }
+
+    /// G27 (B): if `v` is a Dual return triple, emit the
+    /// statement-level float-form guard (`if !t.is_float {
+    /// panic(p); };`, panic code by the usual self.panic()
+    /// convention) and replace it with its .f slot (F64). A
+    /// non-Dual value is left untouched.
+    pub(crate) fn dual_arith_operand(&mut self, v: &mut Val, w: &mut Writer) {
+        if !self.is_dual_out(v) {
+            return;
+        }
+        let dc = v.code.as_str().to_string();
+        let p = self.panic();
+        w.w(&format!("if !{}.is_float {{ panic({}); }};", dc, p));
+        *v = Val::new(Code::Str(format!("({}.f)", dc)), Ty::F64, None);
+    }
+
 }

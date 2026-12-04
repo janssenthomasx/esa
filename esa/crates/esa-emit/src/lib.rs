@@ -89,6 +89,13 @@ pub struct Translator {
     /// a struct carrier — the comparison reads its fields instead
     /// of treating it as an ordinary struct.
     pub dual_out_structs: Vec<String>,
+    /// G27 (B): depth of lowering positions where a statement-level
+    /// guard must not be emitted because the value may never be
+    /// evaluated at runtime (the right operand of andalso/orelse,
+    /// lowered eagerly into the same statement block). While > 0,
+    /// an unguarded Dual arithmetic refuses 4011 instead of
+    /// emitting its float-form guard.
+    pub guard_unsafe: usize,
     /// G5 mailbox state (actor semantic completion gate).
     /// mb_servers: actor servers lowered with the mailbox model
     /// (multi-clause receive, after, exit/1 in body, or link/monitor
@@ -167,6 +174,7 @@ impl Translator {
             tmp_n: 0,
             funref_only: Vec::new(),
             dual_out_structs: Vec::new(),
+            guard_unsafe: 0,
             mb_servers: std::collections::HashSet::new(),
             mb_clients: std::collections::HashSet::new(),
             mb_caller_var: None,

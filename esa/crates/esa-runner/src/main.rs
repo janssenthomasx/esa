@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 mod cases;
+mod cases_early;
 use cases::{cases, Baseline, Case, REPO};
 
 const SA: &str = "/media/vdb/r3base-008e66ff/zig-out/bin/sa";

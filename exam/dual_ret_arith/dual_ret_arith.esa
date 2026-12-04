@@ -1,0 +1,29 @@
+-module(dual_ret_arith).
+-export([main/0]).
+%% G27 (B): arithmetic on an unguarded Dual return value (float
+%% form). The atom call site lives in force/0 so the trace types
+%% f's return Dual module-wide (verified by probe q_trace: the
+%% ordering refusal fires in main/0). All four operators share the
+%% single literal 1.5: BEAM's own compiler rejects a module whose
+%% Dual-typed call results span a float *range* (two distinct float
+%% literals in arithmetic uses trigger an internal consistency check
+%% on the float/union type), so one literal per module. Each
+%% operator gets its own helper returning the comparison (helpers
+%% cannot end in io:format: it lowers only in statement position).
+%% Float results are verified by @test; stdout prints booleans
+%% only because a runtime F64 ~p print hits the known base defect
+%% (UnknownRegister @sa_fmt_f64_shortest under the pinned plugin;
+%% same as a_temp) — see RESULT-gate27.md §3.
+f(X) when is_float(X) -> X;
+f(X) when is_atom(X) -> X.
+force() -> f(foo) == foo.
+padd() -> f(1.5) + 1 == 2.5.
+msub() -> f(1.5) - 0.5 == 1.0.
+mmul() -> f(1.5) * 3 == 4.5.
+ddiv() -> f(1.5) / 2 == 0.75.
+main() ->
+    io:format("~p~n", [force()]),
+    io:format("~p~n", [padd()]),
+    io:format("~p~n", [msub()]),
+    io:format("~p~n", [mmul()]),
+    io:format("~p~n", [ddiv()]).

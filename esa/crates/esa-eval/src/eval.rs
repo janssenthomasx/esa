@@ -444,8 +444,19 @@ impl Evaluator {
                         // their param types (4011 "no type for
                         // param"). Pairs with no binary keep the
                         // numeric path (and its failure) exactly.
+                        // G27: an atom on either side takes the
+                        // same term_cmp path (atoms order
+                        // alphabetically, number < atom) — without
+                        // it the trace aborts at the first atom
+                        // ordering and a Dual function called later
+                        // loses its float form, so the emitter
+                        // mistypes it as Atom and refuses 4011
+                        // "cannot coerce F64 to Atom" in its body
+                        // (census q_dual_ord_atom).
                         if matches!(&l, Value::Bytes(_))
                             || matches!(&r, Value::Bytes(_))
+                            || matches!(&l, Value::Atom(_))
+                            || matches!(&r, Value::Atom(_))
                         {
                             let ord = term_cmp(&l, &r);
                             match op.as_str() {
