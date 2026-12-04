@@ -1,0 +1,14 @@
+-module(list_nest_eq_bytes).
+-export([main/0]).
+%% G32: Bytes nested list equality (==, /=), static-length forms.
+f(A, B) -> [[A]] == [[B]].
+main() ->
+    io:format("~p~n", [[[<<"a">>]] == [[<<"a">>]]]),
+    io:format("~p~n", [[[<<"a">>]] == [[<<"b">>]]]),
+    io:format("~p~n", [[[<<"a">>, <<"b">>]] == [[<<"a">>, <<"b">>]]]),
+    io:format("~p~n", [[[<<"a">>]] == [[<<"a">>, <<"b">>]]]),
+    io:format("~p~n", [[[<<"a">>], [<<"b">>, <<"c">>]] == [[<<"a">>], [<<"b">>, <<"c">>]]]),
+    io:format("~p~n", [[[<<"a">>], [<<"b">>]] == [[<<"a">>], [<<"b">>, <<>>]]]),
+    io:format("~p~n", [[[<<"a">>]] /= [[<<"b">>]]]),
+    io:format("~p~n", [f(<<"a">>, <<"a">>)]),
+    io:format("~p~n", [f(<<"a">>, <<"b">>)]).

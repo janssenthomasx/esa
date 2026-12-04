@@ -84,7 +84,9 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_map_list_tuple_arg.esa -> ERLSA-4012
 - neg_map_arg_listuse.esa -> ERLSA-4012
 - neg_map_ret_mixed.esa -> ERLSA-4012
-- neg_list_eq_bytes_nested.esa -> ERLSA-4012
+- neg_nest_ord.esa -> ERLSA-4012
+- neg_nest_bytes_ord.esa -> ERLSA-4012
+- neg_nest_param.esa -> ERLSA-4012
 - neg_list_ord_atom.esa -> ERLSA-4012
 - neg_list_ord_nested.esa -> ERLSA-4012
 - neg_str_guard_ord.esa -> ERLSA-4012
@@ -521,7 +523,26 @@ Gate 30 notes (2026-12-04):
   file (refusal case; Erlang itself prints false).
 
 Gate 31 notes (2026-12-04):
-- neg_list_eq_bytes_nested: equality comparison on lists of Bytes lists
-  (`[[<<"a">>]] == [[<<"a">>]]`) -> 4012. Nested-list elements stay refused
-  (same boundary as G28). No native golden file (refusal case; Erlang
-  itself prints true).
+- neg_list_eq_bytes_nested RETIRED (G32): equality comparison on lists
+  of Bytes lists is now implemented (see positive cases
+  list_nest_eq_bytes, list_nest_exact). The refusal file is deleted
+  and the entry line above is removed. No native golden file (it is a
+  positive now; Erlang itself prints true).
+
+Gate 32 notes (2026-12-04):
+- neg_nest_ord: ordering comparison on nested lists (`[[1]] < [[2]]`)
+  -> 4012. Nested ordering is left for a later gate (muse #32367);
+  only nested equality lands in G32. No native golden file
+  (refusal case; Erlang itself prints true).
+- neg_nest_bytes_ord: ordering comparison on nested Bytes lists
+  (`[[<<"a">>]] < [[<<"b">>]]`) -> 4012. Same boundary as
+  neg_nest_ord. No native golden file (refusal case; Erlang itself
+  prints true).
+- neg_nest_param: equality comparison on nested lists passed directly
+  as parameters (`f(X, Y) -> [[X]] == [[Y]]` called with lists) ->
+  4012. The inner runtime lengths are not available at the
+  comparison site (muse #32393: Ty n and physical len are not the
+  logical inner length; the general fix threads inner lengths
+  through the Pair representation). Only static-length forms
+  (literals and [A] forms) land in G32. No native golden file
+  (refusal case; Erlang itself prints false, true).

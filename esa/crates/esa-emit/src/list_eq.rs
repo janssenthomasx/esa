@@ -16,6 +16,7 @@
 //! coerce, atoms compare by code, Bytes go through bytes_eq).
 //! Anything else on a list operand still refuses 4012 with the
 //! pre-G28 message.
+use crate::nest_shape::{NestShape, nest_shape};
 use crate::{Translator, Writer};
 use esa_ast::{Code, Refusal, Ty, Val};
 
@@ -128,6 +129,12 @@ impl Translator {
         re: &Ty,
         w: &mut Writer,
     ) -> Result<Val, Refusal> {
+        // G32: nested-list elements take the recursive
+        // static-length path (muse #32393); anything else falls
+        // through to the flat element-wise loop below.
+        if matches!(le, Ty::List(..)) || matches!(re, Ty::List(..)) {
+            return self.lower_list_nest(false, op == "/=", l, r, le, re, w);
+        }
         let (arr_l, len_l) = match &l.code {
             Code::Pair(a, ln) => (a.clone(), ln.clone()),
             _ => return Err(list_refusal()),
@@ -356,6 +363,12 @@ impl Translator {
             let c = op == "=/=";
             return Ok(Val::new(Code::Str(c.to_string()), Ty::Bool, None));
         }
+        // G32: nested-list elements take the recursive
+        // static-length path (muse #32393); anything else falls
+        // through to the exact element-wise loop below.
+        if matches!(le, Ty::List(..)) || matches!(re, Ty::List(..)) {
+            return self.lower_list_nest(true, op == "=/=", l, r, le, re, w);
+        }
         let (arr_l, len_l) = match &l.code {
             Code::Pair(a, ln) => (a.clone(), ln.clone()),
             _ => return Err(list_refusal()),
@@ -483,5 +496,150 @@ impl Translator {
             return Ok("false".to_string());
         }
         Err(list_refusal())
+    }
+
+    /// G32: lower `==` / `/=` / `=:=` / `=/=` on two nested lists
+    /// (muse #32393: static-length forms only). The shapes carry
+    /// the true inner lengths; the comparison is fully unrolled
+    /// (no runtime length to loop over). A refused shape emits
+    /// nothing -- the shapes are derived before any statement.
+    fn lower_list_nest(
+        &mut self,
+        exact: bool,
+        negate: bool,
+        l: &Val,
+        r: &Val,
+        le: &Ty,
+        re: &Ty,
+        w: &mut Writer,
+    ) -> Result<Val, Refusal> {
+        // List against a non-list element type: fold by Erlang
+        // term order (a list outranks every non-list element).
+        if !matches!(le, Ty::List(..)) || !matches!(re, Ty::List(..)) {
+            let c = negate;
+            return Ok(Val::new(Code::Str(c.to_string()), Ty::Bool, None));
+        }
+        let sl = nest_shape(l)?;
+        let sr = nest_shape(r)?;
+        let (arr_l, len_l) = match &l.code {
+            Code::Pair(a, ln) => (a.clone(), ln.clone()),
+            _ => return Err(list_refusal()),
+        };
+        let (arr_r, len_r) = match &r.code {
+            Code::Pair(a, ln) => (a.clone(), ln.clone()),
+            _ => return Err(list_refusal()),
+        };
+        let arr_l = self.materialize(&arr_l, w);
+        let arr_r = self.materialize(&arr_r, w);
+        let len_l = self.materialize(&len_l, w);
+        let len_r = self.materialize(&len_r, w);
+        let res = self.tmp();
+        w.w(&format!("let {} = ({} == {});", res, len_l, len_r));
+        self.emit_nest_cmp(exact, &arr_l, &arr_r, le, re, &sl, &sr, &res, w)?;
+        let code = if negate {
+            format!("(!{})", res)
+        } else {
+            res
+        };
+        Ok(Val::new(Code::Str(code), Ty::Bool, None))
+    }
+
+    /// G32: emit the recursive comparison of two nested lists
+    /// whose shapes (true lengths) are known statically. `res`
+    /// holds equality-so-far. Every block that indexes is
+    /// guarded by `if (res)`, so an out-of-range index is never
+    /// evaluated once the answer is already false. Fully
+    /// unrolled: with static shapes there is no runtime length
+    /// to loop over.
+    fn emit_nest_cmp(
+        &mut self,
+        exact: bool,
+        lc: &str,
+        rc: &str,
+        le: &Ty,
+        re: &Ty,
+        sl: &NestShape,
+        sr: &NestShape,
+        res: &str,
+        w: &mut Writer,
+    ) -> Result<(), Refusal> {
+        let (llen, lelems) = match sl {
+            NestShape::List { len, elems } => (*len, elems),
+            NestShape::Scalar => return Err(list_refusal()),
+        };
+        let (rlen, relems) = match sr {
+            NestShape::List { len, elems } => (*len, elems),
+            NestShape::Scalar => return Err(list_refusal()),
+        };
+        // Exact equality folds provably unequal element types
+        // (number vs atom, I64 vs F64) at every level.
+        if exact {
+            let num_atom = (matches!(le, Ty::I64 | Ty::F64) && re == &Ty::Atom)
+                || (le == &Ty::Atom && matches!(re, Ty::I64 | Ty::F64));
+            let num_mixed = matches!(le, Ty::I64 | Ty::F64)
+                && matches!(re, Ty::I64 | Ty::F64)
+                && le != re;
+            if num_atom || num_mixed {
+                w.w(&format!("{} = false;", res));
+                return Ok(());
+            }
+        }
+        w.open(&format!("if ({})", res));
+        w.w(&format!("{} = ({} == {});", res, llen, rlen));
+        w.close();
+        for k in 0..llen {
+            if k >= rlen {
+                continue;
+            }
+            let lck = format!("{}[{}]", lc, k);
+            let rck = format!("{}[{}]", rc, k);
+            self.emit_nest_elem(exact, &lck, &rck, le, re, &lelems[k], &relems[k], res, w)?;
+        }
+        Ok(())
+    }
+
+    /// G32: one element-pair step of a nested comparison.
+    /// Scalar pairs use the flat element arms; list pairs
+    /// recurse; a list against a non-list folds false by term
+    /// order (the final negation, if any, is applied by the
+    /// caller). The scalar step is guarded: it indexes.
+    fn emit_nest_elem(
+        &mut self,
+        exact: bool,
+        lc: &str,
+        rc: &str,
+        le: &Ty,
+        re: &Ty,
+        sl: &NestShape,
+        sr: &NestShape,
+        res: &str,
+        w: &mut Writer,
+    ) -> Result<(), Refusal> {
+        match (sl, sr) {
+            (NestShape::Scalar, NestShape::Scalar) => {
+                let cmp = if exact {
+                    self.list_elem_exact(le, re, lc, rc)?
+                } else {
+                    self.list_elem_cmp(le, re, lc, rc)?
+                };
+                w.open(&format!("if ({})", res));
+                w.w(&format!("{} = {};", res, cmp));
+                w.close();
+                Ok(())
+            }
+            (NestShape::List { .. }, NestShape::List { .. }) => {
+                let (ile, ire) = match (le, re) {
+                    (Ty::List(a, _), Ty::List(b, _)) => ((**a).clone(), (**b).clone()),
+                    _ => return Err(list_refusal()),
+                };
+                self.emit_nest_cmp(exact, lc, rc, &ile, &ire, sl, sr, res, w)
+            }
+            // List against a non-list element: never equal.
+            // A constant assignment indexes nothing, so no guard.
+            _ => {
+                w.w(&format!("{} = false;", res));
+                Ok(())
+            }
+        }
     }
 }

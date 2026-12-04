@@ -1,0 +1,7 @@
+-module(neg_nest_ord).
+-export([main/0]).
+
+%% G32: ordering comparison on nested lists (4012).
+%% Nested ordering is left for a later gate (muse #32367).
+main() ->
+    io:format("~p~n", [[[1]] < [[2]]]).

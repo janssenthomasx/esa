@@ -450,7 +450,8 @@ pub fn cases() -> Vec<Case> {
     // G31: +2 (156 -> 158). Bytes-element list equality (list_eq_bytes,
     // list_eq_bytes_rt). DEF-BYTES-ARR (plugin 87b451bc) unblocked the
     // G28-pending case; nested Bytes lists stay refused 4012 (see
-    // neg_list_eq_bytes_nested). All Rust baselines.
+    // neg_list_eq_bytes_nested; retired in G32, see
+    // list_nest_eq_bytes). All Rust baselines.
     for n in ["list_eq_bytes", "list_eq_bytes_rt"] {
         v.push(Case {
             name: n,
@@ -459,6 +460,20 @@ pub fn cases() -> Vec<Case> {
             gen_dir: format!("{}/exam/{}/gen", REPO, n),
             baseline: Baseline::Rust,
         });
+    // G32: +3 (158 -> 161). Nested list equality (list_nest_eq,
+    // list_nest_eq_bytes, list_nest_exact). Static-length forms only
+    // (muse #32393); mk/param/var direct forms stay refused 4012
+    // (see neg_nest_param). Nested ordering stays refused (see
+    // neg_nest_ord, neg_nest_bytes_ord). All Rust baselines.
+    for n in ["list_nest_eq", "list_nest_eq_bytes", "list_nest_exact"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     }
     v
 }

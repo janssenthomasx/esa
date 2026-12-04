@@ -1,0 +1,7 @@
+-module(neg_nest_bytes_ord).
+-export([main/0]).
+
+%% G32: ordering comparison on nested Bytes lists (4012).
+%% Nested ordering is left for a later gate (muse #32367).
+main() ->
+    io:format("~p~n", [[[<<"a">>]] < [[<<"b">>]]]).

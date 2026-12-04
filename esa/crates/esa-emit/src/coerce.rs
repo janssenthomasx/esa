@@ -45,6 +45,9 @@ impl Translator {
         if val.ty == Ty::I64 && *to_type == Ty::Atom {
             return Ok(Val::new(val.code.clone(), Ty::Atom, val.statik.clone()));
         }
+        if let (Ty::List(ea, _), Ty::List(eb, nb)) = (&val.ty, to_type) {
+            return self.coerce_list(val, ea, eb, *nb, to_type);
+        }
         Err(Refusal::new(
             "4011",
             format!("cannot coerce {:?} to {:?}", val.ty, to_type),
@@ -62,5 +65,179 @@ impl Translator {
             parts.push(crate::expr::elem_code(&e)?);
         }
         Ok(parts)
+    }
+
+    /// G32: coerce a list value to another list type. Only array
+    /// literals can be re-rendered (padded with zeros up to the
+    /// target capacity); a non-literal with a differing element
+    /// type or capacity stays 4011 -- element-wise coercion needs
+    /// a copy loop, which coerce cannot emit (it has no Writer).
+    /// Element types coerce recursively, so nested literals pad
+    /// at every level. The static value is preserved: padding
+    /// only changes the rendered code, never the logical value
+    /// (the Pair length string keeps the true length).
+    fn coerce_list(
+        &self,
+        val: &Val,
+        ea: &Ty,
+        eb: &Ty,
+        nb: usize,
+        to_type: &Ty,
+    ) -> Result<Val, Refusal> {
+        let refusal = || {
+            Refusal::new(
+                "4011",
+                format!("cannot coerce {:?} to {:?}", val.ty, to_type),
+            )
+        };
+        let (arr, len_s) = match &val.code {
+            crate::Code::Pair(a, ln) => (a.clone(), Some(ln.clone())),
+            crate::Code::Str(s) => (s.clone(), None),
+            _ => return Err(refusal()),
+        };
+        let inner = match strip_array_literal(&arr) {
+            Some(s) => s,
+            None => return Err(refusal()),
+        };
+        let parts = split_top_level(inner);
+        if parts.len() > nb {
+            return Err(refusal());
+        }
+        let mut out: Vec<String> = Vec::new();
+        for p in &parts {
+            let ev = Val::new(crate::Code::Str(p.clone()), ea.clone(), None);
+            let cv = self.coerce(&ev, eb)?;
+            out.push(crate::expr::elem_code(&cv)?);
+        }
+        for _ in parts.len()..nb {
+            out.push(zero_code(eb)?);
+        }
+        let arr = format!("[{}]", out.join(", "));
+        let code = match len_s {
+            Some(ln) => crate::Code::Pair(arr, ln),
+            None => crate::Code::Str(arr),
+        };
+        Ok(Val::new(code, to_type.clone(), val.statik.clone()))
+    }
+}
+
+/// G32: split an array-literal body on top-level commas.
+/// Tracks (), [], {} depth and double-quoted strings, so nested
+/// literals and calls stay whole.
+pub(crate) fn split_top_level(s: &str) -> Vec<String> {
+    let mut parts: Vec<String> = Vec::new();
+    let mut depth = 0i32;
+    let mut in_str = false;
+    let mut esc = false;
+    let mut cur = String::new();
+    for c in s.chars() {
+        if in_str {
+            cur.push(c);
+            if esc {
+                esc = false;
+            } else if c == '\\' {
+                esc = true;
+            } else if c == '"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match c {
+            '"' => {
+                in_str = true;
+                cur.push(c);
+            }
+            '(' | '[' | '{' => {
+                depth += 1;
+                cur.push(c);
+            }
+            ')' | ']' | '}' => {
+                depth -= 1;
+                cur.push(c);
+            }
+            ',' if depth == 0 => {
+                parts.push(cur.trim().to_string());
+                cur.clear();
+            }
+            _ => cur.push(c),
+        }
+    }
+    if !cur.trim().is_empty() {
+        parts.push(cur.trim().to_string());
+    }
+    parts
+}
+
+/// G32: strip the outer brackets of an array-literal code string.
+/// Returns None when the code is not a literal (a path, a temp, a
+/// call, or an expression such as `[1] ++ [2]`) -- the caller then
+/// refuses loudly instead of guessing. The bracket matching the
+/// opening one must be the last character.
+pub(crate) fn strip_array_literal(code: &str) -> Option<&str> {
+    let t = code.trim();
+    if !t.starts_with('[') {
+        return None;
+    }
+    let mut depth = 0i32;
+    let mut in_str = false;
+    let mut esc = false;
+    for (i, c) in t.char_indices() {
+        if in_str {
+            if esc {
+                esc = false;
+            } else if c == '\\' {
+                esc = true;
+            } else if c == '"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match c {
+            '"' => in_str = true,
+            '[' => depth += 1,
+            ']' => {
+                depth -= 1;
+                if depth == 0 {
+                    return if i == t.len() - 1 {
+                        Some(&t[1..t.len() - 1])
+                    } else {
+                        None
+                    };
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// G32: the zero (dead-slot) literal for a type, used to pad a
+/// list literal up to its joined capacity. The padded slots are
+/// never read (lengths stay true), so the value only has to be
+/// well-typed. Bytes pads with `bytes_new()` (the mk precedent in
+/// list_eq_bytes.sla); a List pads with a zero list of the same
+/// shape.
+fn zero_code(ty: &Ty) -> Result<String, Refusal> {
+    match ty {
+        Ty::I64 => Ok("0".to_string()),
+        Ty::F64 => Ok("0.0".to_string()),
+        Ty::Bool => Ok("false".to_string()),
+        Ty::Atom => Ok("0".to_string()),
+        Ty::Bytes => Ok("bytes_new()".to_string()),
+        Ty::List(inner, n) => {
+            if *n == 0 {
+                return Err(Refusal::new(
+                    "4011",
+                    "cannot pad a zero-capacity list".to_string(),
+                ));
+            }
+            let z = zero_code(inner)?;
+            let parts = vec![z; *n];
+            Ok(format!("[{}]", parts.join(", ")))
+        }
+        _ => Err(Refusal::new(
+            "4011",
+            format!("no zero literal for {:?}", ty),
+        )),
     }
 }
