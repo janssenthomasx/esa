@@ -1,6 +1,10 @@
 //! esa CLI: translate one Erlang source file to SLA.
 //! Mirrors Python translator/erl2sla.py emit() + main().
 //!
+//! The CLI never compiles: it only emits .sa and uses no cache. Per the
+//! no-cache contract §4.2, receiving --no-cache is therefore a loud
+//! refusal (rc=1, error line + usage), never silently ignored.
+//!
 //! The whole run executes on a dedicated big-stack thread (G11
 //! Item 4): lowering evaluates main/0 on the calling thread too
 //! (@test replay, static tails), and deep-recursion programs
@@ -44,6 +48,16 @@ fn main() {
 
 fn real_main() -> i32 {
     let argv: Vec<String> = env::args().collect();
+    // No-cache contract §4.2: --no-cache only applies to commands that
+    // compile; esa-cli only emits .sa and uses no cache. Refuse loudly
+    // (rc=1) with the template wording, then print this command's help.
+    // Checked before argv[1] is treated as a source file, so the flag is
+    // refused in any position, never mistaken for a filename.
+    if argv[1..].iter().any(|a| a == "--no-cache") {
+        eprintln!("Error: --no-cache only applies to commands that compile; esa-cli only emits .sa and uses no cache");
+        eprintln!("usage: esa <file.esa> [-o <file.sla>]");
+        return 1;
+    }
     if argv.len() < 2 {
         eprintln!("usage: esa <file.esa> [-o <file.sla>]");
         return 1;

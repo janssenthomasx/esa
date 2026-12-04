@@ -10,8 +10,14 @@
 //! against the native Erlang golden (with the G1 f64 and G4 binary
 //! normalisations).
 //!
-//! Usage: esa-check [exam|neg] [case ...]
+//! Usage: esa-check [exam|neg] [case ...] [--no-cache]
 //!   default: both exam and neg, all cases.
+//!   --no-cache (no-cache contract §3 rule 1): forward to every `sa`
+//!   compile call in exam mode — `sa sla test --no-cache <file>` and
+//!   `sa build-exe --no-incremental <file> -o <exe>` (the host does not
+//!   recognise --no-cache, so the spelling is translated, never passed
+//!   through verbatim). In neg mode there are no `sa` calls, so the flag
+//!   is accepted but has nothing to forward to.
 //! Env: ESA_BIN (default: /media/vdb/erlsa/esa/target/debug/esa),
 //!      SA (default: /media/vdb/r3base-008e66ff/zig-out/bin/sa).
 use std::env;
@@ -170,7 +176,7 @@ fn first_diff(a: &str, b: &str) -> String {
     }
 }
 
-fn check_case(c: &Case) -> (bool, String) {
+fn check_case(c: &Case, no_cache: bool) -> (bool, String) {
     let gen_dir = PathBuf::from(&c.gen_dir);
     if let Err(e) = fs::create_dir_all(&gen_dir) {
         return (false, format!("cannot create gen dir: {}", e));
@@ -223,12 +229,15 @@ fn check_case(c: &Case) -> (bool, String) {
         );
     }
     let sa = sa_bin();
-    let (rc, out) = run(
-        &sa,
-        &["sla", "test", sla.to_str().unwrap()],
-        Some(SLA_DIR),
-        true,
-    );
+    // No-cache contract §3 rule 1: --no-cache is forwarded to `sa sla
+    // test` verbatim; the host build-exe call gets the host spelling
+    // --no-incremental instead (the host rejects --no-cache).
+    let test_args: Vec<&str> = if no_cache {
+        vec!["sla", "test", "--no-cache", sla.to_str().unwrap()]
+    } else {
+        vec!["sla", "test", sla.to_str().unwrap()]
+    };
+    let (rc, out) = run(&sa, &test_args, Some(SLA_DIR), true);
     if rc != 0 {
         return (
             false,
@@ -236,12 +245,18 @@ fn check_case(c: &Case) -> (bool, String) {
         );
     }
     let exe = gen_dir.join("main");
-    let (rc, out) = run(
-        &sa,
-        &["build-exe", sla.to_str().unwrap(), "-o", exe.to_str().unwrap()],
-        Some(SLA_DIR),
-        true,
-    );
+    let build_args: Vec<&str> = if no_cache {
+        vec![
+            "build-exe",
+            "--no-incremental",
+            sla.to_str().unwrap(),
+            "-o",
+            exe.to_str().unwrap(),
+        ]
+    } else {
+        vec!["build-exe", sla.to_str().unwrap(), "-o", exe.to_str().unwrap()]
+    };
+    let (rc, out) = run(&sa, &build_args, Some(SLA_DIR), true);
     if rc != 0 {
         return (
             false,
@@ -374,9 +389,12 @@ fn main() {
     let argv: Vec<String> = env::args().collect();
     let mut mode = "all";
     let mut names: Vec<String> = Vec::new();
+    let mut no_cache = false;
     for a in &argv[1..] {
         if a == "exam" || a == "neg" || a == "all" {
             mode = a.as_str();
+        } else if a == "--no-cache" {
+            no_cache = true;
         } else {
             names.push(a.clone());
         }
@@ -390,7 +408,7 @@ fn main() {
             all.iter().filter(|c| names.contains(&c.name.to_string())).collect()
         };
         for c in &selected {
-            let (ok, msg) = check_case(c);
+            let (ok, msg) = check_case(c, no_cache);
             println!("{:<12} {}  {}", c.name, if ok { "PASS" } else { "FAIL" }, msg);
             if !ok {
                 bad.push(c.name.to_string());
