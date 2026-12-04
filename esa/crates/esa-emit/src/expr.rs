@@ -53,7 +53,7 @@ pub(crate) fn py_str_value(v: &Value) -> String {
 /// emitter (e.g. ["a", "b"] and [[1, 2], [3, 4]] crashed with
 /// "Val.code is not a plain string"). A byte-slice element has no
 /// inline form and is refused loudly.
-fn elem_code(e: &Val) -> Result<String, Refusal> {
+pub(crate) fn elem_code(e: &Val) -> Result<String, Refusal> {
     match &e.code {
         Code::Str(s) => Ok(s.clone()),
         Code::Pair(arr, _) => Ok(arr.clone()),
@@ -393,10 +393,9 @@ impl Translator {
         }
         // G19 (Item 6): Pair-coded elements render as their array
         // literal (see elem_code); as_str() on them panicked.
-        let mut parts: Vec<String> = Vec::new();
-        for e in &elems {
-            parts.push(elem_code(e)?);
-        }
+        // G29: elements are coerced to the joined type (see
+        // coerce::list_elem_codes); [1, 2.5] joins to F64.
+        let parts = self.list_elem_codes(&elems, &et)?;
         let arr = format!("[{}]", parts.join(", "));
         // D2 (G8): pad a list literal passed to a list parameter up
         // to the wanted size (build-exe requires the array argument

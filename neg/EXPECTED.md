@@ -84,6 +84,9 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_map_list_tuple_arg.esa -> ERLSA-4012
 - neg_map_arg_listuse.esa -> ERLSA-4012
 - neg_map_ret_mixed.esa -> ERLSA-4012
+- neg_list_ord_atom.esa -> ERLSA-4012
+- neg_list_ord_nested.esa -> ERLSA-4012
+- neg_list_exact.esa -> ERLSA-4012
 
 Gate 14 notes (2026-12-02):
 - neg_recv_bind REPURPOSED (same code 4011): the old shape (a
@@ -479,3 +482,18 @@ Gate 28 notes (2026-12-04):
   is removed. No native golden file (it is a positive now; Erlang
   itself prints true, false, true, true, false, false for list_eq
   and true, true, false, true for list_eq_rt).
+
+Gate 29 notes (2026-12-04):
+- neg_list_ord_atom: ordering comparison on lists of atoms
+  (`[foo] < [bar]`) -> 4012. Atom codes are first-appearance order,
+  not alphabetical (G27); runtime list elements carry only codes, so
+  atom ordering cannot be emitted correctly. No native golden file
+  (refusal case; Erlang itself prints true).
+- neg_list_ord_nested: ordering comparison on lists of lists
+  (`[[1]] < [[2]]`) -> 4012. Nested-list elements stay refused
+  (same boundary as G28 list equality). No native golden file
+  (refusal case; Erlang itself prints true).
+- neg_list_exact: exact equality (`=:=`) on lists
+  (`[1, 2] =:= [1, 2]`) -> 4012. Only == / /= lower element-wise
+  (G28/G29). No native golden file (refusal case; Erlang itself
+  prints true).

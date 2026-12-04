@@ -50,4 +50,17 @@ impl Translator {
             format!("cannot coerce {:?} to {:?}", val.ty, to_type),
         ))
     }
+
+    /// Render list-literal elements, coercing each to the joined
+    /// element type (G29: [1, 2.5] joins to F64; rendering the int
+    /// element as "1" makes sa reject the array literal as mixed
+    /// element tags). No-op when types already match.
+    pub fn list_elem_codes(&self, elems: &[Val], et: &Ty) -> Result<Vec<String>, Refusal> {
+        let mut parts: Vec<String> = Vec::new();
+        for e in elems {
+            let e = self.coerce(e, et)?;
+            parts.push(crate::expr::elem_code(&e)?);
+        }
+        Ok(parts)
+    }
 }

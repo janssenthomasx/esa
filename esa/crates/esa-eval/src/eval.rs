@@ -453,10 +453,18 @@ impl Evaluator {
                         // mistypes it as Atom and refuses 4011
                         // "cannot coerce F64 to Atom" in its body
                         // (census q_dual_ord_atom).
+                        // G29: a list on either side takes the same
+                        // term_cmp path (lists order lexicographically
+                        // per Erlang; see maps::list_cmp) — without
+                        // it the trace aborts at the first list
+                        // ordering and helpers called later lose their
+                        // param types (4011 "no type for param").
                         if matches!(&l, Value::Bytes(_))
                             || matches!(&r, Value::Bytes(_))
                             || matches!(&l, Value::Atom(_))
                             || matches!(&r, Value::Atom(_))
+                            || matches!(&l, Value::List(_))
+                            || matches!(&r, Value::List(_))
                         {
                             let ord = term_cmp(&l, &r);
                             match op.as_str() {

@@ -1,4 +1,5 @@
 //! G28: element-wise list equality (==, /=).
+//! G29: lexicographic list ordering (<, =<, >, >=).
 //!
 //! A list value is `Code::Pair(arr, len)` with `Ty::List(elem, _)`.
 //! The runtime length is the Pair's len expression — the Ty's `n` is
@@ -7,6 +8,10 @@
 //! check plus a while loop comparing elements pairwise (the while
 //! form `while res && i < len` is verified by /home/ctyun/g28-probe/
 //! t15.sla: BUILD_RC=0, exe prints false for [1,2,3] vs [1,2,4]).
+//! Ordering lowers to a three-way `ord` (-1/0/1) walk: the while
+//! form `while ord == 0 && i < min_len` with if-statement element
+//! steps and a post-loop prefix fixup is verified by
+//! /home/ctyun/g29-probe/t03.sla (BUILD_RC=0, exe prints -1/1/-1).
 //! The element comparison mirrors the scalar arm in expr.rs (numbers
 //! coerce, atoms compare by code, Bytes go through bytes_eq).
 //! Anything else on a list operand still refuses 4012 with the
@@ -24,10 +29,21 @@ fn list_refusal() -> Refusal {
     )
 }
 
+/// Refusal for list ordering shapes G29 does not lower (atom
+/// elements, nested-list elements, anything outside the element
+/// gate). Same code 4012, message names ordering.
+fn list_ord_refusal() -> Refusal {
+    Refusal::new(
+        "4012",
+        "ordering comparison on lists not supported".to_string(),
+    )
+}
+
 impl Translator {
     /// Lower a comparison in which at least one operand is a list
-    /// (Code::Pair) or a byte slice (Code::Slice). Only `==` and `/=`
-    /// on two lists are implemented; a list against a concrete
+    /// (Code::Pair) or a byte slice (Code::Slice). `==` and `/=` on
+    /// two lists are element-wise (G28); `<`, `=<`, `>` and `>=` on
+    /// two lists are lexicographic (G29); a list against a concrete
     /// non-list folds by Erlang term order; every other shape
     /// refuses 4012.
     pub fn lower_list_comparison(
@@ -41,18 +57,22 @@ impl Translator {
         let rt = r.ty.clone();
         let l_pair = matches!(l.code, Code::Pair(..));
         let r_pair = matches!(r.code, Code::Pair(..));
-        // Both lists: element-wise == / /=.
+        // Both lists: element-wise == / /= (G28) or lexicographic
+        // ordering (G29).
         if l_pair && r_pair {
-            if !matches!(op, "==" | "/=") {
-                return Err(list_refusal());
-            }
             let (le, re) = match (&lt, &rt) {
                 (Ty::List(le, _), Ty::List(re, _)) => {
                     (le.as_ref().clone(), re.as_ref().clone())
                 }
                 _ => return Err(list_refusal()),
             };
-            return self.lower_list_eq(op, &l, &r, &le, &re, w);
+            return match op {
+                "==" | "/=" => self.lower_list_eq(op, &l, &r, &le, &re, w),
+                "<" | "=<" | "<=" | ">" | ">=" => {
+                    self.lower_list_ord(op, &l, &r, &le, &re, w)
+                }
+                _ => Err(list_refusal()),
+            };
         }
         // One list against a concrete non-list: fold by Erlang term
         // order. A list is never equal to a number, atom, tuple,
@@ -72,9 +92,16 @@ impl Translator {
                     | Ty::Struct(..)
                     | Ty::Res
             ) {
+                // The list outranks every concrete non-list type
+                // that reaches this arm (number < atom < ... < tuple
+                // < map < nil < list), so list-vs-other ordering is
+                // constant once the side is known.
+                let list_left = l_pair;
                 let c = match op {
                     "==" | "=:= " | "=:=" => false,
                     "/=" | "=/=" => true,
+                    "<" | "=<" | "<=" => !list_left,
+                    ">" | ">=" => list_left,
                     _ => return Err(list_refusal()),
                 };
                 return Ok(Val::new(
@@ -133,6 +160,169 @@ impl Translator {
             res
         };
         Ok(Val::new(Code::Str(code), Ty::Bool, None))
+    }
+
+    /// Emit the three-way walk for `<`, `=<`, `>` and `>=` on two
+    /// lists (Erlang lexicographic order). Returns a bool
+    /// expression over the `ord` temp (-1/0/1). The element-type
+    /// gate runs first so refused shapes emit nothing.
+    fn lower_list_ord(
+        &mut self,
+        op: &str,
+        l: &Val,
+        r: &Val,
+        le: &Ty,
+        re: &Ty,
+        w: &mut Writer,
+    ) -> Result<Val, Refusal> {
+        // Element gate (PLAN §2, muse #31577): numbers, bools and
+        // Bytes lower; number-vs-atom folds by term order; atoms,
+        // nested lists and anything else refuse 4012 loudly.
+        // Atom codes are first-appearance order, not alphabetical
+        // (G27), and runtime list elements carry only codes — there
+        // is no runtime code->rank table, so atom ordering cannot
+        // be emitted correctly.
+        let num_pair = matches!(le, Ty::I64 | Ty::F64) && matches!(re, Ty::I64 | Ty::F64);
+        let bool_pair = le == &Ty::Bool && re == &Ty::Bool;
+        let bytes_pair = le == &Ty::Bytes && re == &Ty::Bytes;
+        let num_atom = (matches!(le, Ty::I64 | Ty::F64) && re == &Ty::Atom)
+            || (le == &Ty::Atom && matches!(re, Ty::I64 | Ty::F64));
+        if !(num_pair || bool_pair || bytes_pair || num_atom) {
+            return Err(list_ord_refusal());
+        }
+        let (arr_l, len_l) = match &l.code {
+            Code::Pair(a, ln) => (a.clone(), ln.clone()),
+            _ => return Err(list_ord_refusal()),
+        };
+        let (arr_r, len_r) = match &r.code {
+            Code::Pair(a, ln) => (a.clone(), ln.clone()),
+            _ => return Err(list_ord_refusal()),
+        };
+        let arr_l = self.materialize(&arr_l, w);
+        let arr_r = self.materialize(&arr_r, w);
+        let len_l = self.materialize(&len_l, w);
+        let len_r = self.materialize(&len_r, w);
+        let ord = self.tmp();
+        w.w(&format!("let {} = 0;", ord));
+        let idx = self.tmp();
+        w.w(&format!("let {} = 0;", idx));
+        // min_len via an if-statement (the while condition then
+        // keeps the t01-proven single-&& shape).
+        let min_len = self.tmp();
+        w.w(&format!("let {} = {};", min_len, len_l));
+        w.open(&format!("if {} < {}", len_r, len_l));
+        w.w(&format!("{} = {};", min_len, len_r));
+        w.close();
+        w.open(&format!(
+            "while {} == 0 && {} < {}",
+            ord, idx, min_len
+        ));
+        self.list_elem_ord(
+            le,
+            re,
+            &format!("{}[{}]", arr_l, idx),
+            &format!("{}[{}]", arr_r, idx),
+            &ord,
+            w,
+        )?;
+        w.w(&format!("{} = {} + 1;", idx, idx));
+        w.close_nosemi();
+        // Prefix rule: if the loop ran out on the shorter list, the
+        // shorter list is smaller; equal lengths with no differing
+        // element leave ord at 0.
+        w.open(&format!("if {} == 0", ord));
+        w.open(&format!("if {} < {}", len_l, len_r));
+        w.w(&format!("{} = -1;", ord));
+        w.close();
+        w.open(&format!("if {} > {}", len_l, len_r));
+        w.w(&format!("{} = 1;", ord));
+        w.close();
+        w.close();
+        let code = match op {
+            "<" => format!("({} < 0)", ord),
+            "=<" | "<=" => format!("({} <= 0)", ord),
+            ">" => format!("({} > 0)", ord),
+            ">=" => format!("({} >= 0)", ord),
+            _ => return Err(list_refusal()),
+        };
+        Ok(Val::new(Code::Str(code), Ty::Bool, None))
+    }
+
+    /// One element-pair three-way step: emit if-statements that set
+    /// `ord` to -1/1 on the first differing element, and leave it
+    /// at 0 while elements compare equal. The caller guarantees the
+    /// element-type gate already passed.
+    fn list_elem_ord(
+        &self,
+        le: &Ty,
+        re: &Ty,
+        lc: &str,
+        rc: &str,
+        ord: &str,
+        w: &mut Writer,
+    ) -> Result<(), Refusal> {
+        // Both numbers: coerce to the common type, then < / >.
+        if matches!(le, Ty::I64 | Ty::F64) && matches!(re, Ty::I64 | Ty::F64) {
+            let t = if le == &Ty::F64 || re == &Ty::F64 {
+                Ty::F64
+            } else {
+                Ty::I64
+            };
+            let lv = Val::new(Code::Str(lc.to_string()), le.clone(), None);
+            let rv = Val::new(Code::Str(rc.to_string()), re.clone(), None);
+            let lv = self.coerce(&lv, &t)?;
+            let rv = self.coerce(&rv, &t)?;
+            w.open(&format!(
+                "if ({} < {})",
+                lv.code.as_str(),
+                rv.code.as_str()
+            ));
+            w.w(&format!("{} = -1;", ord));
+            w.close();
+            w.open(&format!(
+                "if ({} > {})",
+                lv.code.as_str(),
+                rv.code.as_str()
+            ));
+            w.w(&format!("{} = 1;", ord));
+            w.close();
+            return Ok(());
+        }
+        // Both bools: false < true.
+        if le == &Ty::Bool && re == &Ty::Bool {
+            w.open(&format!("if (!{} && {})", lc, rc));
+            w.w(&format!("{} = -1;", ord));
+            w.close();
+            w.open(&format!("if ({} && !{})", lc, rc));
+            w.w(&format!("{} = 1;", ord));
+            w.close();
+            return Ok(());
+        }
+        // Both Bytes: bytes_cmp is byte-wise lexicographic with the
+        // shorter prefix first (sla_std/bytes.sla §204) — the Erlang
+        // binary order. Emission-correct; no runtime positive exists
+        // because the base array defect (G28 t21–t23) means runtime
+        // arrays hold no Bytes payload.
+        if le == &Ty::Bytes && re == &Ty::Bytes {
+            w.open(&format!("if (bytes_cmp(&{}, &{}) < 0)", lc, rc));
+            w.w(&format!("{} = -1;", ord));
+            w.close();
+            w.open(&format!("if (bytes_cmp(&{}, &{}) > 0)", lc, rc));
+            w.w(&format!("{} = 1;", ord));
+            w.close();
+            return Ok(());
+        }
+        // Number vs atom: always differs (Erlang term order:
+        // number < atom), so the first compared element decides.
+        if matches!(le, Ty::I64 | Ty::F64) && re == &Ty::Atom {
+            w.w(&format!("{} = -1;", ord));
+            return Ok(());
+        }
+        if le == &Ty::Atom && matches!(re, Ty::I64 | Ty::F64) {
+            w.w(&format!("{} = 1;", ord));
+            return Ok(());
+        }
+        Err(list_ord_refusal())
     }
 
     /// One element-pair comparison as an SLA bool expression.

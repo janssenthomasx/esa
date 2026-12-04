@@ -420,5 +420,19 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G29: +2 (151 -> 153). Lexicographic list ordering (<, =<, >, >=)
+    // (list_ord, list_ord_rt). Atom-element and nested-list-element
+    // ordering stay refused 4012 (see neg_list_ord_atom,
+    // neg_list_ord_nested); [] literal lines omitted (SLA cannot
+    // infer an empty array literal type). All Rust baselines.
+    for n in ["list_ord", "list_ord_rt"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

@@ -1,0 +1,22 @@
+-module(list_ord).
+-export([main/0]).
+%% G29: lexicographic list ordering (<, =<, >, >=). Native golden by BEAM.
+%% ([] literal lines omitted: SLA cannot infer an empty array literal
+%% type; see RESULT-gate28.md deviation #2 / g29-probe/t02.)
+main() ->
+    io:format("~p~n", [[1, 2] < [1, 3]]),
+    io:format("~p~n", [[1, 3] > [1, 2]]),
+    io:format("~p~n", [[1, 2] =< [1, 2]]),
+    io:format("~p~n", [[1, 2] >= [1, 2]]),
+    io:format("~p~n", [[1, 2] < [1, 2]]),
+    io:format("~p~n", [[1] < [1, 2]]),
+    io:format("~p~n", [[1, 2] > [1]]),
+    io:format("~p~n", [[2] > [1, 9]]),
+    io:format("~p~n", [[1, 2.5] < [1, 3]]),
+    io:format("~p~n", [[true] > [false]]),
+    io:format("~p~n", [[1.5] < [2]]),
+    io:format("~p~n", ["a" < "b"]),
+    io:format("~p~n", ["b" > "a"]),
+    io:format("~p~n", [[1] > 5]),
+    io:format("~p~n", [[1] < 5]),
+    io:format("~p~n", [[1] > foo]).

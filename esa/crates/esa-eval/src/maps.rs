@@ -39,14 +39,18 @@ pub fn term_cmp(a: &Value, b: &Value) -> Ordering {
         }
         (Value::Atom(x), Value::Atom(y)) => x.cmp(y),
         (Value::Tuple(xs), Value::Tuple(ys)) => seq_cmp(xs, ys),
-        (Value::List(xs), Value::List(ys)) => seq_cmp(xs, ys),
+        // G29: lists order lexicographically (element-wise, first
+        // difference decides; shorter prefix first) — NOT size-first
+        // like tuples. seq_cmp's size-first rule is correct only for
+        // tuples; applying it to lists misordered e.g. [2] vs [1, 9].
+        (Value::List(xs), Value::List(ys)) => list_cmp(xs, ys),
         (Value::Bytes(xs), Value::Bytes(ys)) => xs.cmp(ys),
         _ => Ordering::Equal,
     }
 }
 
-/// Sequence order (tuples and lists): shorter first, then
-/// element-wise by term order.
+/// Sequence order (tuples): shorter first, then element-wise by
+/// term order.
 fn seq_cmp(xs: &[Value], ys: &[Value]) -> Ordering {
     match xs.len().cmp(&ys.len()) {
         Ordering::Equal => {
@@ -60,6 +64,19 @@ fn seq_cmp(xs: &[Value], ys: &[Value]) -> Ordering {
         }
         c => c,
     }
+}
+
+/// List order (Erlang): element-wise by term order; the first
+/// differing element decides; if all elements agree up to the
+/// shorter length, the shorter list is smaller.
+fn list_cmp(xs: &[Value], ys: &[Value]) -> Ordering {
+    for (x, y) in xs.iter().zip(ys.iter()) {
+        let c = term_cmp(x, y);
+        if c != Ordering::Equal {
+            return c;
+        }
+    }
+    xs.len().cmp(&ys.len())
 }
 
 /// Build a map value from a pair list: reject non-pairs and float

@@ -1,0 +1,12 @@
+-module(list_ord_rt).
+-export([main/0]).
+%% G29: runtime list ordering (helper return, ++, parameter).
+mk() -> [1, 2].
+ord_lt(X, Y) -> X < Y.
+main() ->
+    io:format("~p~n", [mk() < [1, 3]]),
+    io:format("~p~n", [[1] ++ [2] < [1, 3]]),
+    io:format("~p~n", [ord_lt([1, 2], [1, 3])]),
+    io:format("~p~n", [ord_lt([1, 3], [1, 2])]),
+    io:format("~p~n", [ord_lt("ab", "ac")]),
+    io:format("~p~n", [mk() >= [1, 2]]).
