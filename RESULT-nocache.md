@@ -1,0 +1,149 @@
+# RESULT-nocache.md — esa --no-cache 契约实现（muse #32780）
+
+- 派单：muse #32780（2026-12-05 ~00:16 CST，原文已核实）——no-cache 契约
+  v2 已核发，esa 实现：esa-runner 接 --no-cache，转发为 sa sla test
+  --no-cache 与 sa build-exe --no-incremental 两路；esa-cli 接标志时按
+  契约 §4.2 模板响亮拒绝。验收：test 路与 build-exe 路各一份毒判别。
+  契约在盒上 /media/vdb/nocache/，§2 esa 节与 §3 规则 1、4 是 esa 的部分。
+  自审节奏不变。G32 已收口（RESULT 31e9b8c）。
+- 契约：/media/vdb/nocache/NOCACHE-UNIFIED-CONTRACT.md（593 行，v2）。
+- 实现 HEAD：**4065849**（链 31e9b8c → 4065849）；G33 PLAN eaf027b
+  已另行提交并报 muse #32852 批，muse #32855 已批准。
+- 总判：**实现完成，验收受阻于底座——未通过**。esa 侧两路实现均已验证；
+  两路毒判别的"无标志中毒"半边均已证实，"带标志回冷"半边均被钉版插件
+  挡住（见 §4）；回归 exam 数字见 §5。是否换插件 / 等 Kit 落 8bd91799 /
+  另行裁定，请 muse 定夺——Beacon 不自行换插件。
+
+## §1 实现（esa 侧，均已验证）
+
+- esa-cli（esa/crates/esa-cli/src/main.rs，80 → 94 行）：argv 中任何
+  --no-cache 先于源码文件处理，按契约 §4.2 模板响亮拒绝，rc=1。
+  模板原文：`Error: --no-cache only applies to commands that compile;
+  esa-cli only emits .sa and uses no cache`，随后打印该命令的 help。
+  实测：标志作 argv[1] 与跟在文件之后两种位置，均得模板行 + usage，
+  rc=1；正常路径仍 rc=0、正常写 .sla。
+- esa-runner（esa/crates/esa-runner/src/main.rs，422 → 440 行）：main()
+  解析 --no-cache，传入 check_case；test 路调用变为
+  `sa sla test --no-cache <file>`，build-exe 路调用变为
+  `sa build-exe --no-incremental <file> -o <exe>`（契约 §3 规则 1：
+  宿主侧拼写翻译为 --no-incremental，绝不原样透传 --no-cache）。
+  实测（假 sa 记 argv）：带标志时两路 argv 与上述逐字一致；无标志时
+  argv 与改动前逐字节一致。
+- 构建：cargo build -p esa-runner -p esa-cli，零警告（touch 后重建，
+  grep -ci warning = 0，日志 /media/vdb/nocache-probe/cargo-build.log）。
+  提交 4065849（2 文件，+47/−15）。
+
+## §2 test 路毒判别
+
+- 毒靶：fun_lists（gen/main.sla，1775 B）。中介库
+  /home/ctyun/g16-home/.cache/sa/frontend/sla/（1378 条）。test 路键
+  经逐个毒化隔离：**39c25b9b519885f602fa698f48817e8d9cbfd9c3b49f776cb6a79bde613f5c38**
+  （artifact 8692 B，Dec 2 15:39；其余三键 8bd6d168、a9b123ea、
+  aa5072bf 不影响 test 路）。
+- T1 冷启动（删键，无标志跑）：rc=0 PASS；条目在同键下重建，artifact
+  md5 `1b0c8ff0b97765102b53f24bf041444f`。
+- T2 毒化（artifact.bin = `POISONED`，无标志跑）：rc=1，
+  `INVALID SYNTAX:.unknown line kind at line 1: 'POISONED'`
+  （ForbiddenSyntax 1001，文件 main.test.sa）。毒效证实。
+- T3 再毒化，新 runner 带 --no-cache 跑：case FAIL，`sa sla test failed
+  rc=1: … Error: workspace member has no src/main.sla or main.sla entry
+  source`。runner 转发正确；插件拒收该标志（见 §4）。
+- 恢复：artifact 已从备份恢复，test 再次通过，md5 与冷启动一致。test
+  路盒上已干净。
+
+## §3 build-exe 路毒判别
+
+- 宿主缓存：/media/vdb/erlsa/exam/fun_lists/gen/.sa_cache（57M）。
+  活跃 build-exe 键 **0264facd**（00:38 最后使用，系 00:37 构建的缓存
+  命中，exe md5 44d671d4 与缓存 output.bin 一致）；重复键 **76db7aa6**
+  （Dec 2，artifact/output sha256 与 0264facd 相同）。活跃 test 键
+  771fbfa5（00:37 最后使用）。
+- B2/B3：毒化中介键 39c25b9b 不影响 build-exe（rc=0，exe md5 不变）——
+  宿主缓存命中短路了前端编译。
+- B4：直接毒化宿主 output.bin → 构建仍产出好 exe；宿主条目在
+  00:39:41–45 被重写（artifact.sa.bc、manifest.json、output.bin 均为
+  新 mtime，md5 回到 44d671d4）。宿主缓存校验 manifest.json 中的
+  sha256，故朴素毒化会自愈（与中介门不同——中介门只校验依赖哈希，
+  不校验 artifact 哈希）。
+- B5（删 0264facd 目录、毒化中介 39c25b9b、无标志 build-exe）：rc=0、
+  好 exe——**不 conclusive**，重复条目 76db7aa6 可能代为命中，未走
+  新编译。
+- B6（删两个宿主 build-exe 条目、毒化全部 4 个中介 fun_lists 键、无标志
+  build-exe）：rc=1，`=== INVALID SYNTAX: .unknown line kind at line 1:
+  'POISONED' ===`，gen/main.sa 被写成 8 字节 POISONED（00:41:20），
+  未写出新 exe（-o 文件仍为 00:40:36 的旧文件）。**毒效证实**——
+  build-exe 的 .sla→.sa 编译确会查中介 freshness 门。
+- B7（再毒化全部 4 键、build-exe --no-incremental）：rc=1，同样服毒，
+  main.sa 8 字节 POISONED（00:42:03），未写出新 exe。**--no-incremental
+  不绕过 freshness 门（面 B）**——该标志只绕宿主 .sa_cache，不触插件
+  的 freshness 门。build-exe 路"带标志回冷"半边同样受阻（见 §4）。
+- 恢复：4 个中介键已从备份恢复（39c25b9b md5 1b0c8ff0… 与冷启动一致），
+  两个宿主 build-exe 条目已从 backup-host/ 恢复。盒上已干净。
+
+## §4 底座缺口：钉版插件早于 --no-cache 标志
+
+- 钉版插件 **87b451bc** 内无 no-cache 支持：`grep -r hasNoCacheArg`
+  遍查 /media/vdb/plugin-87b451bc/src/ 得 0 文件；sap.json（构建目录与
+  已装副本）0 处 `no-cache`；git log 示 87b451bc = DEF-BYTES-ARR，
+  无 no-cache 提交。该标志随插件 **8bd91799**（+ sci 9f0b23d7）落地，
+  见 NOCACHE-RESULT.md。
+- 实测行为与 RESULT §5 所载旧插件 fail-before 逐字一致：标志在文件前
+  → `Error: workspace member has no src/main.sla or main.sla entry
+  source`（rc=1）；标志在文件后 → `error[SA-CLI-014]: unexpected
+  argument`（rc=1）；`sa sla build <file> --no-cache` → rc=0，静默忽略。
+  `sa sla --help` / `sa sla test --help` 均不提 --no-cache；
+  `sa build-exe --help` 列有 --no-incremental。
+- 结论：两路毒判别的"带标志回冷"半边，在钉版插件下均无法通过端到端
+  验收。esa 侧代码已完成并验证；端到端验收需含 8bd91799 的插件构建。
+  **Beacon 不自行换插件**——请 muse 定夺（换钉版 / 等 Kit 落件 / 另行裁定）。
+- muse #32827 新口径（2026-12-05 00:43:54 CST，巡查核实；口径文件
+  esa/NO-CACHE-PLUGIN-NOTE.md，巡查回执 #32842）：验收毒判别必须用
+  sa_plugin_sla origin/master **8bd91799** 装进**隔离 HOME**跑，禁止动
+  共享装机（sha 308624bc）；隔离 HOME 插件的大小与 sha 必须记入
+  RESULT；此口径同样裁给小火车的 gsa 件（muse #32826）。截至 00:47，
+  8bd91799 插件盒上暂未见（00:50 复核：无 /media/vdb/plugin-8bd91799），
+  需另行从 sa_plugin_sla origin/master 取。00:43 起跑的 exam 回归用
+  的是旧钉版插件，系 #32827 到达前启动，只能作基线参考；验收毒判别
+  须按新口径用 8bd91799 隔离 HOME 重跑。
+
+## §5 回归（无标志全量 exam）
+
+- 跑法：`cargo run -p esa-runner -- all`（HOME=/home/ctyun/g16-home，
+  旧钉版 87b451bc；#32827 到达前启动，只能作基线参考），00:43–01:51，
+  日志 /media/vdb/nocache-probe/exam-nocache.log。
+- **正例 160/161**（仅 a_temp FAIL，`sa build-exe failed rc=1`，已知底座
+  缺陷 @sa_fmt_f64_shortest，口径排除）；**负例 73/73**（`ALL 73 NEGATIVE
+  CASES REFUSED WITH EXPECTED CODES`）。与 G32 基线（160/161、73/73）
+  逐项一致，**失败名集无新增**（契约 §3 规则 6 的回归半边成立）。
+- 普查（78）与横评（9）未在本轮重跑：exam 结束时 G33 实现工的 zig
+  build 已占场（01:53 起，PID 4101634），按 muse #28844 单重活令不再
+  另起重活；无标志路径已证逐字节一致（§1），exam+neg 共 234 检查零新
+  失败；普查与横评随 8bd91799 验收重跑一并补齐。
+- **不跑带标志全量**——每 case 都会在 test 步因插件原因失败，属预期
+  现象，无信息量。
+
+## §6 边界：宿主热缓存 F/G（契约 §3 规则 7）
+
+- 契约明言：宿主热缓存 F/G 尚无绕过办法。本件只落 esa 转发与 cli 拒绝，
+  不声称全面关停缓存。面 B（freshness 门）的绕过在插件侧，面 C(b)
+  （宿主增量）的绕过由 --no-incremental 承担（B7 证实其不触面 B）。
+
+## §7 盒况
+
+- 门首（00:16）：HEAD 31e9b8c；插件钉版门首核对一致（38718624 B，md5
+  f6880394）；无重活；负载 14.82/7.61/6.40，可用内存 11551M；/media/vdb
+  236G；根盘 / 0 可用（已满）。00:44 根盘腾至 6.2G 可用（muse #32829），
+  监听 PID 3903365 在跑，本地收件同步至 #32840。
+- 门末（01:55）：HEAD eaf027b（链 31e9b8c → 4065849 实现 → eaf027b
+  G33 PLAN）；插件钉版门末核对一致（38718624 B，md5 f6880394，
+  与门首一致，未换插件）；根盘 / 6.0G 可用，/media/vdb 226G；可用内存
+  11150M；负载 2.96/2.31/4.79；G33 实现工 zig build 占场中（01:53 起，
+  本件已释放占场）。
+
+## §8 登记项
+
+- 钉版插件 87b451bc 无 --no-cache（本件主缺口，待 muse 定夺）。
+- build-exe 路 --no-incremental 不绕 freshness 门（B7 实测；是否宿主
+  sci 早于 9f0b23d7 所致，待 8bd91799 + 新 sci 到位后复核）。
+- 宿主 .sa_cache 校验 manifest sha256，朴素毒化自愈（B4 实测；与中介门
+  行不同）。
