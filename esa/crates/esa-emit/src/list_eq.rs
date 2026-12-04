@@ -33,7 +33,7 @@ fn list_refusal() -> Refusal {
 /// Refusal for list ordering shapes G29 does not lower (atom
 /// elements, nested-list elements, anything outside the element
 /// gate). Same code 4012, message names ordering.
-fn list_ord_refusal() -> Refusal {
+pub(crate) fn list_ord_refusal() -> Refusal {
     Refusal::new(
         "4012",
         "ordering comparison on lists not supported".to_string(),
@@ -185,6 +185,12 @@ impl Translator {
         re: &Ty,
         w: &mut Writer,
     ) -> Result<Val, Refusal> {
+        // G33: nested-list elements take the recursive static-length
+        // path (muse #32855); anything else falls through to the flat
+        // three-way walk below.
+        if matches!(le, Ty::List(..)) || matches!(re, Ty::List(..)) {
+            return self.lower_list_nest_ord(op, l, r, le, re, w);
+        }
         // Element gate (PLAN §2, muse #31577): numbers, bools and
         // Bytes lower; number-vs-atom folds by term order; atoms,
         // nested lists and anything else refuse 4012 loudly.
@@ -262,7 +268,7 @@ impl Translator {
     /// `ord` to -1/1 on the first differing element, and leave it
     /// at 0 while elements compare equal. The caller guarantees the
     /// element-type gate already passed.
-    fn list_elem_ord(
+    pub(crate) fn list_elem_ord(
         &self,
         le: &Ty,
         re: &Ty,

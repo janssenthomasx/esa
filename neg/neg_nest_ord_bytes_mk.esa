@@ -1,0 +1,10 @@
+-module(neg_nest_ord_bytes_mk).
+-export([main/0]).
+
+%% G33: ordering comparison on mk-built nested Bytes lists (4012).
+%% Same boundary as neg_nest_ord_mk (muse #32393).
+mk(A) -> [[A]].
+main() ->
+    L1 = mk(<<"a">>),
+    L2 = mk(<<"b">>),
+    io:format("~p~n", [L1 < L2]).

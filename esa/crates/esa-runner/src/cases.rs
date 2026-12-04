@@ -475,5 +475,19 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G33: +3 (161 -> 164). Nested list ordering (list_nest_ord,
+    // list_nest_ord_bytes, list_nest_ord_rt). Static-length forms
+    // only (muse #32855, scope per #32393); mk/param/var direct
+    // forms stay refused 4012 (see neg_nest_ord_mk,
+    // neg_nest_ord_bytes_mk). All Rust baselines.
+    for n in ["list_nest_ord", "list_nest_ord_bytes", "list_nest_ord_rt"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

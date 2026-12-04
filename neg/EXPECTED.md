@@ -84,11 +84,10 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_map_list_tuple_arg.esa -> ERLSA-4012
 - neg_map_arg_listuse.esa -> ERLSA-4012
 - neg_map_ret_mixed.esa -> ERLSA-4012
-- neg_nest_ord.esa -> ERLSA-4012
-- neg_nest_bytes_ord.esa -> ERLSA-4012
 - neg_nest_param.esa -> ERLSA-4012
+- neg_nest_ord_mk.esa -> ERLSA-4012
+- neg_nest_ord_bytes_mk.esa -> ERLSA-4012
 - neg_list_ord_atom.esa -> ERLSA-4012
-- neg_list_ord_nested.esa -> ERLSA-4012
 - neg_str_guard_ord.esa -> ERLSA-4012
 - neg_str_guard_eq.esa -> ERLSA-4012
 - neg_str_exact_mixed.esa -> ERLSA-4012
@@ -494,10 +493,12 @@ Gate 29 notes (2026-12-04):
   not alphabetical (G27); runtime list elements carry only codes, so
   atom ordering cannot be emitted correctly. No native golden file
   (refusal case; Erlang itself prints true).
-- neg_list_ord_nested: ordering comparison on lists of lists
-  (`[[1]] < [[2]]`) -> 4012. Nested-list elements stay refused
-  (same boundary as G28 list equality). No native golden file
-  (refusal case; Erlang itself prints true).
+- neg_list_ord_nested RETIRED (G33): ordering comparison on lists
+  of lists (`[[1]] < [[2]]`) is now implemented (see positive
+  cases list_nest_ord, list_nest_ord_bytes, list_nest_ord_rt).
+  The refusal file is deleted and the entry line above is
+  removed. No native golden file (it is a positive now; Erlang
+  itself prints true).
 - neg_list_exact RETIRED (G30): exact equality (`=:=`, `=/=`) on lists
   is now implemented (see positive cases str_exact, str_exact_rt).
   Two lists lower to a length check plus a while loop comparing
@@ -530,14 +531,16 @@ Gate 31 notes (2026-12-04):
   positive now; Erlang itself prints true).
 
 Gate 32 notes (2026-12-04):
-- neg_nest_ord: ordering comparison on nested lists (`[[1]] < [[2]]`)
-  -> 4012. Nested ordering is left for a later gate (muse #32367);
-  only nested equality lands in G32. No native golden file
-  (refusal case; Erlang itself prints true).
-- neg_nest_bytes_ord: ordering comparison on nested Bytes lists
-  (`[[<<"a">>]] < [[<<"b">>]]`) -> 4012. Same boundary as
-  neg_nest_ord. No native golden file (refusal case; Erlang itself
-  prints true).
+- neg_nest_ord RETIRED (G33): ordering comparison on nested lists
+  is now implemented (see positive cases list_nest_ord,
+  list_nest_ord_bytes, list_nest_ord_rt). The refusal file is
+  deleted and the entry line above is removed. No native golden
+  file (it is a positive now; Erlang itself prints true).
+- neg_nest_bytes_ord RETIRED (G33): ordering comparison on nested
+  Bytes lists is now implemented (see positive case
+  list_nest_ord_bytes). The refusal file is deleted and the entry
+  line above is removed. No native golden file (it is a positive
+  now; Erlang itself prints true).
 - neg_nest_param: equality comparison on nested lists passed directly
   as parameters (`f(X, Y) -> [[X]] == [[Y]]` called with lists) ->
   4012. The inner runtime lengths are not available at the
@@ -546,3 +549,15 @@ Gate 32 notes (2026-12-04):
   through the Pair representation). Only static-length forms
   (literals and [A] forms) land in G32. No native golden file
   (refusal case; Erlang itself prints false, true).
+
+Gate 33 notes (2026-12-05):
+- neg_nest_ord_mk: ordering comparison on nested lists built by a
+  helper (`mk(A) -> [[A]]`, compared directly as `L1 < L2`) ->
+  4012. Inner runtime lengths are unavailable at the comparison
+  site (muse #32393). Only static-length forms (literals and [A]
+  forms) land in G33. No native golden file (refusal case;
+  Erlang itself prints true).
+- neg_nest_ord_bytes_mk: ordering comparison on nested Bytes lists
+  built by a helper (`mk(A) -> [[A]]` with binary arguments) ->
+  4012. Same boundary as neg_nest_ord_mk. No native golden file
+  (refusal case; Erlang itself prints true).

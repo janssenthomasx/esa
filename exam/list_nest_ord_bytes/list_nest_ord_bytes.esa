@@ -1,0 +1,14 @@
+-module(list_nest_ord_bytes).
+-export([main/0]).
+%% G33: Bytes nested list ordering (<, =<, >, >=), static-length forms.
+f(A, B) -> [[A]] < [[B]].
+main() ->
+    io:format("~p~n", [[[<<"a">>]] < [[<<"b">>]]]),
+    io:format("~p~n", [[[<<"b">>]] > [[<<"a">>]]]),
+    io:format("~p~n", [[[<<"a">>]] =< [[<<"a">>]]]),
+    io:format("~p~n", [[[<<"a">>, <<"b">>]] < [[<<"a">>, <<"c">>]]]),
+    io:format("~p~n", [[[<<"a">>], [<<"b">>]] < [[<<"a">>], [<<"c">>]]]),
+    io:format("~p~n", [[[<<"a">>]] < [[<<"a">>, <<"b">>]]]),
+    io:format("~p~n", [f(<<"a">>, <<"b">>)]),
+    io:format("~p~n", [f(<<"b">>, <<"a">>)]),
+    io:format("~p~n", [[[<<"a">>]] >= [[<<"b">>]]]).
