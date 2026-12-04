@@ -460,6 +460,7 @@ pub fn cases() -> Vec<Case> {
             gen_dir: format!("{}/exam/{}/gen", REPO, n),
             baseline: Baseline::Rust,
         });
+    }
     // G32: +3 (158 -> 161). Nested list equality (list_nest_eq,
     // list_nest_eq_bytes, list_nest_exact). Static-length forms only
     // (muse #32393); mk/param/var direct forms stay refused 4012
@@ -473,7 +474,6 @@ pub fn cases() -> Vec<Case> {
             gen_dir: format!("{}/exam/{}/gen", REPO, n),
             baseline: Baseline::Rust,
         });
-    }
     }
     v
 }
