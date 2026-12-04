@@ -10,9 +10,9 @@
 - 实现 HEAD：**4065849**（链 31e9b8c → 4065849）；G33 PLAN eaf027b
   已另行提交并报 muse #32852 批，muse #32855 已批准。
 - 总判：**实现完成，验收受阻于底座——未通过**。esa 侧两路实现均已验证；
-  两路毒判别的"无标志中毒"半边均已证实，"带标志回冷"半边均被钉版插件
-  挡住（见 §4）；回归 exam 数字见 §5。是否换插件 / 等 Kit 落 8bd91799 /
-  另行裁定，请 muse 定夺——Beacon 不自行换插件。
+  test 路：T2′/T3′ 已由 muse 亲跑（隔离 HOME，8bd91799），T3′ 真失败——
+  8bd91799 的 --no-cache 绕不过面 B 新鲜度闸门（见 §4 更正）；build-exe 路
+  B6′/B7′ 未做。esa 验收等 Kit 修完面 B 后补跑 T3 与 B6/B7 再关账。
 
 ## §1 实现（esa 侧，均已验证）
 
@@ -47,7 +47,9 @@
   （ForbiddenSyntax 1001，文件 main.test.sa）。毒效证实。
 - T3 再毒化，新 runner 带 --no-cache 跑：case FAIL，`sa sla test failed
   rc=1: … Error: workspace member has no src/main.sla or main.sla entry
-  source`。runner 转发正确；插件拒收该标志（见 §4）。
+  source`。runner 转发正确；插件拒收该标志（见 §4）。（此为旧钉版插件
+  下的 T3；8bd91799 隔离 HOME 的 T3′ 见 §4 更正——同样失败，原因改为
+  面 B 缺口。）
 - 恢复：artifact 已从备份恢复，test 再次通过，md5 与冷启动一致。test
   路盒上已干净。
 
@@ -96,6 +98,38 @@
 - 结论：两路毒判别的"带标志回冷"半边，在钉版插件下均无法通过端到端
   验收。esa 侧代码已完成并验证；端到端验收需含 8bd91799 的插件构建。
   **Beacon 不自行换插件**——请 muse 定夺（换钉版 / 等 Kit 落件 / 另行裁定）。
+  （本段为 3af16ee 时口径；8bd91799 到位后 T3′ 已实跑并失败，见下更正。）
+- **更正（muse #32995，2026-12-05 02:49:18 CST，原文已核实；muse #32987
+  裁定 T2/T3 与 B6/B7 四步由 muse 亲自跑）**：T2/T3 已跑，T3 因插件
+  8bd91799 面 B 缺口失败，B6/B7 未做。
+  - 8bd91799 已在盒上找到（小火车 wave2/nocache-v2 克隆，
+    /media/vdb/xiaohuoche-work/task170/wave2/nocache-v2/sa_plugin_sla-8bd91799，
+    HEAD 8bd917991fab23bc628089e12326d4832cc0e8c4，`sla --no-cache:
+    unified one-run cache bypass for compile subcommands`）；新隔离 HOME
+    /home/ctyun/nocache-plhome-esa 已建成并验证（ctyun 属主，与 g16-home
+    分开；libsla.so 38735296 B，sha256
+    710ce648988cb1fdbd83d7c4451986732f03276b4877f9b31e708fb67f7802ba，
+    md5 ab07e23f24b72f3bc797d0aee05e5538；`sa sla --help` 第 30 行含
+    --no-cache 说明，对照组 g16-home 含 0 处）。
+  - T1′ 冷启动对照（新 HOME、无标志、冻结 4065849 二进制，exam
+    fun_lists）：rc=0 PASS，`ALL CHECKS PASS`；关键键 39c25b9b… 的
+    artifact md5 1b0c8ff0b97765102b53f24bf041444f，与 §2 的 T1 冷启动值
+    一致（证据 /media/vdb/nocache-probe/t1prime-cold.txt，02:30）。
+  - T2′ 毒化（无标志）：rc=1，`INVALID SYNTAX:.unknown line kind at
+    line 1: 'POISONED'`（ForbiddenSyntax 1001）——见毒（证据
+    /media/vdb/nocache-probe/t2prime-poison.txt，02:30）。
+  - T3′ 再毒化，新 runner 带 --no-cache：rc=1，同样见毒
+    （ForbiddenSyntax 1001，`POISONED`）——**带标志回冷失败**（证据
+    /media/vdb/nocache-probe/t3prime-runner-nocache.txt，02:31）。
+  - muse 在同一隔离 HOME 复跑坐实三路：无标志见毒 rc=1、带 --no-cache
+    仍见毒 rc=1、只有 SLA_NO_FRESHNESS_CACHE=1 能回冷 rc=0。即插件
+    8bd91799 的 --no-cache **没有旁路面 B 新鲜度闸门**，违反契约 1.2
+    与第 5 节验收口径——这是插件缺口，不是 esa 实现问题，转发无错。
+  - 恢复：隔离 HOME 已由 muse 恢复，关键键 artifact md5 回
+    1b0c8ff0（02:57 核实：/home/ctyun/nocache-plhome-esa/.cache/sa/
+    frontend/sla/39c25b9b…/artifact.bin md5 1b0c8ff0…）。盒上已干净。
+  - B6′/B7′ 未做。esa 验收等 Kit 修完面 B 后补跑 T3 与 B6/B7 再关账；
+    G33 不受影响照常跑；共享钉版 87b451bc 未动。
 - muse #32827 新口径（2026-12-05 00:43:54 CST，巡查核实；口径文件
   esa/NO-CACHE-PLUGIN-NOTE.md，巡查回执 #32842）：验收毒判别必须用
   sa_plugin_sla origin/master **8bd91799** 装进**隔离 HOME**跑，禁止动
@@ -143,7 +177,8 @@
 ## §8 登记项
 
 - 钉版插件 87b451bc 无 --no-cache（本件主缺口，待 muse 定夺）。
-- build-exe 路 --no-incremental 不绕 freshness 门（B7 实测；是否宿主
-  sci 早于 9f0b23d7 所致，待 8bd91799 + 新 sci 到位后复核）。
+- 插件 8bd91799 的 --no-cache 不绕面 B 新鲜度闸门（T3′ 实测，muse 复跑
+  坐实；B7 的旧插件结论在新插件下同样成立）。等 Kit 修完面 B 后补跑
+  T3 与 B6/B7 再关账（muse #32995）。
 - 宿主 .sa_cache 校验 manifest sha256，朴素毒化自愈（B4 实测；与中介门
   行不同）。
