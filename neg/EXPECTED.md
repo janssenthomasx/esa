@@ -84,7 +84,6 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_map_list_tuple_arg.esa -> ERLSA-4012
 - neg_map_arg_listuse.esa -> ERLSA-4012
 - neg_map_ret_mixed.esa -> ERLSA-4012
-- neg_str_eq.esa -> ERLSA-4012
 
 Gate 14 notes (2026-12-02):
 - neg_recv_bind REPURPOSED (same code 4011): the old shape (a
@@ -470,3 +469,13 @@ Gate 27 notes (2026-12-04):
   deleted and the entry line above is removed. No native golden
   file (it is a positive now; Erlang itself prints true, true,
   true, true, true).
+
+Gate 28 notes (2026-12-04):
+- neg_str_eq RETIRED (G28): element-wise list equality (==, /=) is
+  now implemented (see positive cases list_eq, list_eq_rt). Two
+  lists lower to a length check plus a while loop comparing elements
+  pairwise (numbers coerce, atoms compare by code, Bytes go through
+  bytes_eq). The refusal file is deleted and the entry line above
+  is removed. No native golden file (it is a positive now; Erlang
+  itself prints true, false, true, true, false, false for list_eq
+  and true, true, false, true for list_eq_rt).

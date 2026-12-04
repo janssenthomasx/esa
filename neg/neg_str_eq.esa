@@ -1,8 +1,0 @@
--module(neg_str_eq).
--export([main/0]).
-%% G19 Item 6: == on char lists (strings) is refused 4012 (element-wise
-%% list comparison is not implemented); the emitter used to crash here
-%% ("Val.code is not a plain string"). Native prints true, false.
-main() ->
-    io:format("~p~n", ["a" == "a"]),
-    io:format("~p~n", ["a" == "b"]).

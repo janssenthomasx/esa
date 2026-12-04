@@ -519,13 +519,13 @@ impl Translator {
             {
                 return self.lower_dual_struct_comparison(op, l, r, w);
             }
+            // G28: element-wise list equality (==, /=) — see
+            // list_eq::lower_list_comparison. Anything else on a
+            // list operand still refuses 4012 there.
             if matches!(l.code, Code::Pair(..) | Code::Slice(..))
                 || matches!(r.code, Code::Pair(..) | Code::Slice(..))
             {
-                return Err(Refusal::new(
-                    "4012",
-                    "equality comparison on lists not supported".to_string(),
-                ));
+                return self.lower_list_comparison(op, l, r, w);
             }
             // G24: a Dual-typed operand has no single value to
             // compare — its flag/slots only make sense after a guard

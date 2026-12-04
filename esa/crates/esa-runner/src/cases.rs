@@ -407,5 +407,18 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G28: +2 (149 -> 151). List equality (==, /=) element-wise
+    // (list_eq, list_eq_rt). A third positive (list_eq_bytes) was
+    // planned but dropped: SLA arrays cannot hold Bytes payloads
+    // (base layer; see RESULT-gate28.md). All Rust baselines.
+    for n in ["list_eq", "list_eq_rt"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }
