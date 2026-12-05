@@ -1,0 +1,9 @@
+-module(list_nest_eq_atom_hetero).
+-export([main/0]).
+%% G38: nested list equality with a heterogeneous (atom+number)
+%% inner list, mk form (B1: Ty::HeteroList, per-position
+%% comparison; a uniform-list counterpart folds false).
+mk(A, B) -> [[A, B]].
+main() ->
+    io:format("~p~n", [mk(a, 1) == mk(a, 1)]),
+    io:format("~p~n", [mk(a, 1) == mk(b, 1)]).

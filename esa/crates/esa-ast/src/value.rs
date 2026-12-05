@@ -101,9 +101,28 @@ pub fn type_of_value(v: &Value) -> Result<Ty, Refusal> {
             if items.is_empty() {
                 return Ok(Ty::List(Box::new(Ty::I64), 0));
             }
-            let mut et = type_of_value(&items[0])?;
-            for x in &items[1..] {
-                et = join_types(&et, &type_of_value(x)?)?;
+            let mut tys = Vec::new();
+            for x in items {
+                tys.push(type_of_value(x)?);
+            }
+            let mut et = tys[0].clone();
+            for t in &tys[1..] {
+                match join_types(&et, t) {
+                    Ok(j) => et = j,
+                    Err(e) => {
+                        // G38 (B1): a fixed-length heterogeneous
+                        // list of i64-width scalars keeps its
+                        // per-position types instead of failing the
+                        // trace -- the flat i64 array renders, and
+                        // the comparison walks it per position.
+                        // Anything else still fails (the trace
+                        // skips the return, keeping the loud 4012).
+                        if tys.iter().all(|t| matches!(t, Ty::Atom | Ty::I64)) {
+                            return Ok(Ty::HeteroList(tys));
+                        }
+                        return Err(e);
+                    }
+                }
             }
             Ok(Ty::List(Box::new(et), items.len()))
         }

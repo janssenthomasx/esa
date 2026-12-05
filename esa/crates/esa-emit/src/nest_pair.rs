@@ -34,6 +34,12 @@ pub(crate) fn is_nested_list(ty: &Ty) -> bool {
     matches!(ty, Ty::List(inner, _) if matches!(&**inner, Ty::List(..)))
 }
 
+/// True when `ty` is a list value: a uniform list or a fixed-length
+/// heterogeneous list (G38 B1). Both travel as a flat i64 array.
+pub(crate) fn is_listish(ty: &Ty) -> bool {
+    matches!(ty, Ty::List(..) | Ty::HeteroList(_))
+}
+
 /// Name of the lens parameter/field holding the level-`level`
 /// inner lengths of a nested list named `nm`. Level 1 is `<nm>_lens`,
 /// deeper levels `<nm>_lens2`, `<nm>_lens3`, ...
@@ -126,6 +132,12 @@ pub(crate) fn shape_of_ty(ty: &Ty) -> RuntimeShape {
             elem: Box::new(shape_of_ty(inner)),
             lens: None,
         },
+        // G38 (B1): a hetero list is a flat list of scalars (its
+        // fixed length lives in the type, not in a lens array).
+        Ty::HeteroList(_) => RuntimeShape::List {
+            elem: Box::new(RuntimeShape::Scalar),
+            lens: None,
+        },
         _ => RuntimeShape::Scalar,
     }
 }
@@ -158,9 +170,11 @@ pub(crate) fn literal_shape(elems: &[Val], et: &Ty) -> Option<RuntimeShape> {
         });
     }
     // All elements must share one kind (list or scalar); a mix has
-    // no single representative element shape.
-    let all_list = elems.iter().all(|e| matches!(e.ty, Ty::List(..)));
-    let all_scalar = elems.iter().all(|e| !matches!(e.ty, Ty::List(..)));
+    // no single representative element shape. A hetero list is a
+    // list element (G38 B1).
+    let is_list_ty = |t: &Ty| matches!(t, Ty::List(..) | Ty::HeteroList(_));
+    let all_list = elems.iter().all(|e| is_list_ty(&e.ty));
+    let all_scalar = elems.iter().all(|e| !is_list_ty(&e.ty));
     if !all_list && !all_scalar {
         return None;
     }
@@ -193,6 +207,7 @@ pub(crate) fn literal_shape(elems: &[Val], et: &Ty) -> Option<RuntimeShape> {
                 Ty::List(inner, _) if !matches!(&**inner, Ty::List(..)) => {
                     shape_of_ty(&e.ty)
                 }
+                Ty::HeteroList(_) => shape_of_ty(&e.ty),
                 _ => return None,
             },
         };
@@ -289,6 +304,12 @@ pub(crate) fn zero_array(ty: &Ty) -> String {
         Ty::List(inner, n) => {
             let z = zero_array(inner);
             format!("[{}]", vec![z; *n].join(", "))
+        }
+        // G38 (B1): a hetero list zeroes per position (one zero
+        // per element type, in order).
+        Ty::HeteroList(tys) => {
+            let zs: Vec<String> = tys.iter().map(zero_array).collect();
+            format!("[{}]", zs.join(", "))
         }
         Ty::F64 => "0.0".to_string(),
         Ty::Bool => "false".to_string(),
@@ -495,27 +516,61 @@ impl Translator {
                 let idx = self.tmp();
                 w.w(&format!("let {} = 0;", idx));
                 w.open(&format!("while {} && {} < {}", res, idx, ll));
-                let cmp = if exact {
-                    self.list_elem_exact(
-                        le,
-                        re,
+                // G38 (B1): a hetero element pair compares per
+                // position (or folds false against a uniform list).
+                if matches!(le, Ty::HeteroList(_)) || matches!(re, Ty::HeteroList(_)) {
+                    self.emit_hetero_cmp(
+                        exact,
                         &format!("{}[{}]", lc, idx),
                         &format!("{}[{}]", rc, idx),
-                    )?
+                        le,
+                        re,
+                        res,
+                        w,
+                    )?;
                 } else {
-                    self.list_elem_cmp(
-                        le,
-                        re,
-                        &format!("{}[{}]", lc, idx),
-                        &format!("{}[{}]", rc, idx),
-                    )?
-                };
-                w.w(&format!("{} = {};", res, cmp));
+                    let cmp = if exact {
+                        self.list_elem_exact(
+                            le,
+                            re,
+                            &format!("{}[{}]", lc, idx),
+                            &format!("{}[{}]", rc, idx),
+                        )?
+                    } else {
+                        self.list_elem_cmp(
+                            le,
+                            re,
+                            &format!("{}[{}]", lc, idx),
+                            &format!("{}[{}]", rc, idx),
+                        )?
+                    };
+                    w.w(&format!("{} = {};", res, cmp));
+                }
                 w.w(&format!("{} = {} + 1;", idx, idx));
                 w.close_nosemi();
                 Ok(())
             }
             (RuntimeShape::List { .. }, RuntimeShape::List { .. }) => {
+                // G38 (B1): a hetero element is a fixed-length
+                // array with no lens field -- loop over the outer
+                // length and compare each inner array per position.
+                if matches!(le, Ty::HeteroList(_)) || matches!(re, Ty::HeteroList(_)) {
+                    let idx = self.tmp();
+                    w.w(&format!("let {} = 0;", idx));
+                    w.open(&format!("while {} && {} < {}", res, idx, ll));
+                    self.emit_hetero_cmp(
+                        exact,
+                        &format!("{}[{}]", lc, idx),
+                        &format!("{}[{}]", rc, idx),
+                        le,
+                        re,
+                        res,
+                        w,
+                    )?;
+                    w.w(&format!("{} = {} + 1;", idx, idx));
+                    w.close_nosemi();
+                    return Ok(());
+                }
                 let (ile, ire) = match (le, re) {
                     (Ty::List(a, _), Ty::List(b, _)) => ((**a).clone(), (**b).clone()),
                     _ => return Err(rt_refusal()),

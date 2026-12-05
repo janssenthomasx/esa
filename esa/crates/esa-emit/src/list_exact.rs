@@ -42,7 +42,7 @@ impl Translator {
         // G32: nested-list elements take the recursive
         // static-length path (muse #32393); anything else falls
         // through to the exact element-wise loop below.
-        if matches!(le, Ty::List(..)) || matches!(re, Ty::List(..)) {
+        if crate::nest_pair::is_listish(le) || crate::nest_pair::is_listish(re) {
             return self.lower_list_nest(true, op == "=/=", l, r, le, re, w);
         }
         // G37: F64-vs-F64 with mixed int/float literal statiks —

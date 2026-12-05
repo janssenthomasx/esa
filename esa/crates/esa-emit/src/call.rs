@@ -298,12 +298,12 @@ impl Translator {
             }
             if want_t == Some(Ty::Atom) {
                 if let Node::Atom(a_name) = a {
-                    let code = self.input_atom_code(info, a_name);
+                    let code = self.caller_atom_code(info, a_name, atoms);
                     sla_args.push(code.to_string());
                 } else {
                     let v = self.lower_expr(a, env, w, atoms, None)?;
                     if let Some(Value::Atom(sa)) = &v.statik {
-                        let code = self.input_atom_code(info, sa);
+                        let code = self.caller_atom_code(info, sa, atoms);
                         sla_args.push(code.to_string());
                     } else if v.ty == Ty::Atom {
                         sla_args.push(v.code.as_str().to_string());
@@ -414,6 +414,9 @@ impl Translator {
                     ))
                 }
             };
+            // G38 (B1): computed before `vet` moves into the
+            // return type below (see the shape gate).
+            let nested_ret = crate::nest_pair::is_listish(&vet);
             let mut v = Val::new(
                 Code::Pair(format!("{}.vals", tmp), format!("{}.n", tmp)),
                 Ty::List(Box::new(vet), n),
@@ -421,7 +424,13 @@ impl Translator {
             );
             // G34: a nested-list return carries its inner lengths
             // in the out-struct `lens` fields (see nest_pair).
-            if fields.len() > 2 && fields[2].0.starts_with("lens") {
+            // G38 (B1): a hetero return has no lens field (its
+            // inner length is fixed in the type, not a lens), so
+            // the shape must be attached on the element type,
+            // not on the presence of a lens field -- otherwise
+            // l.shape is None and lower_list_nest refuses the
+            // runtime arm (mk(a,1)==mk(a,1) was 4012).
+            if nested_ret {
                 let rt = v.ty.clone();
                 v = v.with_shape(crate::nest_pair::out_shape(&tmp, &rt));
             }
@@ -518,10 +527,6 @@ impl Translator {
             }
         }
         Ok(())
-    }
-
-    pub(crate) fn input_atom_code(&self, info: &esa_ast::FnInfo, atom_name: &str) -> i64 {
-        info.input_atom_code(atom_name)
     }
 
     /// G9 (L6): project a Res value onto a tagged-tuple input

@@ -1,0 +1,9 @@
+-module(list_nest_ord_atom_mk).
+-export([main/0]).
+%% G38: nested list ordering with atom elements, mk form.
+%% Call-boundary atom collapse (A1): the callee passes the
+%% caller's codes, so mk(a)/mk(b) no longer both emit mk(1).
+mk(A) -> [[A]].
+main() ->
+    io:format("~p~n", [mk(a) < mk(b)]),
+    io:format("~p~n", [mk(b) < mk(a)]).

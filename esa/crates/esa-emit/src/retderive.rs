@@ -299,6 +299,7 @@ fn is_non_scalar(t: &Ty) -> bool {
     matches!(
         t,
         Ty::List(..)
+            | Ty::HeteroList(_)
             | Ty::Struct(_)
             | Ty::Res
             | Ty::TupleVal(_)

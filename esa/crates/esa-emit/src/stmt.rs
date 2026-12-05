@@ -358,6 +358,11 @@ impl Translator {
                 let izero = crate::nest_pair::zero_array(inner);
                 format!("[{}]", vec![izero; *m].join(", "))
             }
+            // G38 (B1): a hetero element zeroes per position
+            // (zero_lit gives "0", which makes the out array
+            // [i64; n] and the struct copy fail the SLA type
+            // check -- mk(a,1) was TypeMismatch in mk).
+            Ty::HeteroList(_) => crate::nest_pair::zero_array(&vet),
             _ => self.zero_lit(&vet),
         };
         let zeros: Vec<String> = (0..n).map(|_| zero.clone()).collect();

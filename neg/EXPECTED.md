@@ -84,9 +84,7 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_map_list_tuple_arg.esa -> ERLSA-4012
 - neg_map_arg_listuse.esa -> ERLSA-4012
 - neg_map_ret_mixed.esa -> ERLSA-4012
-- neg_nest_eq_atom_direct.esa -> ERLSA-4012
 - neg_nest_ord_cons_mixed.esa -> ERLSA-4012
-- neg_nest_ord_atom_direct.esa -> ERLSA-4012
 - neg_nest_ord_atom_param.esa -> ERLSA-4012
 - neg_str_guard_ord.esa -> ERLSA-4012
 - neg_str_guard_eq.esa -> ERLSA-4012
@@ -638,3 +636,19 @@ Gate 37 notes (2026-12-05):
   Heterogeneous-list element join stays Unknown
   (retderive.rs:99), base issue (2), not fixed this gate, per
   muse #34344. See RESULT-gate37.md.
+
+Gate 38 notes (2026-12-05):
+- neg_nest_ord_atom_direct RETIRED (G38): ordering comparison on
+  nested lists of atoms, mk form, is now implemented via the
+  call-boundary atom passthrough (A1: the callee passes the
+  caller's codes, see positive case list_nest_ord_atom_mk).
+  The refusal file is deleted and the entry line above is
+  removed. No native golden file (it is a positive now;
+  Erlang itself prints true, false).
+- neg_nest_eq_atom_direct RETIRED (G38): equality comparison on
+  nested lists with heterogeneous (atom+number) inner lists,
+  mk form, is now implemented via the fixed-length hetero list
+  type (B1: Ty::HeteroList, per-position comparison, see
+  positive case list_nest_eq_atom_hetero). The refusal file is
+  deleted and the entry line above is removed. No native golden
+  file (it is a positive now; Erlang itself prints true, false).

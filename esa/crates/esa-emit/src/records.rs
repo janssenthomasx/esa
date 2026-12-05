@@ -205,7 +205,12 @@ impl Translator {
             ));
         }
         match v.ty {
-            Ty::TupleVal(_) | Ty::Res | Ty::Dual | Ty::Struct(_) | Ty::List(_, _) => {
+            Ty::TupleVal(_)
+            | Ty::Res
+            | Ty::Dual
+            | Ty::Struct(_)
+            | Ty::List(_, _)
+            | Ty::HeteroList(_) => {
                 return Err(Refusal::new(
                     "4012",
                     "record field tuple/list/map value not supported".to_string(),

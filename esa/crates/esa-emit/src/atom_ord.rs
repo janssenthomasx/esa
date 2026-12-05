@@ -83,6 +83,17 @@ impl Translator {
     ) -> bool {
         match v {
             Value::Atom(name) => {
+                // G38: a true/false leaf is a Bool in the type
+                // system (expr.rs Node::Atom) but an Atom in the
+                // evaluator's Value (there is no Value::Bool) -- it
+                // is a bool literal, not a rank atom: skip it (the
+                // bool arm orders it) instead of failing the type
+                // check. Without this, G37 regressed q_nest_ord_bool
+                // (3-level bool ordering refused 4012; census 103
+                // vs the expected ~104).
+                if name == "true" || name == "false" {
+                    return true;
+                }
                 if !matches!(ty, Ty::Atom) {
                     return false;
                 }
@@ -131,6 +142,7 @@ impl Translator {
             Ty::Atom => true,
             Ty::List(inner, _) => Self::ty_has_atom(inner),
             Ty::TupleVal(tys) => tys.iter().any(Self::ty_has_atom),
+            Ty::HeteroList(tys) => tys.iter().any(Self::ty_has_atom),
             _ => false,
         }
     }

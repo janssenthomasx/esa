@@ -1,0 +1,10 @@
+-module(list_atom_scalar).
+-export([main/0]).
+%% G38: scalar atom collapse (t1): f(a)==f(b) was statically
+%% folded to f(1)/f(1) (true); A1 passes the caller's codes.
+%% The @test assertions (testassert global fallback) pin the
+%% values -- this case fills the t1 zero-assertion gap.
+f(A) -> A == a.
+main() ->
+    io:format("~p~n", [f(a) == f(b)]),
+    io:format("~p~n", [f(a) == f(a)]).

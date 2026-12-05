@@ -1,0 +1,9 @@
+-module(list_nest_eq_atom_mk).
+-export([main/0]).
+%% G38: nested list equality with atom elements, mk form.
+%% Call-boundary atom collapse (A1): mk(a)/mk(b) keep distinct
+%% codes, so the equality is false (was silently true).
+mk(A) -> [[A]].
+main() ->
+    io:format("~p~n", [mk(a) == mk(b)]),
+    io:format("~p~n", [mk(a) == mk(a)]).

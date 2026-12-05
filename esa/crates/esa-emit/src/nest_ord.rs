@@ -49,8 +49,8 @@ impl Translator {
         // List against a non-list element type: fold by Erlang term
         // order (a list outranks every non-list element except a
         // bitstring, which outranks lists).
-        if !matches!(le, Ty::List(..)) || !matches!(re, Ty::List(..)) {
-            let left_is_list = matches!(le, Ty::List(..));
+        if !crate::nest_pair::is_listish(le) || !crate::nest_pair::is_listish(re) {
+            let left_is_list = crate::nest_pair::is_listish(le);
             let other = if left_is_list { re } else { le };
             let ord_val = match (left_is_list, matches!(other, Ty::Bytes)) {
                 (true, false) => 1,

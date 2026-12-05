@@ -133,7 +133,7 @@ impl Translator {
         // G32: nested-list elements take the recursive
         // static-length path (muse #32393); anything else falls
         // through to the flat element-wise loop below.
-        if matches!(le, Ty::List(..)) || matches!(re, Ty::List(..)) {
+        if crate::nest_pair::is_listish(le) || crate::nest_pair::is_listish(re) {
             return self.lower_list_nest(false, op == "/=", l, r, le, re, w);
         }
         let (arr_l, len_l) = match &l.code {
@@ -190,7 +190,7 @@ impl Translator {
         // G33: nested-list elements take the recursive static-length
         // path (muse #32855); anything else falls through to the flat
         // three-way walk below.
-        if matches!(le, Ty::List(..)) || matches!(re, Ty::List(..)) {
+        if crate::nest_pair::is_listish(le) || crate::nest_pair::is_listish(re) {
             return self.lower_list_nest_ord(op, l, r, le, re, w, atoms);
         }
         // Element gate (PLAN §2, muse #31577): numbers, bools and
@@ -385,6 +385,7 @@ impl Translator {
 
 
 
+
     /// One element-pair comparison as an SLA bool expression.
     /// Mirrors the scalar arm in expr.rs for the covered element
     /// types; anything else refuses 4012.
@@ -463,7 +464,7 @@ impl Translator {
     ) -> Result<Val, Refusal> {
         // List against a non-list element type: fold by Erlang
         // term order (a list outranks every non-list element).
-        if !matches!(le, Ty::List(..)) || !matches!(re, Ty::List(..)) {
+        if !crate::nest_pair::is_listish(le) || !crate::nest_pair::is_listish(re) {
             let c = negate;
             return Ok(Val::new(Code::Str(c.to_string()), Ty::Bool, None));
         }
@@ -601,6 +602,11 @@ impl Translator {
     ) -> Result<(), Refusal> {
         match (sl, sr) {
             (NestShape::Scalar, NestShape::Scalar) => {
+                // G38 (B1): a hetero element pair compares per
+                // position (or folds false against a uniform list).
+                if matches!(le, Ty::HeteroList(_)) || matches!(re, Ty::HeteroList(_)) {
+                    return self.emit_hetero_cmp(exact, lc, rc, le, re, res, w);
+                }
                 let cmp = if exact {
                     self.list_elem_exact(le, re, lc, rc)?
                 } else {
@@ -612,6 +618,13 @@ impl Translator {
                 Ok(())
             }
             (NestShape::List { .. }, NestShape::List { .. }) => {
+                // G38 (B1): a hetero element is a fixed-length
+                // array, not a uniform list -- compare it per
+                // position instead of recursing (the recursion
+                // expects Ty::List element types).
+                if matches!(le, Ty::HeteroList(_)) || matches!(re, Ty::HeteroList(_)) {
+                    return self.emit_hetero_cmp(exact, lc, rc, le, re, res, w);
+                }
                 let (ile, ire) = match (le, re) {
                     (Ty::List(a, _), Ty::List(b, _)) => ((**a).clone(), (**b).clone()),
                     _ => return Err(list_refusal()),

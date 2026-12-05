@@ -17,6 +17,12 @@ pub enum Ty {
     Struct(String),
     Res,
     TupleVal(Vec<Ty>),
+    /// G38 (B1): a fixed-length heterogeneous list -- one type per
+    /// position, in order. Created only when the element join fails
+    /// but every element is an i64-width scalar (Atom/I64), so the
+    /// runtime layout is a flat i64 array. A hetero list is never a
+    /// tuple (it is a list: [a,1] /= {a,1}) and never a map entry.
+    HeteroList(Vec<Ty>),
     Dual,
     ByteSlice(usize, Option<usize>),
     Unknown,
@@ -58,6 +64,16 @@ pub fn sla_type(t: &Ty) -> Result<String, Refusal> {
         Ty::Bool => Ok("bool".to_string()),
         Ty::Atom => Ok("i64".to_string()),
         Ty::List(et, n) => Ok(format!("[{}; {}]", sla_type(et)?, n)),
+        Ty::HeteroList(ts) => {
+            // A fixed hetero list of i64-width scalars renders as
+            // a flat i64 array -- the runtime layout. Any other
+            // position type cannot render as a flat array.
+            if ts.iter().all(|t| matches!(t, Ty::Atom | Ty::I64)) {
+                Ok(format!("[i64; {}]", ts.len()))
+            } else {
+                Err(Refusal::new("4012", format!("cannot render type {:?}", t)))
+            }
+        }
         Ty::Bytes => Ok("Bytes".to_string()),
         Ty::Struct(name) => Ok(name.clone()),
         Ty::Res => Ok("Res".to_string()),
@@ -109,6 +125,22 @@ pub fn join_types(a: &Ty, b: &Ty) -> Result<Ty, Refusal> {
             ts.push(join_types(x, y)?);
         }
         return Ok(Ty::TupleVal(ts));
+    }
+    // G38 (B1): join heterogeneous lists per position; arity
+    // mismatch or an unjoinable position refuses 4011. A hetero
+    // list never joins with a uniform list (different shapes).
+    if let (Ty::HeteroList(ta), Ty::HeteroList(tb)) = (a, b) {
+        if ta.len() != tb.len() {
+            return Err(Refusal::new(
+                "4011",
+                format!("type conflict {:?} vs {:?}", a, b),
+            ));
+        }
+        let mut ts = Vec::new();
+        for (x, y) in ta.iter().zip(tb.iter()) {
+            ts.push(join_types(x, y)?);
+        }
+        return Ok(Ty::HeteroList(ts));
     }
     Err(Refusal::new(
         "4011",

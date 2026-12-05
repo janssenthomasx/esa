@@ -571,5 +571,24 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G38: +4 (186 -> 190) call-boundary atom collapse (A1: mk
+    // ord/eq + scalar t1 with @test) and heterogeneous inner-list
+    // equality (B1: mk hetero). Retires neg_nest_ord_atom_direct
+    // and neg_nest_eq_atom_direct. Scope per muse #34595. All Rust
+    // baselines.
+    for n in [
+        "list_nest_ord_atom_mk",
+        "list_nest_eq_atom_mk",
+        "list_atom_scalar",
+        "list_nest_eq_atom_hetero",
+    ] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }
