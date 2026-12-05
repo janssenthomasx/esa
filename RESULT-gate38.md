@@ -7,7 +7,7 @@
   see Deviation §2); deferred = coerce 4011, non-literal-head
   UseAfterMove; registered-only = Bytes printing 4013, t18.
 - Head (implementation): 29e5504
-- Head (RESULT): TBD
+- Head (RESULT): 90b5375 (bulk of this RESULT; this follow-up commit fills the RESULT head)
 - Plugin pin: 87b451bc (start md5 f6880394e0a624e48fac67fe488f3b5f,
   38718624 B, verified 2026-12-05 ~20:38; end md5
   f6880394e0a624e48fac67fe488f3b5f, 38718624 B, verified
@@ -413,4 +413,4 @@ the baseline), so they still pass after removal.
   and neg/neg_nest_eq_atom_direct.esa deleted;
   /media/vdb/g37-census/q_nest_ord_atom_mk_rt.esa,
   q_nest_eq_atom_mk_rt.esa (census probes, not in the repo).
-- RESULT (TBD commit): RESULT-gate38.md (this file).
+- RESULT (90b5375): RESULT-gate38.md (this file).
