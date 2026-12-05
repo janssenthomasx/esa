@@ -23,7 +23,7 @@ use esa_ast::{Code, Refusal, RuntimeShape, Ty, Val};
 /// The pre-G28 refusal for list comparisons, kept verbatim so
 /// still-refused shapes (ordering, =:=, nested elements) report the
 /// same code and message as before.
-fn list_refusal() -> Refusal {
+pub(crate) fn list_refusal() -> Refusal {
     Refusal::new(
         "4012",
         "equality comparison on lists not supported".to_string(),
@@ -53,6 +53,7 @@ impl Translator {
         l: Val,
         r: Val,
         w: &mut Writer,
+        atoms: Option<&[(String, i64)]>,
     ) -> Result<Val, Refusal> {
         let lt = l.ty.clone();
         let rt = r.ty.clone();
@@ -73,7 +74,7 @@ impl Translator {
                     self.lower_list_exact(op, &l, &r, &le, &re, w)
                 }
                 "<" | "=<" | "<=" | ">" | ">=" => {
-                    self.lower_list_ord(op, &l, &r, &le, &re, w)
+                    self.lower_list_ord(op, &l, &r, &le, &re, w, atoms)
                 }
                 _ => Err(list_refusal()),
             };
@@ -184,28 +185,37 @@ impl Translator {
         le: &Ty,
         re: &Ty,
         w: &mut Writer,
+        atoms: Option<&[(String, i64)]>,
     ) -> Result<Val, Refusal> {
         // G33: nested-list elements take the recursive static-length
         // path (muse #32855); anything else falls through to the flat
         // three-way walk below.
         if matches!(le, Ty::List(..)) || matches!(re, Ty::List(..)) {
-            return self.lower_list_nest_ord(op, l, r, le, re, w);
+            return self.lower_list_nest_ord(op, l, r, le, re, w, atoms);
         }
         // Element gate (PLAN §2, muse #31577): numbers, bools and
-        // Bytes lower; number-vs-atom folds by term order; atoms,
-        // nested lists and anything else refuse 4012 loudly.
-        // Atom codes are first-appearance order, not alphabetical
-        // (G27), and runtime list elements carry only codes — there
-        // is no runtime code->rank table, so atom ordering cannot
-        // be emitted correctly.
+        // Bytes lower; number-vs-atom folds by term order; nested
+        // lists and anything else refuse 4012 loudly. G37: atoms
+        // order via the statik rank expansion (atom_ord_pairs):
+        // literal/var forms only — a missing statik (param, call
+        // result, mk return) or >8 distinct atoms refuses loudly.
         let num_pair = matches!(le, Ty::I64 | Ty::F64) && matches!(re, Ty::I64 | Ty::F64);
         let bool_pair = le == &Ty::Bool && re == &Ty::Bool;
         let bytes_pair = le == &Ty::Bytes && re == &Ty::Bytes;
         let num_atom = (matches!(le, Ty::I64 | Ty::F64) && re == &Ty::Atom)
             || (le == &Ty::Atom && matches!(re, Ty::I64 | Ty::F64));
-        if !(num_pair || bool_pair || bytes_pair || num_atom) {
+        let atom_pair = le == &Ty::Atom && re == &Ty::Atom;
+        if !(num_pair || bool_pair || bytes_pair || num_atom || atom_pair) {
             return Err(list_ord_refusal());
         }
+        let atom_pairs = if atom_pair {
+            Some(
+                self.atom_ord_pairs(l, r, atoms)
+                    .ok_or_else(list_ord_refusal)?,
+            )
+        } else {
+            None
+        };
         let (arr_l, len_l) = match &l.code {
             Code::Pair(a, ln) => (a.clone(), ln.clone()),
             _ => return Err(list_ord_refusal()),
@@ -240,6 +250,7 @@ impl Translator {
             &format!("{}[{}]", arr_r, idx),
             &ord,
             w,
+            atom_pairs.as_deref(),
         )?;
         w.w(&format!("{} = {} + 1;", idx, idx));
         w.close_nosemi();
@@ -276,6 +287,7 @@ impl Translator {
         rc: &str,
         ord: &str,
         w: &mut Writer,
+        atom_pairs: Option<&[(i64, i64)]>,
     ) -> Result<(), Refusal> {
         // Both numbers: coerce to the common type, then < / >.
         if matches!(le, Ty::I64 | Ty::F64) && matches!(re, Ty::I64 | Ty::F64) {
@@ -338,114 +350,40 @@ impl Translator {
             w.w(&format!("{} = 1;", ord));
             return Ok(());
         }
+        // G37: both atoms with a statically-known rank expansion:
+        // the caller computed less-pairs (c1, c2) with name(c1) <
+        // name(c2) from the operands' statiks. Equal codes leave
+        // ord unchanged. A missing expansion refuses (the gate
+        // above computes it, so None here is defensive only).
+        if le == &Ty::Atom && re == &Ty::Atom {
+            if let Some(pairs) = atom_pairs {
+                if !pairs.is_empty() {
+                    let less: Vec<String> = pairs
+                        .iter()
+                        .map(|(c1, c2)| {
+                            format!("(({} == {}) && ({} == {}))", lc, c1, rc, c2)
+                        })
+                        .collect();
+                    let greater: Vec<String> = pairs
+                        .iter()
+                        .map(|(c1, c2)| {
+                            format!("(({} == {}) && ({} == {}))", lc, c2, rc, c1)
+                        })
+                        .collect();
+                    w.open(&format!("if ({})", less.join(" || ")));
+                    w.w(&format!("{} = -1;", ord));
+                    w.close();
+                    w.open(&format!("if ({})", greater.join(" || ")));
+                    w.w(&format!("{} = 1;", ord));
+                    w.close();
+                }
+                return Ok(());
+            }
+        }
         Err(list_ord_refusal())
     }
 
 
-    /// Emit the length check + while loop for `=:=` / `=/=` on two
-    /// lists (G30: exact equality -- numbers are NOT coerced, so
-    /// `[1] =:= [1.0]` is false). Static element-type mismatches
-    /// between numbers fold to a constant; F64-involved pairs refuse
-    /// 4012 (a literal like `[1, 2.5]` joins to F64 at emission,
-    /// so exactness is already lost -- see neg_str_exact_mixed).
-    /// Nested-list elements refuse 4012, like `==`.
-    fn lower_list_exact(
-        &mut self,
-        op: &str,
-        l: &Val,
-        r: &Val,
-        le: &Ty,
-        re: &Ty,
-        w: &mut Writer,
-    ) -> Result<Val, Refusal> {
-        // Number-vs-atom and I64-vs-F64 are provably unequal by
-        // exact equality (Erlang term order / strict number tags).
-        let num_atom = (matches!(le, Ty::I64 | Ty::F64) && re == &Ty::Atom)
-            || (le == &Ty::Atom && matches!(re, Ty::I64 | Ty::F64));
-        let num_mixed = matches!(le, Ty::I64 | Ty::F64)
-            && matches!(re, Ty::I64 | Ty::F64)
-            && le != re;
-        if num_atom || num_mixed {
-            let c = op == "=/=";
-            return Ok(Val::new(Code::Str(c.to_string()), Ty::Bool, None));
-        }
-        // G32: nested-list elements take the recursive
-        // static-length path (muse #32393); anything else falls
-        // through to the exact element-wise loop below.
-        if matches!(le, Ty::List(..)) || matches!(re, Ty::List(..)) {
-            return self.lower_list_nest(true, op == "=/=", l, r, le, re, w);
-        }
-        let (arr_l, len_l) = match &l.code {
-            Code::Pair(a, ln) => (a.clone(), ln.clone()),
-            _ => return Err(list_refusal()),
-        };
-        let (arr_r, len_r) = match &r.code {
-            Code::Pair(a, ln) => (a.clone(), ln.clone()),
-            _ => return Err(list_refusal()),
-        };
-        let arr_l = self.materialize(&arr_l, w);
-        let arr_r = self.materialize(&arr_r, w);
-        let len_l = self.materialize(&len_l, w);
-        let len_r = self.materialize(&len_r, w);
-        let res = self.tmp();
-        w.w(&format!("let {} = ({} == {});", res, len_l, len_r));
-        let idx = self.tmp();
-        w.w(&format!("let {} = 0;", idx));
-        w.open(&format!("while {} && {} < {}", res, idx, len_l));
-        let cmp = self.list_elem_exact(
-            le,
-            re,
-            &format!("{}[{}]", arr_l, idx),
-            &format!("{}[{}]", arr_r, idx),
-        )?;
-        w.w(&format!("{} = {};", res, cmp));
-        w.w(&format!("{} = {} + 1;", idx, idx));
-        w.close_nosemi();
-        let code = if op == "=/=" {
-            format!("(!{})", res)
-        } else {
-            res
-        };
-        Ok(Val::new(Code::Str(code), Ty::Bool, None))
-    }
-
-    /// One element-pair exact comparison as an SLA bool expression.
-    /// Like list_elem_cmp but numbers are never coerced: I64 vs F64
-    /// is already folded by the caller, and an F64 pair refuses
-    /// (its elements may be ints coerced at literal construction).
-    pub(crate) fn list_elem_exact(
-        &self,
-        le: &Ty,
-        re: &Ty,
-        lc: &str,
-        rc: &str,
-    ) -> Result<String, Refusal> {
-        // Both integers: exact.
-        if le == &Ty::I64 && re == &Ty::I64 {
-            return Ok(format!("({} == {})", lc, rc));
-        }
-        // Both atoms: compare codes (identity is exact).
-        if le == &Ty::Atom && re == &Ty::Atom {
-            let lv = Val::new(Code::Str(lc.to_string()), le.clone(), None);
-            let rv = Val::new(Code::Str(rc.to_string()), re.clone(), None);
-            let lv = self.coerce(&lv, &Ty::I64)?;
-            let rv = self.coerce(&rv, &Ty::I64)?;
-            return Ok(format!(
-                "({} == {})",
-                lv.code.as_str(),
-                rv.code.as_str()
-            ));
-        }
-        // Both bools.
-        if le == &Ty::Bool && re == &Ty::Bool {
-            return Ok(format!("({} == {})", lc, rc));
-        }
-        // Both Bytes: bytes_eq is exact.
-        if le == &Ty::Bytes && re == &Ty::Bytes {
-            return Ok(format!("(bytes_eq(&{}, &{}))", lc, rc));
-        }
-        Err(list_refusal())
-    }
 
     /// One element-pair comparison as an SLA bool expression.
     /// Mirrors the scalar arm in expr.rs for the covered element
@@ -513,7 +451,7 @@ impl Translator {
     /// arm takes over: both operands need a threaded shape
     /// (`Val.shape`, see nest_pair), and the comparison is a
     /// runtime loop (never a static unrolling).
-    fn lower_list_nest(
+    pub(crate) fn lower_list_nest(
         &mut self,
         exact: bool,
         negate: bool,

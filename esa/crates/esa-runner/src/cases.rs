@@ -550,5 +550,26 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G37: +6 (180 -> 186) atom-element ordering, literal/var
+    // forms (statik rank expansion), + =:= mixed exact equality.
+    // Retires neg_list_ord_atom and neg_str_exact_mixed; adds
+    // neg_nest_ord_atom_param (runtime atoms still refuse).
+    // Scope per muse #34344 (a). All Rust baselines.
+    for n in [
+        "list_ord_atom",
+        "list_nest_ord_atom",
+        "list_nest_eq_atom",
+        "list_nest_ord_atom_var",
+        "list_exact_mixed",
+        "list_exact_mixed_eq",
+    ] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

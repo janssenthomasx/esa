@@ -1,0 +1,10 @@
+-module(neg_nest_ord_atom_param).
+-export([main/0]).
+
+%% G37: ordering comparison on a nested list with a runtime atom
+%% element (4012). A param has no statik, so the rank expansion
+%% cannot cover it; the refusal pins the literal/var boundary
+%% (muse #34344 (a)).
+f(A) -> [[A]] < [[b]].
+main() ->
+    io:format("~p~n", [f(a)]).

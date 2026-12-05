@@ -87,10 +87,9 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_nest_eq_atom_direct.esa -> ERLSA-4012
 - neg_nest_ord_cons_mixed.esa -> ERLSA-4012
 - neg_nest_ord_atom_direct.esa -> ERLSA-4012
-- neg_list_ord_atom.esa -> ERLSA-4012
+- neg_nest_ord_atom_param.esa -> ERLSA-4012
 - neg_str_guard_ord.esa -> ERLSA-4012
 - neg_str_guard_eq.esa -> ERLSA-4012
-- neg_str_exact_mixed.esa -> ERLSA-4012
 
 Gate 14 notes (2026-12-02):
 - neg_recv_bind REPURPOSED (same code 4011): the old shape (a
@@ -609,3 +608,33 @@ Gate 36 notes (2026-12-05):
   list_nest_eq_cons). The refusal file is deleted and the entry line
   above is removed. No native golden file (it is a positive now;
   Erlang itself prints true, false, true, false, false, true).
+
+Gate 37 notes (2026-12-05):
+- neg_list_ord_atom RETIRED (G37): ordering comparison on lists of
+  atoms, literal forms, is now implemented via the statik rank
+  expansion (see positive case list_ord_atom). The refusal file is
+  deleted and the entry line above is removed. No native golden
+  file (it is a positive now; Erlang itself prints false, true).
+- neg_str_exact_mixed RETIRED (G37): exact equality on lists with
+  mixed int/float elements is now implemented via the statik
+  per-index arm (see positive cases list_exact_mixed,
+  list_exact_mixed_eq). The refusal file is deleted and the entry
+  line above is removed. No native golden file (it is a positive
+  now; Erlang itself prints false for list_exact_mixed and true
+  for list_exact_mixed_eq).
+- neg_nest_ord_atom_param: ordering comparison on a nested list
+  with a runtime atom element (`f(A) -> [[A]] < [[b]]`) -> 4012.
+  A param has no statik, so the rank expansion cannot cover it;
+  the refusal pins the literal/var boundary (muse #34344 (a)). No
+  native golden file (refusal case; Erlang itself prints true).
+- neg_nest_ord_atom_direct: G37 keeps this refusal (mk form).
+  The atom arm now exists, but mk(a)/mk(b) still refuse via the
+  statik gate (call results carry no statik); the underlying
+  reason is base issue (1) — call-boundary atom collapse
+  (call.rs input_atom_code maps every pattern-less atom to
+  other_atom_code; mk(a)/mk(b) both emit as mk(1)) — not fixed
+  this gate, per muse #34344. See RESULT-gate37.md.
+- neg_nest_eq_atom_direct: G37 keeps this refusal (mk form).
+  Heterogeneous-list element join stays Unknown
+  (retderive.rs:99), base issue (2), not fixed this gate, per
+  muse #34344. See RESULT-gate37.md.

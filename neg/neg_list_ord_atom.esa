@@ -1,9 +1,0 @@
--module(neg_list_ord_atom).
--export([main/0]).
-
-%% G29: ordering comparison on lists of atoms (4012).
-%% Atom codes are first-appearance order, not alphabetical (G27);
-%% runtime list elements carry only codes, so atom ordering cannot
-%% be emitted correctly. Loud refusal, registered.
-main() ->
-    io:format("~p~n", [[foo] < [bar]]).

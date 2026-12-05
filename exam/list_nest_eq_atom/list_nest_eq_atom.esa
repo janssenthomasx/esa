@@ -1,0 +1,8 @@
+-module(list_nest_eq_atom).
+-export([main/0]).
+%% G37: nested list equality with atom elements, literal form.
+%% Equality needs only code identity (already emitted); the case
+%% registers it in the exam.
+main() ->
+    io:format("~p~n", [[[a]] == [[b]]]),
+    io:format("~p~n", [[[a]] == [[a]]]).

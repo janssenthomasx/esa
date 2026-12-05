@@ -1,0 +1,7 @@
+-module(list_nest_ord_atom).
+-export([main/0]).
+%% G37: nested list ordering with atom elements, literal form.
+%% [[[a]] < [[b]]] is true (a < b); the statik rank expansion
+%% covers the nested scalar step too.
+main() ->
+    io:format("~p~n", [[[a]] < [[b]]]).

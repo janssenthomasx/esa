@@ -8,8 +8,10 @@
 //! list_elem_ord; a list against a non-list element folds by Erlang
 //! term order (list outranks every non-list element except a
 //! bitstring, which outranks lists). mk/param/var direct forms refuse
-//! 4012 (nest_shape error); atom-element ordering refuses 4012
-//! (list_elem_ord has no atom arm). The outer prefix rule uses the
+//! 4012 (nest_shape error; G35 adds the runtime arm);
+//! atom-element ordering on literal/var forms is implemented (G37,
+//! statik rank expansion); param/mk forms still refuse. The outer
+//! prefix rule uses the
 //! runtime Pair lengths (as in the flat walk); inner prefix rules
 //! use the static shape lengths, which are exact for the admitted
 //! forms.
@@ -19,6 +21,11 @@
 //! fails, the G34 runtime shapes (Pair threading) supply the true
 //! inner lengths and the walk runs in `while ord == 0` loops with
 //! `lens[i]` as the inner length. The static arm is untouched.
+//!
+//! G37 (muse #34344 (a)): atom-element ordering on literal/var
+//! forms is implemented — the entry computes the statik rank
+//! expansion (atom_ord_pairs) once and threads it to every scalar
+//! step; param/mk forms still refuse 4012 (no statik).
 use crate::list_eq::list_ord_refusal;
 use crate::nest_shape::{NestShape, nest_shape};
 use crate::{Translator, Writer};
@@ -37,6 +44,7 @@ impl Translator {
         le: &Ty,
         re: &Ty,
         w: &mut Writer,
+        atoms: Option<&[(String, i64)]>,
     ) -> Result<Val, Refusal> {
         // List against a non-list element type: fold by Erlang term
         // order (a list outranks every non-list element except a
@@ -77,6 +85,13 @@ impl Translator {
                 _ => return Err(list_ord_refusal()),
             },
         };
+        // G37: the atom-order context, before any emission: a
+        // refused expansion (atoms present but not statically
+        // rankable) emits nothing. Number-only operands get an empty
+        // expansion, which the scalar steps ignore.
+        let atom_pairs = self
+            .atom_ord_pairs(l, r, atoms)
+            .ok_or_else(list_ord_refusal)?;
         let (arr_l, len_l) = match &l.code {
             Code::Pair(a, ln) => (a.clone(), ln.clone()),
             _ => return Err(list_ord_refusal()),
@@ -92,7 +107,17 @@ impl Translator {
         let ord = self.tmp();
         w.w(&format!("let {} = 0;", ord));
         if let Ok((sl, sr)) = static_pair {
-            self.emit_nest_ord(&arr_l, &arr_r, le, re, &sl, &sr, &ord, w)?;
+            self.emit_nest_ord(
+                &arr_l,
+                &arr_r,
+                le,
+                re,
+                &sl,
+                &sr,
+                &ord,
+                w,
+                Some(atom_pairs.as_slice()),
+            )?;
         } else {
             // rt_pair is Some here (else we returned above).
             let (sl, sr) = rt_pair.unwrap();
@@ -111,6 +136,7 @@ impl Translator {
                 &sr,
                 &ord,
                 w,
+                Some(atom_pairs.as_slice()),
             )?;
         }
         // Prefix rule (outer level): runtime outer lengths, as in
@@ -158,6 +184,7 @@ impl Translator {
         sr: &RuntimeShape,
         ord: &str,
         w: &mut Writer,
+        atom_pairs: Option<&[(i64, i64)]>,
     ) -> Result<(), Refusal> {
         // min_len via an if-statement (the flat walk's form).
         let min_len = self.tmp();
@@ -184,6 +211,7 @@ impl Translator {
                     &format!("{}[{}]", rc, idx),
                     ord,
                     w,
+                    atom_pairs,
                 )?;
                 w.w(&format!("{} = {} + 1;", idx, idx));
                 w.close_nosemi();
@@ -224,6 +252,7 @@ impl Translator {
                     sr_elem,
                     ord,
                     w,
+                    atom_pairs,
                 )?;
                 w.w(&format!("{} = {} + 1;", idx, idx));
                 w.close_nosemi();
@@ -284,6 +313,7 @@ impl Translator {
         sr: &NestShape,
         ord: &str,
         w: &mut Writer,
+        atom_pairs: Option<&[(i64, i64)]>,
     ) -> Result<(), Refusal> {
         let (llen, lelems) = match sl {
             NestShape::List { len, elems } => (*len, elems),
@@ -299,7 +329,9 @@ impl Translator {
             }
             let lck = format!("{}[{}]", lc, k);
             let rck = format!("{}[{}]", rc, k);
-            self.emit_nest_ord_elem(&lck, &rck, le, re, &lelems[k], &relems[k], ord, w)?;
+            self.emit_nest_ord_elem(
+                &lck, &rck, le, re, &lelems[k], &relems[k], ord, w, atom_pairs,
+            )?;
         }
         // Prefix rule (this level): static shape lengths are exact
         // for the admitted forms. Runs only while ord is still 0.
@@ -330,11 +362,12 @@ impl Translator {
         sr: &NestShape,
         ord: &str,
         w: &mut Writer,
+        atom_pairs: Option<&[(i64, i64)]>,
     ) -> Result<(), Refusal> {
         match (sl, sr) {
             (NestShape::Scalar, NestShape::Scalar) => {
                 w.open(&format!("if ({} == 0)", ord));
-                self.list_elem_ord(le, re, lc, rc, ord, w)?;
+                self.list_elem_ord(le, re, lc, rc, ord, w, atom_pairs)?;
                 w.close();
                 Ok(())
             }
@@ -344,7 +377,7 @@ impl Translator {
                     _ => return Err(list_ord_refusal()),
                 };
                 w.open(&format!("if ({} == 0)", ord));
-                self.emit_nest_ord(lc, rc, &ile, &ire, sl, sr, ord, w)?;
+                self.emit_nest_ord(lc, rc, &ile, &ire, sl, sr, ord, w, atom_pairs)?;
                 w.close();
                 Ok(())
             }

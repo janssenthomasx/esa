@@ -524,7 +524,7 @@ impl Translator {
             if matches!(l.code, Code::Pair(..) | Code::Slice(..))
                 || matches!(r.code, Code::Pair(..) | Code::Slice(..))
             {
-                return self.lower_list_comparison(op, l, r, w);
+                return self.lower_list_comparison(op, l, r, w, atoms);
             }
             // G24: a Dual-typed operand has no single value to
             // compare — its flag/slots only make sense after a guard

@@ -1,0 +1,10 @@
+-module(neg_nest_ord_cons_mixed).
+-export([main/0]).
+
+%% G36: mixed head kinds in a runtime cons still refuse 4012.
+%% The heads mix a list ([1]) with a scalar (2); the cons
+%% element type cannot be joined (join_types would call it a
+%% 4011 type conflict, but the mixed cons itself is the gap).
+f(T) -> [[1], 2 | T] < [[1], 2 | T].
+main() ->
+    io:format("~p~n", [f([[3]])]).

@@ -1,7 +1,0 @@
--module(neg_str_exact_mixed).
--export([main/0]).
-
-%% G30: exact equality on lists with mixed int/float elements (4012).
-%% [1, 2.5] joins to F64 at emission, so exactness is already lost.
-main() ->
-    io:format("~p~n", [[1, 2.5] =:= [1.0, 2.5]]).

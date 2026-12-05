@@ -1,0 +1,7 @@
+-module(list_exact_mixed_eq).
+-export([main/0]).
+%% G37: exact equality on lists with mixed int/float elements,
+%% same values. [1, 2.5] =:= [1, 2.5] is true (per-index types
+%% match, values equal).
+main() ->
+    io:format("~p~n", [[1, 2.5] =:= [1, 2.5]]).

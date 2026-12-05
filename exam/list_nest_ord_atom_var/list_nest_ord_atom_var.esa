@@ -1,0 +1,8 @@
+-module(list_nest_ord_atom_var).
+-export([main/0]).
+%% G37: nested list ordering with atom elements, var-forwarded
+%% literal form. Y carries the literal's statik, so the rank
+%% expansion applies.
+main() ->
+    Y = [[a]],
+    io:format("~p~n", [Y < [[b]]]).
