@@ -9,11 +9,12 @@
 - 契约：/media/vdb/nocache/NOCACHE-UNIFIED-CONTRACT.md（593 行，v2）。
 - 实现 HEAD：**4065849**（链 31e9b8c → 4065849）；G33 PLAN eaf027b
   已另行提交并报 muse #32852 批，muse #32855 已批准。
-- 总判：**实现完成；test 路验收通过（T3 已关），build-exe 路待 Kit 宿主修复后补跑关账**。esa 侧两路实现均已验证；
+- 总判：**实现完成；test 路与 build-exe 路验收均通过（T3、B6′、B7′ 均关）**。esa 侧两路实现均已验证；
   test 路：Kit 面 B 修复（23fe22b6，见 §4 补跑）后 T3 补跑通过——新头 daf2dbf9
-  隔离 HOME 插件，带 --no-cache 回冷 rc=0；build-exe 路 B6′/B7′ 已照跑留证：
-  均见毒 rc=1，--no-incremental 仍不绕 freshness 门（sci route.zig 缺口，
-  Kit 已登记，D4 之后、F/G 之前修；等修完补跑关账）。
+  隔离 HOME 插件，带 --no-cache 回冷 rc=0；build-exe 路：Kit sci route.zig
+  宿主修复（0eda1c0c）落地后补跑二（见 §4）B6′ 见毒 rc=1（无标志仍查门）、
+  B7′ 回冷 rc=0（--no-incremental 现绕过 freshness 门），**B6′/B7′ 关**。
+  隔离装机 sci 0eda1c0c + 插件 20a95c9f，大小与 sha 见 §4 补跑二。
 
 ## §1 实现（esa 侧，均已验证）
 
@@ -80,7 +81,7 @@
   main.sa 8 字节 POISONED（00:42:03），未写出新 exe。**--no-incremental
   不绕过 freshness 门（面 B）**——该标志只绕宿主 .sa_cache，不触插件
   的 freshness 门。build-exe 路"带标志回冷"半边同样受阻（见 §4）。
-  新头 daf2dbf9 下 B7′ 同样失败，见 §4 补跑。
+  新头 daf2dbf9 下 B7′ 同样失败，见 §4 补跑。补跑二（sci 0eda1c0c + 插件 20a95c9f）B7′ 已通过，见 §4。
 - 恢复：4 个中介键已从备份恢复（39c25b9b md5 1b0c8ff0… 与冷启动一致），
   两个宿主 build-exe 条目已从 backup-host/ 恢复。盒上已干净。
 
@@ -184,6 +185,68 @@
   需另行从 sa_plugin_sla origin/master 取。00:43 起跑的 exam 回归用
   的是旧钉版插件，系 #32827 到达前启动，只能作基线参考；验收毒判别
   须按新口径用 8bd91799 隔离 HOME 重跑。
+- **补跑二（muse #33472/#33596，2026-12-05 08:12/09:41:43 CST，原文已核实）**：
+  Kit 的 sci route.zig 宿主修复已落地（sci 0eda1c0c，`route: forward host
+  cache bypass to frontend as --no-cache (DM 33086)`）；muse #33596 放行：
+  等 Sunny oracle seg2 跑完的静窗开跑，隔离装机用 sci 0eda1c0c + 插件现头
+  （现头已是 20a95c9f），装机大小与 sha 记入 RESULT。静窗 10:08 到达
+  （oracle seg2 两表均 done，G34 普查 10:00:05 结束；盒上另有一小火车
+  单核 sa build-exe 自 09:33 起连跑 31 分钟、未产出 output.bin，load
+  4.12、可用 7.1G，未构成重活冲突，如实记）。
+  - 重建：sci 另建 worktree /media/vdb/nocache-sci-0eda1c0c @ 0eda1c0c
+    （`zig build` rc=0，10:09；sa 117438178 B，md5
+    8d542f50481ba47a958f9b4ba7d5b731，sha256
+    bc4ff35b2297a55cf62298731664c818d30ea05f008202ab86c6f7f25c5787f0）；
+    插件自 GitHub 取现头 20a95c9f（`B1: mix the git commit hash into the
+    cache stamp (contract §7.3)`，2026-12-05 01:28:11 +0000），另建
+    worktree /media/vdb/nocache-plugin-20a95c9f（`zig build` rc=0，
+    10:09；libsla.so 127767522 B，md5
+    56488313aee9ce9b73701d317fba6d98，sha256
+    7e14002ac00ece66d1e8435f14484e598a6f8a9e001fb08440d7a125725de8aa；
+    debug 构建）。隔离 HOME 插件已换为新构建（旧 daf2dbf9 已备份至
+    /media/vdb/nocache-probe/backup-33472/libsla-daf2dbf9.so，md5
+    dc8f11b4…）。注：取现头时 GitHub master 已又前进到 5223f959，本轮
+    钉死 muse 点名的 20a95c9f，未跟进。
+  - **关键发现——插件现头改了中介缓存键**：20a95c9f 把插件 git commit
+    hash 混入 cache stamp（§7.3），冷启动对照后隔离 HOME 出现两个新
+    中介键 13d0a4c58…/9805b60b…（artifact 内容与旧键逐字节一致，md5
+    1b0c8ff0/ca6969e0…），旧键 39c25b9b…/7b3dd727… 不再被新插件查用、
+    已成孤儿。毒化须毒新键——毒旧键会空跑（B6′ 将 rc=0、无毒可言，
+    假通过）。本轮 B3/B4/B5 均毒新键；旧键原样保留未动。
+  - 冷启动对照（新装机、无标志、冻结 4065849 二进制）：fun_lists PASS，
+    ALL CHECKS PASS（证据 cold-33472.txt，122 B，10:11）。
+  - T3 烟囱（毒新键 13d0a4c58… 单键，冻结 runner 带 --no-cache）：
+    **PASS**，rc=0，fun_lists PASS，ALL 73 NEGATIVE CASES REFUSED，
+    ALL CHECKS PASS；跑后该键 artifact md5 回 1b0c8ff0（证据
+    t3-33472.txt，3699 B，10:13）。
+  - B6′（毒两个新键，删两个宿主 build-exe 条目 0264facd/76db7aa6，
+    无标志直接 `sa build-exe`，SA_PLUGIN_DEV=1）：rc=1，见毒
+    （`INVALID SYNTAX … 'POISONED'`，ForbiddenSyntax 1001；gen/main.sa
+    写成 8 字节 POISONED，未写出新 exe，-o 文件仍为 00:40:36 的
+    44d671d4）——无标志仍查中介 freshness 门，毒效证实。（证据
+    b6-33472.txt，1204 B，10:14。）
+  - B7′（同上毒化，`sa build-exe --no-incremental`）：**rc=0，通过**，
+    干净编译（gen/main.sa 18576 字节），新 exe md5
+    4a8566f7ad25050cd2ba0a5dbc9c95f3（10:14:45），运行 rc=0、输出
+    `[2,4,6]`、`[2,4]`、`6`，与金标逐字节一致——**--no-incremental
+    现绕过 freshness 门，sci 宿主修复生效；B7 关。**（证据
+    b7-33472.txt，129 B；b7-33472-run.txt，16 B，10:14。）
+    附：B7′ 后新键 9805b60b… 的 artifact 被重写回干净内容（md5
+    ca6969e0，与冷启动一致，确定性复现）；13d0a4c58… 仍为 8 字节
+    POISONED——它是 @test 制品键，build-exe 不查用、不重写，属预期。
+    新 exe 字节与冷启动对照的宿主条目 output.bin 逐字节一致
+    （4a8566f7…），与旧工具链的 44d671d4 不同（工具链已更新：sci
+    0eda1c0c + 插件 20a95c9f；程序输出与金标一致为准）。
+  - 恢复：两个新中介键已从备份恢复（13d0a4c58 md5 1b0c8ff0，
+    9805b60b md5 ca6969e0…），两个宿主 build-exe 条目已从备份
+    backup-33472/ 恢复（output.bin md5 均为 44d671d4）；冷启动复核
+    （无标志 runner）：fun_lists PASS，ALL CHECKS PASS（证据
+    cold-33472-restore.txt，122 B，10:17）。盒上已干净；共享钉版
+    87b451bc 未动；G34 未动。旧孤儿键 39c25b9b…/7b3dd727… 仍在隔离
+    HOME 内，未删（作废弃证据保留）。
+  - **总判更新：test 路与 build-exe 路验收均通过；B6′/B7′ 关。**
+    构建日志 /media/vdb/nocache-probe/build-33472.log（2633 B）与
+    全程日志 run-b6b7-33472.log（9286 B）。
 
 ## §5 回归（无标志全量 exam）
 
@@ -206,6 +269,9 @@
 - 契约明言：宿主热缓存 F/G 尚无绕过办法。本件只落 esa 转发与 cli 拒绝，
   不声称全面关停缓存。面 B（freshness 门）的绕过在插件侧，面 C(b)
   （宿主增量）的绕过由 --no-incremental 承担（B7 证实其不触面 B）。
+  更正（补跑二）：sci 0eda1c0c 把 build 动词的 --no-incremental 转发为前端
+  --no-cache 后，B7′ 证实它现触面 B（绕过 freshness 门）；面 B 的绕过现由
+  --no-incremental（经 sci 转发）承担，见 §4。
 
 ## §7 盒况
 
