@@ -1,0 +1,11 @@
+-module(list_nest_ord_param).
+-export([main/0]).
+%% G35: nested list ordering on directly passed parameters.
+f(X, Y) -> [[X]] < [[Y]].
+g(X, Y) -> [[X]] >= [[Y]].
+main() ->
+    io:format("~p~n", [f([1], [1, 0])]),
+    io:format("~p~n", [f([1, 2], [1, 2])]),
+    io:format("~p~n", [f([1, 2], [1])]),
+    io:format("~p~n", [g([1, 2], [1, 0])]),
+    io:format("~p~n", [g([1], [1, 2])]).

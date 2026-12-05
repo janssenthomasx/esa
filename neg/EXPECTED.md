@@ -86,8 +86,8 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_map_ret_mixed.esa -> ERLSA-4012
 - neg_nest_eq_cons.esa -> ERLSA-4012
 - neg_nest_eq_atom_direct.esa -> ERLSA-4012
-- neg_nest_ord_mk.esa -> ERLSA-4012
-- neg_nest_ord_bytes_mk.esa -> ERLSA-4012
+- neg_nest_ord_cons.esa -> ERLSA-4012
+- neg_nest_ord_atom_direct.esa -> ERLSA-4012
 - neg_list_ord_atom.esa -> ERLSA-4012
 - neg_str_guard_ord.esa -> ERLSA-4012
 - neg_str_guard_eq.esa -> ERLSA-4012
@@ -548,6 +548,16 @@ Gate 32 notes (2026-12-04):
   list_nest_eq_param). The refusal file is deleted and the entry
   line above is removed. No native golden file (it is a positive
   now; Erlang itself prints false, true).
+- neg_nest_ord_mk RETIRED (G35): ordering comparison on nested lists
+  built by a helper (`mk(A) -> [[A]]`, compared directly as `L1 < L2`)
+  is now implemented (see positive case list_nest_ord_mk). The refusal
+  file is deleted and the entry line above is removed. No native golden
+  file (it is a positive now; Erlang itself prints false, true).
+- neg_nest_ord_bytes_mk RETIRED (G35): ordering comparison on nested
+  Bytes lists built by a helper is now implemented (see positive case
+  list_nest_ord_bytes_mk). The refusal file is deleted and the entry
+  line above is removed. No native golden file (it is a positive now;
+  Erlang itself prints true, false).
 
 Gate 33 notes (2026-12-05):
 - neg_nest_ord_mk: ordering comparison on nested lists built by a
@@ -571,4 +581,16 @@ Gate 34 notes (2026-12-05):
   list, direct form (`mk(A, B) -> [[A, B]]` called with an atom and
   a number) -> 4012 (cannot render type Unknown). Pure atom direct
   forms now pass via the runtime arm. No native golden file
+  (refusal case; Erlang itself prints true).
+
+Gate 35 notes (2026-12-05):
+- neg_nest_ord_mk RETIRED (G35): see above.
+- neg_nest_ord_bytes_mk RETIRED (G35): see above.
+- neg_nest_ord_cons: ordering comparison on a nested list built by
+  runtime cons (`f(T) -> [[1] | T] < [[1] | T]`) -> 4012. The cons
+  tail path carries no threaded shape. No native golden file
+  (refusal case; Erlang itself prints true).
+- neg_nest_ord_atom_direct: atom elements in a nested list, direct
+  form ordering (`mk(A) -> [[A]]` called with atoms) -> 4012
+  (list_elem_ord has no atom arm). No native golden file
   (refusal case; Erlang itself prints true).

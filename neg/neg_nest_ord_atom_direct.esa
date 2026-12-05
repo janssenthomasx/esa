@@ -1,0 +1,9 @@
+-module(neg_nest_ord_atom_direct).
+-export([main/0]).
+
+%% G35: atom elements in a nested list, direct form ordering (4012).
+%% list_elem_ord has no atom arm (atom codes are first-appearance
+%% order; runtime list elements carry only codes, no rank table).
+mk(A) -> [[A]].
+main() ->
+    io:format("~p~n", [mk(a) < mk(b)]).

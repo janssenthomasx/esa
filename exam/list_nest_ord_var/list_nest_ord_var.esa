@@ -1,0 +1,14 @@
+-module(list_nest_ord_var).
+-export([main/0]).
+%% G35: var forwarding (Y = X) then compare with a literal.
+%% The mk argument goes through id/1 (see list_nest_ord_mk).
+id(A) -> A.
+mk(A) -> [[A]].
+main() ->
+    X = mk(id([1, 2])),
+    Y = X,
+    io:format("~p~n", [Y < [[[1, 0]]]]),
+    io:format("~p~n", [Y > [[[1, 0]]]]),
+    io:format("~p~n", [Y < [[[1]]]]),
+    io:format("~p~n", [Y >= [[[1, 2]]]]),
+    io:format("~p~n", [X < Y]).

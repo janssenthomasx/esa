@@ -509,5 +509,24 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G35: +5 (169 -> 174). Nested list ordering, direct forms
+    // (mk/param/var, ordinary + Bytes, runtime inner lengths;
+    // muse #33731). Retires neg_nest_ord_mk and
+    // neg_nest_ord_bytes_mk. All Rust baselines.
+    for n in [
+        "list_nest_ord_mk",
+        "list_nest_ord_bytes_mk",
+        "list_nest_ord_param",
+        "list_nest_ord_var",
+        "list_nest_ord_mixed",
+    ] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }
