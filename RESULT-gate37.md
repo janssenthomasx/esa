@@ -3,10 +3,13 @@
 - Gate: G37 (muse #34231 assignment, PLAN c4411db, approval #34279)
 - Scope ruling: muse #34344 (2026-12-05 18:09:18), option (a) — see
   Deviation §1.
-- Head (implementation): TBD (commit after census + cross)
-- Head (RESULT): TBD
+- Head (implementation): 3de9258
+- Head (RESULT): ca8682a (bulk of this RESULT; this follow-up commit
+  fills the remaining TBDs: pin-end check, cargo warnings, file
+  sizes, split numbers, in-gate fixes)
 - Plugin pin: 87b451bc (start md5 f6880394e0a624e48fac67fe488f3b5f,
-  38718624 B, verified 2026-12-05 18:16 and 18:46; end TBD)
+  38718624 B, verified 2026-12-05 18:16 and 18:46; end same md5,
+  verified 2026-12-05 20:33:57)
 
 ## Verdict (self-review)
 
@@ -32,9 +35,11 @@ expected output; @test ok; stdout byte-identical to BEAM golden).
   first as baseline confirmation, before G38 implementation.
 - Cross: NOT RUN this gate (9/9 target; to be run with the census
   baseline step).
-- cargo: TBD warnings (target: zero)
-- Every source file ≤ 700 lines: TBD (list_eq.rs 629, list_exact.rs
-  206, nest_ord.rs 402, atom_ord.rs 137, expr.rs 699, print.rs 700)
+- cargo: zero warnings (verified in the 19:05 rebuild after the
+  recursive call-site fix; the rebuild printed no warning lines)
+- Every source file ≤ 700 lines: yes (list_eq.rs 629,
+  list_exact.rs 206, nest_ord.rs 403, atom_ord.rs 137, expr.rs
+  699, print.rs 700, lib.rs 661)
 
 ## What was implemented
 
@@ -42,7 +47,10 @@ expected output; @test ok; stdout byte-identical to BEAM golden).
    cluster (lower_list_exact + list_elem_exact) moved to new
    list_exact.rs (206 lines after arms). list_refusal and
    lower_list_nest became pub(crate). Zero-behavior-change verified
-   by the split exam/neg对照 run (TBD numbers).
+   by the split run (log /home/ctyun/g37-exam-split.log): exam
+   179/180 (only a_temp — the exact G36 baseline); neg 71/71 on
+   the new neg set (the 2 retired files already removed, the new
+   param negative included — all refused with expected codes).
 2. Atom-element ordering, literal/var forms only:
    - New module atom_ord.rs: atom_ord_pairs computes less-pairs
      (c1, c2) with name(c1) < name(c2) from the operands' statiks.
@@ -172,7 +180,20 @@ What was established (implementation-period evaluation):
 
 ## In-gate fixes (problems found and fixed inside G37)
 
-- TBD.
+- Split-script off-by-one: the first version of the split script
+  indexed the lower_list_exact block one line short, so the
+  `pub(crate)` on lower_list_exact did not apply; cargo check
+  caught it (E0624, private method). Fixed with sed; cargo check
+  then clean.
+- nest_ord.rs `Vec::as_deref` does not exist: the entry calls to
+  emit_nest_ord / emit_nest_ord_rt passed `atom_pairs.as_deref()`
+  on a plain Vec. Fixed to `Some(atom_pairs.as_slice())` before
+  building (caught by code review, not by the compiler).
+- Missed recursive call site: emit_nest_ord_rt recurses into
+  itself for list elements (nest_ord.rs:242); the first build
+  failed with E0061 (13 args expected, 12 supplied). Added the
+  missing `atom_pairs` argument; build then clean with zero
+  warnings.
 
 ## Retained (not fixed this gate)
 
