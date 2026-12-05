@@ -84,9 +84,8 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_map_list_tuple_arg.esa -> ERLSA-4012
 - neg_map_arg_listuse.esa -> ERLSA-4012
 - neg_map_ret_mixed.esa -> ERLSA-4012
-- neg_nest_eq_cons.esa -> ERLSA-4012
 - neg_nest_eq_atom_direct.esa -> ERLSA-4012
-- neg_nest_ord_cons.esa -> ERLSA-4012
+- neg_nest_ord_cons_mixed.esa -> ERLSA-4012
 - neg_nest_ord_atom_direct.esa -> ERLSA-4012
 - neg_list_ord_atom.esa -> ERLSA-4012
 - neg_str_guard_ord.esa -> ERLSA-4012
@@ -589,8 +588,24 @@ Gate 35 notes (2026-12-05):
 - neg_nest_ord_cons: ordering comparison on a nested list built by
   runtime cons (`f(T) -> [[1] | T] < [[1] | T]`) -> 4012. The cons
   tail path carries no threaded shape. No native golden file
-  (refusal case; Erlang itself prints true).
+  (refusal case; Erlang itself prints false).
 - neg_nest_ord_atom_direct: atom elements in a nested list, direct
   form ordering (`mk(A) -> [[A]]` called with atoms) -> 4012
   (list_elem_ord has no atom arm). No native golden file
   (refusal case; Erlang itself prints true).
+
+Gate 36 notes (2026-12-05):
+- neg_nest_ord_cons RETIRED (G36): ordering comparison on nested lists
+  built by a runtime cons is now implemented (see positive case
+  list_nest_ord_cons). The refusal file is deleted and the entry line
+  above is removed. No native golden file (it is a positive now;
+  Erlang itself prints false, true, false, true).
+- neg_nest_ord_cons_mixed: mixed head kinds in a runtime cons
+  ([[1], 2 | T], a list head with a scalar head) -> 4012 (runtime
+  cons with mixed element types). No native golden file
+  (refusal case; Erlang itself prints false).
+- neg_nest_eq_cons RETIRED (G36): equality comparison on nested lists
+  built by a runtime cons is now implemented (see positive case
+  list_nest_eq_cons). The refusal file is deleted and the entry line
+  above is removed. No native golden file (it is a positive now;
+  Erlang itself prints true, false, true, false, false, true).

@@ -1,0 +1,11 @@
+-module(list_nest_ord_cons).
+-export([main/0]).
+%% G36: first regression — neg_nest_ord_cons flips to pass.
+%% cons-built nested list ordering ([[1] | T], tail not statically known).
+f(T) -> [[1] | T] < [[1] | T].
+g(T) -> [[1] | T] < [[2] | T].
+main() ->
+    io:format("~p~n", [f([[2]])]),
+    io:format("~p~n", [g([[2]])]),
+    io:format("~p~n", [f([[0]])]),
+    io:format("~p~n", [g([[0]])]).

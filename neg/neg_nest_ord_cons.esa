@@ -1,8 +1,0 @@
--module(neg_nest_ord_cons).
--export([main/0]).
-
-%% G35: nested-list ordering on a runtime cons-built list (4012).
-%% The cons tail path carries no threaded shape (see nest_pair).
-f(T) -> [[1] | T] < [[1] | T].
-main() ->
-    io:format("~p~n", [f([[2]])]).

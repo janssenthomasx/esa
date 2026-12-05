@@ -1,0 +1,18 @@
+-module(list_nest_ord_cons_bytes).
+-export([main/0]).
+%% G36: cons-built nested list ordering, Bytes elements.
+%% The tail comes from mk (call result, not statically known);
+%% the head is a Bytes-inner list built from mkl params (a Bin
+%% literal in a list literal stays a nested char-list, per G31).
+id(A) -> A.
+mkl(A, B) -> [A, B].
+mk(L) -> [[L]].
+main() ->
+    H = [mkl(<<"a">>, <<"b">>)],
+    T = mk(id(mkl(<<"a">>, <<"c">>))),
+    Y = [H | T],
+    R1 = [[mkl(<<"a">>, <<"b">>)], [mkl(<<"a">>, <<"c">>)]],
+    R2 = [[mkl(<<"a">>, <<"b">>)], [mkl(<<"a">>, <<"d">>)]],
+    io:format("~p~n", [Y < R1]),
+    io:format("~p~n", [Y > R1]),
+    io:format("~p~n", [Y < R2]).

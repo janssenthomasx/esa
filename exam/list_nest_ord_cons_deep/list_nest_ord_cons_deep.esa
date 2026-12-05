@@ -1,0 +1,11 @@
+-module(list_nest_ord_cons_deep).
+-export([main/0]).
+%% G36: three-level deep cons ([[[1]] | T], representative
+%% lens nested array path).
+f(T) -> [[[1]] | T] < [[[1]] | T].
+g(T) -> [[[1]] | T] < [[[2]] | T].
+main() ->
+    io:format("~p~n", [f([[[2]]])]),
+    io:format("~p~n", [g([[[2]]])]),
+    io:format("~p~n", [f([[[0]]])]),
+    io:format("~p~n", [g([[[0]]])]).

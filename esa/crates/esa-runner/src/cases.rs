@@ -528,5 +528,27 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+
+    // G36: +5 (174 -> 179) ordering, +1 (179 -> 180) equality
+    // spillover (muse #34150 (a)). Nested list ordering, runtime cons
+    // ([H1,..,Hk | T], tail not statically known, ordinary +
+    // Bytes, arbitrary depth; muse #34015). Retires
+    // neg_nest_ord_cons and neg_nest_eq_cons. All Rust baselines.
+    for n in [
+        "list_nest_ord_cons",
+        "list_nest_ord_cons_bytes",
+        "list_nest_ord_cons_param",
+        "list_nest_ord_cons_var",
+        "list_nest_ord_cons_deep",
+        "list_nest_eq_cons",
+    ] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

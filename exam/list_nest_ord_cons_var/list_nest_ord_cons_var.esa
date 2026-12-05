@@ -1,0 +1,18 @@
+-module(list_nest_ord_cons_var).
+-export([main/0]).
+%% G36: cons result forwarded through a var, then compared
+%% with a literal (VEnv clone carries the shape).
+%% NOTE: the head goes through id2/1, not id/1 — id/1 is
+%% already used with a flat-list arg, and the translator types
+%% each function monomorphically, so reusing id/1 for a
+%% nested-list arg would join I64 with List(I64, 2) (4011).
+id(A) -> A.
+id2(A) -> A.
+mk(A) -> [[A]].
+main() ->
+    T = mk(id([1, 2])),
+    Y = [id2([[1, 0]]) | T],
+    Z = Y,
+    io:format("~p~n", [Z < [[[1, 0]], [[1, 2]]]]),
+    io:format("~p~n", [Z > [[[1, 0]], [[1, 2]]]]),
+    io:format("~p~n", [Z < [[[1, 0]], [[1, 3]]]]).

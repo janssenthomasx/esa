@@ -1,0 +1,15 @@
+-module(list_nest_ord_cons_param).
+-export([main/0]).
+%% G36: cons with parameter head and tail.
+%% NOTE: each parameter is used in a single cons construction.
+%% A non-literal head is moved into the out array, so using it
+%% in two cons sites fails the SA build with UseAfterMove;
+%% the tail, by contrast, is copied element-wise and reusable.
+%% (A literal head can be re-emitted, as in list_nest_ord_cons.)
+f(A, T) -> [A | T] < [[1], [2]].
+g(A, T) -> [A | T] < [[2], [2]].
+main() ->
+    io:format("~p~n", [f([1], [[2]])]),
+    io:format("~p~n", [g([1], [[2]])]),
+    io:format("~p~n", [f([1], [[0]])]),
+    io:format("~p~n", [g([3], [[2]])]).
