@@ -1,0 +1,15 @@
+-module(list_nest_eq_bytes_mk).
+-export([main/0]).
+%% G34: nested list equality via mk, Bytes elements (lists built from
+%% Bytes params, per G31: a Bin literal in a list literal stays a
+%% nested char-list).
+mkl(A, B) -> [A, B].
+mk(L) -> [[L]].
+main() ->
+    L1 = mkl(<<"a">>, <<"b">>),
+    L2 = mkl(<<"a">>, <<"c">>),
+    io:format("~p~n", [mk(L1) == mk(L1)]),
+    io:format("~p~n", [mk(L1) == mk(L2)]),
+    io:format("~p~n", [mk(L1) /= mk(L2)]),
+    io:format("~p~n", [mk(L1) =:= mk(L1)]),
+    io:format("~p~n", [mk(L1) =/= mk(L2)]).

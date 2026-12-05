@@ -1,0 +1,20 @@
+-module(list_nest_eq_mk).
+-export([main/0]).
+%% G34: nested list equality via mk (direct form, runtime inner lengths).
+%% List arguments go through id/1 so mk receives variables, not array
+%% literals: a base `sa sla test` limitation mishandles array-literal
+%% arguments to functions returning nested lists via out-struct (the
+%% exe output is correct in all forms; see RESULT-gate34.md).
+id(A) -> A.
+mk(A) -> [[A]].
+main() ->
+    L1 = mk(id([1, 2])),
+    L2 = mk(id([1, 2])),
+    L3 = mk(id([1])),
+    io:format("~p~n", [L1 == L2]),
+    io:format("~p~n", [L1 == L3]),
+    io:format("~p~n", [L1 /= L3]),
+    io:format("~p~n", [mk(id([1, 2])) == mk(id([1, 2]))]),
+    io:format("~p~n", [mk(id([1, 2])) == mk(id([1, 0]))]),
+    io:format("~p~n", [L1 =:= L2]),
+    io:format("~p~n", [L1 =/= L3]).

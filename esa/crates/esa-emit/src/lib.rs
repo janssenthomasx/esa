@@ -47,6 +47,7 @@ pub mod maps;
 pub mod maps_ops;
 pub mod maps_rt;
 pub mod nest_ord;
+pub mod nest_pair;
 pub mod nest_shape;
 pub mod outlayout;
 pub mod print;

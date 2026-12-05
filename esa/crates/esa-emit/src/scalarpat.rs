@@ -409,11 +409,22 @@ impl Translator {
                     // the (tag, payload) pair, so case-on-tuple sees
                     // a proper tagged value.
                     let val = match &t {
-                        Ty::List(_, _) => Val::new(
-                            Code::Pair(nm.clone(), Self::list_len_name(nm)),
-                            t.clone(),
-                            None,
-                        ),
+                        Ty::List(_, _) => {
+                            let base = Val::new(
+                                Code::Pair(nm.clone(), Self::list_len_name(nm)),
+                                t.clone(),
+                                None,
+                            );
+                            // G34: thread the shape of a list
+                            // parameter (see nest_pair); a flat list
+                            // carries List{Scalar, lens: None}, a
+                            // nested list its `<nm>_lens` arrays.
+                            if matches!(t, Ty::List(..)) {
+                                base.with_shape(crate::nest_pair::param_shape(nm, &t))
+                            } else {
+                                base
+                            }
+                        }
                         Ty::TupleVal(ts)
                             if ts.len() == 2 && ts[0] == Ty::Atom =>
                         {

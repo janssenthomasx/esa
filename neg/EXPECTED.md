@@ -84,7 +84,8 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_map_list_tuple_arg.esa -> ERLSA-4012
 - neg_map_arg_listuse.esa -> ERLSA-4012
 - neg_map_ret_mixed.esa -> ERLSA-4012
-- neg_nest_param.esa -> ERLSA-4012
+- neg_nest_eq_cons.esa -> ERLSA-4012
+- neg_nest_eq_atom_direct.esa -> ERLSA-4012
 - neg_nest_ord_mk.esa -> ERLSA-4012
 - neg_nest_ord_bytes_mk.esa -> ERLSA-4012
 - neg_list_ord_atom.esa -> ERLSA-4012
@@ -541,14 +542,12 @@ Gate 32 notes (2026-12-04):
   list_nest_ord_bytes). The refusal file is deleted and the entry
   line above is removed. No native golden file (it is a positive
   now; Erlang itself prints true).
-- neg_nest_param: equality comparison on nested lists passed directly
-  as parameters (`f(X, Y) -> [[X]] == [[Y]]` called with lists) ->
-  4012. The inner runtime lengths are not available at the
-  comparison site (muse #32393: Ty n and physical len are not the
-  logical inner length; the general fix threads inner lengths
-  through the Pair representation). Only static-length forms
-  (literals and [A] forms) land in G32. No native golden file
-  (refusal case; Erlang itself prints false, true).
+- neg_nest_param RETIRED (G34): equality comparison on nested lists
+  passed directly as parameters (`f(X, Y) -> [[X]] == [[Y]]` called
+  with lists) is now implemented (see positive case
+  list_nest_eq_param). The refusal file is deleted and the entry
+  line above is removed. No native golden file (it is a positive
+  now; Erlang itself prints false, true).
 
 Gate 33 notes (2026-12-05):
 - neg_nest_ord_mk: ordering comparison on nested lists built by a
@@ -560,4 +559,16 @@ Gate 33 notes (2026-12-05):
 - neg_nest_ord_bytes_mk: ordering comparison on nested Bytes lists
   built by a helper (`mk(A) -> [[A]]` with binary arguments) ->
   4012. Same boundary as neg_nest_ord_mk. No native golden file
+  (refusal case; Erlang itself prints true).
+
+Gate 34 notes (2026-12-05):
+- neg_nest_param RETIRED (G34): see above.
+- neg_nest_eq_cons: equality comparison on a nested list built by
+  runtime cons (`f(T) -> [[1] | T] == [[1] | T]`) -> 4012. The cons
+  tail path carries no threaded shape. No native golden file
+  (refusal case; Erlang itself prints true).
+- neg_nest_eq_atom_direct: mixed atom/number elements in a nested
+  list, direct form (`mk(A, B) -> [[A, B]]` called with an atom and
+  a number) -> 4012 (cannot render type Unknown). Pure atom direct
+  forms now pass via the runtime arm. No native golden file
   (refusal case; Erlang itself prints true).

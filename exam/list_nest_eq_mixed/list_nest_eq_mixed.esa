@@ -1,0 +1,10 @@
+-module(list_nest_eq_mixed).
+-export([main/0]).
+%% G34: mixed static-literal and param nested list equality.
+mk2(A) -> [[1, 2], [A]].
+main() ->
+    io:format("~p~n", [mk2(3) == mk2(3)]),
+    io:format("~p~n", [mk2(3) == mk2(4)]),
+    io:format("~p~n", [mk2(3) == [[1, 2], [3]]]),
+    io:format("~p~n", [mk2(3) /= [[1, 2], [4]]]),
+    io:format("~p~n", [ [[1, 2], [3]] == [[1, 2], [3]] ]).

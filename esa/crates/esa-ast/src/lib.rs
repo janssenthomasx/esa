@@ -8,5 +8,5 @@ pub mod value;
 pub use ast::{BinSize, CaseClause, FnClause, FnKey, Module, Node, ReceiveAfter, RecordDef, RecordField};
 pub use diag::Refusal;
 pub use ty::Ty;
-pub use val::{Code, Cond, Field, FnInfo, PathStep, Val, VarMapEntry};
+pub use val::{Code, Cond, Field, FnInfo, PathStep, RuntimeShape, Val, VarMapEntry};
 pub use value::{Env, Value};

@@ -413,11 +413,18 @@ impl Translator {
             arr
         };
         let static_v = self.ev.ev(node, &mut Env::new()).ok();
-        Ok(Val::new(
+        let mut v = Val::new(
             Code::Pair(arr, elems.len().to_string()),
-            Ty::List(Box::new(et), elems.len()),
+            Ty::List(Box::new(et.clone()), elems.len()),
             static_v,
-        ))
+        );
+        // G34: record the runtime shape (true inner lengths) when
+        // it is exact; a missing shape leaves the comparison to the
+        // static arm or a loud 4012 (see nest_pair::literal_shape).
+        if let Some(shape) = crate::nest_pair::literal_shape(&elems, &et) {
+            v = v.with_shape(shape);
+        }
+        Ok(v)
     }
     pub(crate) fn lower_binop(
         &mut self,

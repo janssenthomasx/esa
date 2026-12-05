@@ -18,7 +18,7 @@
 //! pre-G28 message.
 use crate::nest_shape::{NestShape, nest_shape};
 use crate::{Translator, Writer};
-use esa_ast::{Code, Refusal, Ty, Val};
+use esa_ast::{Code, Refusal, RuntimeShape, Ty, Val};
 
 /// The pre-G28 refusal for list comparisons, kept verbatim so
 /// still-refused shapes (ordering, =:=, nested elements) report the
@@ -413,7 +413,7 @@ impl Translator {
     /// Like list_elem_cmp but numbers are never coerced: I64 vs F64
     /// is already folded by the caller, and an F64 pair refuses
     /// (its elements may be ints coerced at literal construction).
-    fn list_elem_exact(
+    pub(crate) fn list_elem_exact(
         &self,
         le: &Ty,
         re: &Ty,
@@ -450,7 +450,7 @@ impl Translator {
     /// One element-pair comparison as an SLA bool expression.
     /// Mirrors the scalar arm in expr.rs for the covered element
     /// types; anything else refuses 4012.
-    fn list_elem_cmp(
+    pub(crate) fn list_elem_cmp(
         &self,
         le: &Ty,
         re: &Ty,
@@ -509,6 +509,10 @@ impl Translator {
     /// the true inner lengths; the comparison is fully unrolled
     /// (no runtime length to loop over). A refused shape emits
     /// nothing -- the shapes are derived before any statement.
+    /// G34: when either operand is not a static shape, the runtime
+    /// arm takes over: both operands need a threaded shape
+    /// (`Val.shape`, see nest_pair), and the comparison is a
+    /// runtime loop (never a static unrolling).
     fn lower_list_nest(
         &mut self,
         exact: bool,
@@ -525,8 +529,21 @@ impl Translator {
             let c = negate;
             return Ok(Val::new(Code::Str(c.to_string()), Ty::Bool, None));
         }
-        let sl = nest_shape(l)?;
-        let sr = nest_shape(r)?;
+        // Derive both shapes before emitting any statement.
+        let static_pair =
+            nest_shape(l).and_then(|sl| nest_shape(r).map(|sr| (sl, sr)));
+        let rt_pair = match &static_pair {
+            Ok(_) => None,
+            Err(_) => match (&l.shape, &r.shape) {
+                (Some(sl), Some(sr))
+                    if matches!(sl, RuntimeShape::List { .. })
+                        && matches!(sr, RuntimeShape::List { .. }) =>
+                {
+                    Some((sl.clone(), sr.clone()))
+                }
+                _ => return Err(list_refusal()),
+            },
+        };
         let (arr_l, len_l) = match &l.code {
             Code::Pair(a, ln) => (a.clone(), ln.clone()),
             _ => return Err(list_refusal()),
@@ -540,8 +557,31 @@ impl Translator {
         let len_l = self.materialize(&len_l, w);
         let len_r = self.materialize(&len_r, w);
         let res = self.tmp();
-        w.w(&format!("let {} = ({} == {});", res, len_l, len_r));
-        self.emit_nest_cmp(exact, &arr_l, &arr_r, le, re, &sl, &sr, &res, w)?;
+        if let Ok((sl, sr)) = static_pair {
+            w.w(&format!("let {} = ({} == {});", res, len_l, len_r));
+            self.emit_nest_cmp(exact, &arr_l, &arr_r, le, re, &sl, &sr, &res, w)?;
+        } else {
+            // rt_pair is Some here (else we returned above).
+            let (sl, sr) = rt_pair.unwrap();
+            let sl = self.resolve_shape(&sl, w);
+            let sr = self.resolve_shape(&sr, w);
+            w.w(&format!("let {} = true;", res));
+            self.emit_nest_rt(
+                exact,
+                &arr_l,
+                &arr_r,
+                &len_l,
+                &len_r,
+                crate::nest_pair::shape_lens_at(&sl, 1).as_deref(),
+                crate::nest_pair::shape_lens_at(&sr, 1).as_deref(),
+                le,
+                re,
+                &sl,
+                &sr,
+                &res,
+                w,
+            )?;
+        }
         let code = if negate {
             format!("(!{})", res)
         } else {

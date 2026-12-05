@@ -352,10 +352,10 @@ impl Translator {
             }
             Ty::Bytes => "bytes_new()".to_string(),
             Ty::List(inner, m) => {
-                let izero = match &**inner {
-                    Ty::Bytes => "bytes_new()".to_string(),
-                    _ => self.zero_lit(inner),
-                };
+                // G34: the inner zero must itself be an array when
+                // the element is a nested list (zero_lit gives "0"
+                // for any List); zero_array recurses to any depth.
+                let izero = crate::nest_pair::zero_array(inner);
                 format!("[{}]", vec![izero; *m].join(", "))
             }
             _ => self.zero_lit(&vet),
@@ -368,7 +368,52 @@ impl Translator {
         w.w(&format!("{}[{}] = {}[{}];", tmp, idx, arr, idx));
         w.w(&format!("{} = {} + 1;", idx, idx));
         w.close_nosemi();
-        Ok(format!("{} {{ vals: {}, n: {} }}", out_name, tmp, ln))
+        // G34: a nested-list return carries its inner lengths in
+        // the out-struct `lens` fields, copied from the returned
+        // value's shape (never aliased: the out-struct owns them).
+        // A nested return without a threaded shape refuses loudly
+        // rather than emitting a struct literal with a missing field.
+        let has_lens = fields.len() > 2 && fields[2].0.starts_with("lens");
+        let mut inits = format!("vals: {}, n: {}", tmp, ln);
+        if has_lens {
+            let shape = v
+                .shape
+                .as_ref()
+                .filter(|s| matches!(s, esa_ast::RuntimeShape::List { .. }))
+                .ok_or_else(|| {
+                    Refusal::new(
+                        "4012",
+                        "nested list return without threaded inner lengths"
+                            .to_string(),
+                    )
+                })?;
+            let mut level = 1;
+            for (fname, fty) in fields.iter().skip(2) {
+                if !fname.starts_with("lens") {
+                    continue;
+                }
+                let src_ty =
+                    crate::nest_pair::lens_array_ty(&v.ty, level).ok_or_else(|| {
+                        Refusal::new(
+                            "4012",
+                            "nested list return without threaded inner lengths"
+                                .to_string(),
+                        )
+                    })?;
+                let src = crate::nest_pair::shape_lens_at(shape, level)
+                    .ok_or_else(|| {
+                        Refusal::new(
+                            "4012",
+                            "nested list return without threaded inner lengths"
+                                .to_string(),
+                        )
+                    })?;
+                let copied = self.copy_lens_array(&src, &src_ty, fty, w);
+                inits.push_str(&format!(", {}: {}", fname, copied));
+                level += 1;
+            }
+        }
+        Ok(format!("{} {{ {} }}", out_name, inits))
     }
 
     pub(crate) fn lower_return_value(

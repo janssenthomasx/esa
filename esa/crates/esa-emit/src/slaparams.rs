@@ -60,6 +60,12 @@ impl Translator {
                     Ty::List(_, _) => {
                         params.push((nm.clone(), sla_type(&t)?));
                         params.push((Self::list_len_name(nm), "i64".to_string()));
+                        // G34: a nested-list parameter additionally
+                        // travels with its inner lengths, one
+                        // `<nm>_lens` array per inner level.
+                        for (lname, lty) in crate::nest_pair::lens_param_tys(nm, &t) {
+                            params.push((lname, sla_type(&lty)?));
+                        }
                     }
                     // D1 (G8): a tagged-tuple parameter travels as
                     // (tag, payload) — the call site pushes the tag

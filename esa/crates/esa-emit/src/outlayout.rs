@@ -284,13 +284,17 @@ impl Translator {
                     e = Ty::Bytes;
                 }
                 let out_name = self.out_struct_name(key);
-                self.add_struct(
-                    &out_name,
-                    vec![
-                        ("vals".to_string(), Ty::List(Box::new(e), n)),
-                        ("n".to_string(), Ty::I64),
-                    ],
-                )?;
+                // G34: a nested-list return carries its inner
+                // lengths in `lens` fields (see nest_pair).
+                let ret_ty = Ty::List(Box::new(e.clone()), n);
+                let mut ofields = vec![
+                    ("vals".to_string(), Ty::List(Box::new(e), n)),
+                    ("n".to_string(), Ty::I64),
+                ];
+                for (fname, fty) in crate::nest_pair::lens_field_tys(&ret_ty) {
+                    ofields.push((fname, fty));
+                }
+                self.add_struct(&out_name, ofields)?;
                 let info = self.fn_info_mut(key);
                 info.out_struct = Some(out_name.clone());
                 info.ret_type = Some(Ty::Struct(out_name));

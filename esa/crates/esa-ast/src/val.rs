@@ -40,19 +40,61 @@ impl Code {
     }
 }
 
+/// G34: the runtime true-length shape of a nested list value.
+///
+/// Unlike `NestShape` (esa-emit, static-only: `len: usize` plus one
+/// shape per element), a runtime shape must survive values whose
+/// lengths are only known at runtime (parameters, mk returns,
+/// runtime-built literals). A per-element `Vec` cannot be indexed
+/// by a runtime index, so each list node carries:
+///   * `elem`: the shape of the elements (uniform per level,
+///     following the element type);
+///   * `lens`: when the elements are lists, an expression for the
+///     array holding each element's length (a literal array, a
+///     `<nm>_lens` parameter, or an out-struct field); `None` when
+///     the elements are scalars.
+/// The list's own length is NOT stored here: the top level uses
+/// the Pair len code and inner levels use the parent's `lens[i]`.
+/// This refines PLAN section 4's `RuntimeShape` (which kept
+/// NestShape's `len: String` + `elems: Vec`): the `Vec` cannot
+/// express a runtime-indexed inner length, and the lens array is
+/// what the runtime comparison loop actually needs. Scope, iron
+/// rule and acceptance are unchanged; the deviation is recorded
+/// in RESULT-gate34.md.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RuntimeShape {
+    Scalar,
+    List {
+        elem: Box<RuntimeShape>,
+        lens: Option<String>,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Val {
     pub code: Code,
     pub ty: Ty,
     pub statik: Option<Value>,
+    /// G34: runtime true-length shape of a nested list value, when
+    /// threading has established it (literals, nested-list params,
+    /// mk returns). `None` means "no threaded shape": a nested
+    /// comparison on it refuses 4012 unless the static arm
+    /// (nest_shape) derives the shape. Bindings clone the Val, so
+    /// a shape survives `Y = X` forwarding unchanged.
+    pub shape: Option<RuntimeShape>,
 }
 
 impl Val {
     pub fn new(code: Code, ty: Ty, statik: Option<Value>) -> Val {
-        Val { code, ty, statik }
+        Val { code, ty, statik, shape: None }
     }
     pub fn str(code: String, ty: Ty, statik: Option<Value>) -> Val {
-        Val { code: Code::Str(code), ty, statik }
+        Val { code: Code::Str(code), ty, statik, shape: None }
+    }
+    /// Attach a threaded runtime shape to this value.
+    pub fn with_shape(mut self, shape: RuntimeShape) -> Val {
+        self.shape = Some(shape);
+        self
     }
     /// The rendered code as a plain string (only for Str codes).
     pub fn code_str(&self) -> &str {

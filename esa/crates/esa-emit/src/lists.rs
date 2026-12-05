@@ -27,11 +27,12 @@ impl Translator {
         }
         if let Ty::Struct(sname) = &v.ty {
             let fields = self.struct_fields(sname).ok()?;
-            if fields.len() == 2
+            if fields.len() >= 2
                 && fields[0].0 == "vals"
                 && matches!(&fields[0].1, Ty::List(_, _))
                 && fields[1].0 == "n"
                 && matches!(&fields[1].1, Ty::I64)
+                && fields[2..].iter().all(|(n, _)| n.starts_with("lens"))
             {
                 let (et, n) = match &fields[0].1 {
                     Ty::List(e, n) => ((**e).clone(), *n),

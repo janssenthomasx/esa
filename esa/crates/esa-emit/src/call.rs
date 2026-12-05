@@ -129,12 +129,21 @@ impl Translator {
                 };
                 let zeros: Vec<String> =
                     (0..m).map(|_| self.zero_lit(&vet)).collect();
+                // G34: a nested-list out-struct also needs its lens
+                // fields (zeroed: the accumulator starts empty).
+                let mut inits = format!("vals: [{}], n: 0", zeros.join(", "));
+                for (fname, ftype) in out_fields.iter().skip(2) {
+                    if fname.starts_with("lens") {
+                        inits.push_str(&format!(
+                            ", {}: {}",
+                            fname,
+                            crate::nest_pair::zero_array(ftype)
+                        ));
+                    }
+                }
                 let code = format!(
-                    "{}_rec({}, 0, {} {{ vals: [{}], n: 0 }})",
-                    name,
-                    arr_code,
-                    out_name,
-                    zeros.join(", ")
+                    "{}_rec({}, 0, {} {{ {} }})",
+                    name, arr_code, out_name, inits
                 );
                 let call_node = Node::Call {
                     module: None,
@@ -196,6 +205,12 @@ impl Translator {
                 }
                 sla_args.push(arr);
                 sla_args.push(ln);
+                // G34: a nested-list parameter additionally takes
+                // its inner lengths (one `<nm>_lens` array per inner
+                // level); a missing threaded shape refuses loudly.
+                if crate::nest_pair::is_nested_list(&want) {
+                    self.push_lens_args(&want, &v, &mut sla_args, w)?;
+                }
                 continue;
             }
             // D1 (G8): a tagged-tuple parameter travels as (tag,
@@ -399,11 +414,18 @@ impl Translator {
                     ))
                 }
             };
-            return Ok(Val::new(
+            let mut v = Val::new(
                 Code::Pair(format!("{}.vals", tmp), format!("{}.n", tmp)),
                 Ty::List(Box::new(vet), n),
                 static_v,
-            ));
+            );
+            // G34: a nested-list return carries its inner lengths
+            // in the out-struct `lens` fields (see nest_pair).
+            if fields.len() > 2 && fields[2].0.starts_with("lens") {
+                let rt = v.ty.clone();
+                v = v.with_shape(crate::nest_pair::out_shape(&tmp, &rt));
+            }
+            return Ok(v);
         }
         // G18 (K1): a call to a map-returning scalar function yields
         // the MapOut out-struct; spill it into a temp and hand out

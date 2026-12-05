@@ -1,0 +1,13 @@
+-module(list_nest_eq_param).
+-export([main/0]).
+%% G34: nested list equality on directly passed parameters (G32
+%% counterexample, first regression).
+f(X, Y) -> [[X]] == [[Y]].
+g(X, Y) -> [[X]] =:= [[Y]].
+h(X, Y) -> [[X]] /= [[Y]].
+main() ->
+    io:format("~p~n", [f([1], [1, 0])]),
+    io:format("~p~n", [f([1, 2], [1, 2])]),
+    io:format("~p~n", [h([1], [1, 0])]),
+    io:format("~p~n", [g([1, 2], [1, 2])]),
+    io:format("~p~n", [g([1], [1, 0])]).

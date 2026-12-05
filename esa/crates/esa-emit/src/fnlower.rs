@@ -626,11 +626,12 @@ impl Translator {
     fn is_list_out_struct(&self, t: &Ty) -> bool {
         if let Ty::Struct(sname) = t {
             if let Ok(fields) = self.struct_fields(sname) {
-                return fields.len() == 2
+                return fields.len() >= 2
                     && fields[0].0 == "vals"
                     && matches!(&fields[0].1, Ty::List(..))
                     && fields[1].0 == "n"
-                    && fields[1].1 == Ty::I64;
+                    && fields[1].1 == Ty::I64
+                    && fields[2..].iter().all(|(n, _)| n.starts_with("lens"));
             }
         }
         false
