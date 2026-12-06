@@ -1,0 +1,17 @@
+-module(list_mk_hetero_ret).
+-export([main/0]).
+%% G42: a flat hetero list returned by a function flows through a
+%% binding and orders against a uniform list (A2 return path + A1).
+%% The value itself is pinned through ordering: printing a flat
+%% hetero list directly is still 4013 (print.rs has no HeteroList
+%% arm; print.rs is at 700 lines -- registered remainder).
+%% X < [1,2] is false (position 0 is an atom, not a number);
+%% [1,2] < X is true; X > [a] is true (length 2, position 0 is a);
+%% X < [a,a] is true (position 1 is a number, not an atom).
+mk(A) -> [A, 1].
+main() ->
+    X = mk(a),
+    io:format("~p~n", [X < [1, 2]]),
+    io:format("~p~n", [[1, 2] < X]),
+    io:format("~p~n", [X > [a]]),
+    io:format("~p~n", [X < [a, a]]).

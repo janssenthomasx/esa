@@ -140,16 +140,26 @@ impl Translator {
                 .ok_or_else(|| Refusal::new("4011", format!("unbound variable {}", v))),
             Node::Str(s) => {
                 let vals: Vec<Value> = s.chars().map(|c| Value::Int(c as i64)).collect();
-                let arr = format!(
-                    "[{}]",
-                    vals.iter()
-                        .map(|v| match v {
-                            Value::Int(n) => n.to_string(),
-                            _ => unreachable!(),
-                        })
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                );
+                let mut parts: Vec<String> = vals
+                    .iter()
+                    .map(|v| match v {
+                        Value::Int(n) => n.to_string(),
+                        _ => unreachable!(),
+                    })
+                    .collect();
+                // G42 (C): a string literal passed to a list
+                // parameter pads up to the wanted size (D2: the
+                // callee declares the traced size; the length
+                // string stays the true length and the padded
+                // slots are dead -- the lower_list precedent).
+                if let Some(Ty::List(wet, wn)) = want {
+                    if **wet == Ty::I64 && *wn > vals.len() {
+                        for _ in vals.len()..*wn {
+                            parts.push("0".to_string());
+                        }
+                    }
+                }
+                let arr = format!("[{}]", parts.join(", "));
                 Ok(Val::new(
                     Code::Pair(arr, vals.len().to_string()),
                     Ty::List(Box::new(Ty::I64), vals.len()),

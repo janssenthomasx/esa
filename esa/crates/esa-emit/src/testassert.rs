@@ -75,10 +75,18 @@ impl Translator {
         match sv {
             Value::Int(n) => {
                 *counter += 1;
+                // G42 (B2): an F64-typed slot asserts the float
+                // literal (a coerced element's static value stays
+                // an Int, but `f64 != 1` fails the type check).
+                let lit = if v.ty == Ty::F64 {
+                    float_lit(*n as f64)
+                } else {
+                    n.to_string()
+                };
                 w.w(&format!(
                     "if {} != {} {{ panic({}); }};",
                     v.code.as_str(),
-                    n,
+                    lit,
                     counter
                 ));
                 Ok(())
@@ -234,8 +242,16 @@ impl Translator {
                             .get(i)
                             .map(|(_, t)| t.clone())
                             .unwrap_or(Ty::I64);
+                        // G42: field access uses the declared name
+                        // (records/tuples declare f1/f2, so those are
+                        // unchanged; MapPair declares k/v, where the
+                        // old positional .f1 failed the type check).
+                        let fname = fields
+                            .get(i)
+                            .map(|(n, _)| n.clone())
+                            .unwrap_or_else(|| format!("f{}", i));
                         let vv = Val::new(
-                            Code::Str(format!("{}.f{}", v.code.as_str(), i)),
+                            Code::Str(format!("{}.{}", v.code.as_str(), fname)),
                             ft,
                             Some(it.clone()),
                         );
@@ -254,10 +270,24 @@ impl Translator {
                         items.len(),
                         counter
                     ));
+                    // G42 (B2): the asserted element type is the
+                    // out-struct's vals element type (a coerced
+                    // F64 array asserts 1.0, not 1); anything else
+                    // keeps the old I64.
+                    let et = match &v.ty {
+                        Ty::Struct(sname) => match self.struct_fields(sname) {
+                            Ok(fields) => match fields.first() {
+                                Some((_, Ty::List(e, _))) => (**e).clone(),
+                                _ => Ty::I64,
+                            },
+                            Err(_) => Ty::I64,
+                        },
+                        _ => Ty::I64,
+                    };
                     for (i, it) in items.iter().enumerate() {
                         let vv = Val::new(
                             Code::Str(format!("{}.vals[{}]", v.code.as_str(), i)),
-                            Ty::I64,
+                            et.clone(),
                             Some(it.clone()),
                         );
                         self.assert_value(&vv, it, node, w, counter)?;
@@ -297,10 +327,16 @@ impl Translator {
                             return Ok(());
                         }
                     }
+                    // G42 (B2): same element-type rule as the
+                    // Struct arm above (an F64 list asserts 1.0).
+                    let et = match &v.ty {
+                        Ty::List(e, _) => (**e).clone(),
+                        _ => Ty::I64,
+                    };
                     for (i, it) in items.iter().enumerate() {
                         let vv = Val::new(
                             Code::Str(format!("{}[{}]", arr, i)),
-                            Ty::I64,
+                            et.clone(),
                             Some(it.clone()),
                         );
                         self.assert_value(&vv, it, node, w, counter)?;

@@ -659,5 +659,24 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G42: hetero-vs-uniform ordering, hetero flat-list return,
+    // nested coerce, cons F64 tail, literal-string call padding.
+    // Scope per muse #36655. All Rust baselines.
+    for n in [
+        "list_ord_hetero_uni",
+        "list_ord_hetero_uni_le",
+        "list_mk_hetero_ret",
+        "list_coerce_nested",
+        "list_cons_f64_head",
+        "list_str_call_pad",
+    ] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

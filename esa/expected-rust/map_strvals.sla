@@ -41,5 +41,7 @@ fn main() -> i32 {
     let t16 = format("v");
     let t17 = bytes_from_str(&t16);
     if 2 != 2 { panic(101); };
+    if [[98], [118]][0][0] != 98 { panic(102); };
+    if [[98], [118]][1][0] != 118 { panic(103); };
 }
 

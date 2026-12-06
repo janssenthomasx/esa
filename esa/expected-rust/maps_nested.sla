@@ -45,5 +45,7 @@ fn main() -> i32 {
     let t10 = MapOut_MapPair_I64_MapOut_MapPair_I64_I64_1_1 { vals: [MapPair_I64_MapOut_MapPair_I64_I64_1 { k: t8, v: t9 }], n: 1 };
     if 5 != 5 { panic(101); };
     if MapOut_MapPair_I64_MapOut_MapPair_I64_I64_1_1 { vals: [MapPair_I64_MapOut_MapPair_I64_I64_1 { k: t8, v: t9 }], n: 1 }.n != 1 { panic(102); };
+    if MapOut_MapPair_I64_MapOut_MapPair_I64_I64_1_1 { vals: [MapPair_I64_MapOut_MapPair_I64_I64_1 { k: t8, v: t9 }], n: 1 }.vals[0].v.n != 1 { panic(103); };
+    if MapOut_MapPair_I64_MapOut_MapPair_I64_I64_1_1 { vals: [MapPair_I64_MapOut_MapPair_I64_I64_1 { k: t8, v: t9 }], n: 1 }.vals[0].v.vals[0].v != 5 { panic(104); };
 }
 

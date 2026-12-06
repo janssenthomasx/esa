@@ -178,10 +178,32 @@ impl Translator {
             let hc = crate::expr::elem_code(&hv)?;
             w.w(&format!("{}[{}] = {};", out, i, hc));
         }
+        // G42 (B2): tail elements coerce to the joined element
+        // type (an I64 tail under an F64 head is stored as f64; a
+        // plain copy made build-exe reject the .sla with
+        // TypeMismatch). Trial-run the coercion on a probe into a
+        // scratch Writer before emitting the loop, so an
+        // uncoercible tail refuses loudly with no partial loop.
+        let tail_probe = Val::new(
+            Code::Str(format!("{}[0]", tail_arr)),
+            tail_et.clone(),
+            None,
+        );
+        {
+            let mut scratch = Writer::new();
+            self.coerce_w(&tail_probe, &et, &mut scratch)?;
+        }
         let idx = self.tmp();
         w.w(&format!("let {} = 0;", idx));
         w.open(&format!("while {} < {}", idx, tail_len));
-        w.w(&format!("{}[{} + {}] = {}[{}];", out, h, idx, tail_arr, idx));
+        let tail_elem = Val::new(
+            Code::Str(format!("{}[{}]", tail_arr, idx)),
+            tail_et.clone(),
+            None,
+        );
+        let tail_cv = self.coerce_w(&tail_elem, &et, w)?;
+        let tail_code = crate::expr::elem_code(&tail_cv)?;
+        w.w(&format!("{}[{} + {}] = {};", out, h, idx, tail_code));
         w.w(&format!("{} = {} + 1;", idx, idx));
         w.close_nosemi();
         let len_code = if h == 0 {

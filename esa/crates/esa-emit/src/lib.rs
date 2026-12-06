@@ -28,6 +28,7 @@ pub mod binfn;
 pub mod bind;
 pub mod bytes_scan;
 pub mod call;
+pub mod call_fallback;
 pub mod case;
 pub mod case_value;
 pub mod coerce;
@@ -37,6 +38,7 @@ pub mod expr_call;
 pub mod fnlower;
 pub mod forms;
 pub mod guard_str;
+pub mod hetero_ord;
 pub mod kind;
 pub mod layout;
 pub mod link_params;
@@ -101,6 +103,12 @@ pub struct Translator {
     /// a struct carrier — the comparison reads its fields instead
     /// of treating it as an ordinary struct.
     pub dual_out_structs: Vec<String>,
+    /// G42 (A2): out-struct names that carry a flat hetero-list
+    /// return {vals: [i64; N], n}, with the per-position types. A
+    /// call result typed Struct(name) with name in this set is a
+    /// HeteroList value -- the caller rebuilds that type (see
+    /// lower_local_call). Mirrors dual_out_structs.
+    pub hetero_out_structs: Vec<(String, Vec<Ty>)>,
     /// G27 (B): depth of lowering positions where a statement-level
     /// guard must not be emitted because the value may never be
     /// evaluated at runtime (the right operand of andalso/orelse,
@@ -186,6 +194,7 @@ impl Translator {
             tmp_n: 0,
             funref_only: Vec::new(),
             dual_out_structs: Vec::new(),
+            hetero_out_structs: Vec::new(),
             guard_unsafe: 0,
             mb_servers: std::collections::HashSet::new(),
             mb_clients: std::collections::HashSet::new(),

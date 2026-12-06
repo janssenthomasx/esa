@@ -1,0 +1,9 @@
+-module(list_coerce_nested).
+-export([main/0]).
+%% G42: nested-list coercion through a runtime cons (B1). Values
+%% 19/29/129/139/149 avoid the char-print ambiguity (BEAM renders
+%% [9,9,9] as "\t\t\t", and 39 is the printable quote character
+%% that BEAM renders as "'''"; all values here are non-printable).
+f(X, T) -> [X | T].
+main() ->
+    io:format("~p~n", [f([[19, 29]], [[[129, 139, 149]]])]).

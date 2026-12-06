@@ -61,8 +61,9 @@ impl Translator {
         let l_pair = matches!(l.code, Code::Pair(..));
         let r_pair = matches!(r.code, Code::Pair(..));
         // Both lists: element-wise == / /= (G28) or lexicographic
-        // ordering (G29).
+        // ordering (G29). G42: one hetero side orders vs a uniform list.
         if l_pair && r_pair {
+            if matches!(&lt, Ty::HeteroList(_)) ^ matches!(&rt, Ty::HeteroList(_)) { return self.lower_hetero_uni_ord(op, &l, &r, w, atoms); }
             let (le, re) = match (&lt, &rt) {
                 (Ty::List(le, _), Ty::List(re, _)) => {
                     (le.as_ref().clone(), re.as_ref().clone())

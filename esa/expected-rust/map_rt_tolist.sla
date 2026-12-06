@@ -49,5 +49,7 @@ fn main() -> i32 {
     let t11 = 2;
     let t12 = tolist(MapOut_MapPair_I64_I64_2 { vals: [MapPair_I64_I64 { k: t8, v: t9 }, MapPair_I64_I64 { k: t10, v: t11 }], n: 2 });
     if t12.n != 2 { panic(101); };
+    if t12.vals[0].v != 1 { panic(102); };
+    if t12.vals[1].v != 2 { panic(103); };
 }
 

@@ -1,0 +1,9 @@
+-module(list_ord_hetero_uni).
+-export([main/0]).
+%% G42: hetero list orders against a uniform list, mk form (A1+A2).
+mk(A) -> [A, 1].
+main() ->
+    io:format("~p~n", [[1, 2] < mk(a)]),
+    io:format("~p~n", [mk(a) < [1, 2]]),
+    io:format("~p~n", [[a, 1] < [1, 2]]),
+    io:format("~p~n", [[1, 2] < [a, 1]]).

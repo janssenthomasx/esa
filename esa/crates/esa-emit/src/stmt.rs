@@ -304,6 +304,10 @@ impl Translator {
         };
         let (vet2, m) = match &v.ty {
             Ty::List(e, n) => ((**e).clone(), *n),
+            // G42 (A2): a flat hetero return is a flat i64 array
+            // of the position count; the out-struct's vals field
+            // is List(I64, n), so the element type is I64.
+            Ty::HeteroList(tys) => (Ty::I64, tys.len()),
             _ => {
                 return Err(Refusal::new(
                     "4012",

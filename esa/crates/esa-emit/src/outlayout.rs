@@ -301,6 +301,29 @@ impl Translator {
                 info.out_scheme = Some("list".to_string());
                 return Ok(());
             }
+            // G42 (A2): a scalar function returning a flat hetero
+            // list returns the out-struct {vals: [i64; N], n} (the
+            // same carrier a uniform list return uses, with the
+            // flat i64 array the hetero literal renders as).
+            // ret_type becomes the out-struct; the caller rebuilds
+            // the HeteroList type from the registry (see
+            // hetero_out_structs). No lens fields: the inner
+            // lengths are fixed in the type.
+            if let Some(Ty::HeteroList(tys)) = ret.clone() {
+                let out_name = self.out_struct_name(key);
+                let n = tys.len();
+                let ofields = vec![
+                    ("vals".to_string(), Ty::List(Box::new(Ty::I64), n)),
+                    ("n".to_string(), Ty::I64),
+                ];
+                self.add_struct(&out_name, ofields)?;
+                self.hetero_out_structs.push((out_name.clone(), tys));
+                let info = self.fn_info_mut(key);
+                info.out_struct = Some(out_name.clone());
+                info.ret_type = Some(Ty::Struct(out_name));
+                info.out_scheme = Some("list".to_string());
+                return Ok(());
+            }
             // G25: a scalar function returning a Dual value returns
             // the out-struct triple {is_float, i, f} (the same
             // triple a Dual parameter travels as). ret_type stays

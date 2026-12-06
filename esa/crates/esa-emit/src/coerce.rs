@@ -64,10 +64,10 @@ impl Translator {
     /// the scalar arms), and return the new Pair with the source
     /// length code and the source statik. The loop is in bounds:
     /// join_types takes the max capacity, so the target capacity
-    /// covers every source's runtime length. Nested-list elements
-    /// still refuse 4011 (the per-element probe fails before
-    /// anything is emitted), as do element types with no zero
-    /// literal and Str-coded lists (no runtime length to copy).
+    /// covers every source's runtime length. G42 (B1): nested-list
+    /// elements copy through a nested loop (the per-element probe
+    /// recurses -- see coerce_nested_check); element types with
+    /// no zero literal and Str-coded lists still refuse 4011.
     pub(crate) fn coerce_w(
         &mut self,
         val: &Val,
@@ -93,12 +93,11 @@ impl Translator {
                 // Pre-checks before emitting anything: the element
                 // coercion must succeed on a probe element, and the
                 // target element type must have a zero literal.
-                let probe = Val::new(
-                    crate::Code::Str(format!("{}[0]", arr)),
-                    ea.clone(),
-                    None,
-                );
-                self.coerce(&probe, &eb)?;
+                // G42 (B1): a nested-list element's static probe
+                // fails (not a literal), so validate the element
+                // pair recursively instead -- the nested loop below
+                // handles it.
+                self.coerce_nested_check(&ea, &eb)?;
                 let zero = zero_code(&eb)?;
                 let new_arr = self.tmp();
                 let zeros: Vec<String> =
@@ -107,12 +106,29 @@ impl Translator {
                 let idx = self.tmp();
                 w.w(&format!("let {} = 0;", idx));
                 w.open(&format!("while {} < {}", idx, len));
-                let elem = Val::new(
-                    crate::Code::Str(format!("{}[{}]", arr, idx)),
-                    ea.clone(),
-                    None,
-                );
-                let cv = self.coerce(&elem, &eb)?;
+                // G42 (B1): a nested-list element coerces through
+                // the Writer fallback itself (a nested copy loop).
+                // Its length for the inner loop is its static
+                // capacity: the inner array is declared with that
+                // many slots, dead slots stay zero, and the true
+                // lengths live in the lens (see below).
+                let elem = if let Ty::List(_, na) = &ea {
+                    Val::new(
+                        crate::Code::Pair(
+                            format!("{}[{}]", arr, idx),
+                            na.to_string(),
+                        ),
+                        ea.clone(),
+                        None,
+                    )
+                } else {
+                    Val::new(
+                        crate::Code::Str(format!("{}[{}]", arr, idx)),
+                        ea.clone(),
+                        None,
+                    )
+                };
+                let cv = self.coerce_w(&elem, &eb, w)?;
                 w.w(&format!(
                     "{}[{}] = {};",
                     new_arr,
@@ -121,12 +137,47 @@ impl Translator {
                 ));
                 w.w(&format!("{} = {} + 1;", idx, idx));
                 w.close_nosemi();
-                Ok(Val::new(
+                let mut nv = Val::new(
                     crate::Code::Pair(new_arr, len),
                     to_type.clone(),
                     val.statik.clone(),
-                ))
+                );
+                // G42 (B1): a nested coercion keeps the source's
+                // threaded shape (the lens array still holds the
+                // true inner lengths; only capacities grow). A flat
+                // coercion keeps the G40 behaviour (no shape).
+                if matches!(ea, Ty::List(..)) {
+                    if let Some(shape) = val.shape.clone() {
+                        nv = nv.with_shape(shape);
+                    }
+                }
+                Ok(nv)
             }
+        }
+    }
+
+    /// G42 (B1): type-only check that a list element type can be
+    /// coerced to another, recursing into nested lists. The static
+    /// `coerce` decides scalars and literals; a List-vs-List pair
+    /// whose static probe fails is checked per inner element type
+    /// instead (the nested copy loop copies by static inner
+    /// capacity, so no runtime inner length is needed). Runs
+    /// before any emission, so an uncoercible pair refuses 4011
+    /// with nothing emitted.
+    fn coerce_nested_check(&self, ea: &Ty, eb: &Ty) -> Result<(), Refusal> {
+        let probe = Val::new(crate::Code::Str("0".to_string()), ea.clone(), None);
+        match self.coerce(&probe, eb) {
+            Ok(_) => Ok(()),
+            Err(_) => match (ea, eb) {
+                (Ty::List(ia, _), Ty::List(ib, _)) => {
+                    let _ = zero_code(eb)?;
+                    self.coerce_nested_check(ia, ib)
+                }
+                _ => Err(Refusal::new(
+                    "4011",
+                    format!("cannot coerce {:?} to {:?}", ea, eb),
+                )),
+            },
         }
     }
 

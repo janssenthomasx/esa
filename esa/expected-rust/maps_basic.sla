@@ -65,7 +65,13 @@ fn main() -> i32 {
     if [9, 2, 3][2] != 3 { panic(107); };
     let t28 = MapOut_MapPair_I64_I64_3 { vals: [MapPair_I64_I64 { k: t27.vals[0].k, v: t26 }, MapPair_I64_I64 { k: t27.vals[1].k, v: t27.vals[1].v }, MapPair_I64_I64 { k: t27.vals[2].k, v: t27.vals[2].v }], n: 3 };
     if t28.n != 3 { panic(108); };
-    if true != true { panic(109); };
-    if MapOut_MapPair_I64_I64_3 { vals: [MapPair_I64_I64 { k: t27.vals[0].k, v: t26 }, MapPair_I64_I64 { k: t27.vals[1].k, v: t27.vals[1].v }, MapPair_I64_I64 { k: t27.vals[2].k, v: t27.vals[2].v }], n: 3 }.n != 3 { panic(110); };
+    if t28.vals[0].v != 9 { panic(109); };
+    if t28.vals[1].v != 2 { panic(110); };
+    if t28.vals[2].v != 3 { panic(111); };
+    if true != true { panic(112); };
+    if MapOut_MapPair_I64_I64_3 { vals: [MapPair_I64_I64 { k: t27.vals[0].k, v: t26 }, MapPair_I64_I64 { k: t27.vals[1].k, v: t27.vals[1].v }, MapPair_I64_I64 { k: t27.vals[2].k, v: t27.vals[2].v }], n: 3 }.n != 3 { panic(113); };
+    if MapOut_MapPair_I64_I64_3 { vals: [MapPair_I64_I64 { k: t27.vals[0].k, v: t26 }, MapPair_I64_I64 { k: t27.vals[1].k, v: t27.vals[1].v }, MapPair_I64_I64 { k: t27.vals[2].k, v: t27.vals[2].v }], n: 3 }.vals[0].v != 9 { panic(114); };
+    if MapOut_MapPair_I64_I64_3 { vals: [MapPair_I64_I64 { k: t27.vals[0].k, v: t26 }, MapPair_I64_I64 { k: t27.vals[1].k, v: t27.vals[1].v }, MapPair_I64_I64 { k: t27.vals[2].k, v: t27.vals[2].v }], n: 3 }.vals[1].v != 2 { panic(115); };
+    if MapOut_MapPair_I64_I64_3 { vals: [MapPair_I64_I64 { k: t27.vals[0].k, v: t26 }, MapPair_I64_I64 { k: t27.vals[1].k, v: t27.vals[1].v }, MapPair_I64_I64 { k: t27.vals[2].k, v: t27.vals[2].v }], n: 3 }.vals[2].v != 3 { panic(116); };
 }
 

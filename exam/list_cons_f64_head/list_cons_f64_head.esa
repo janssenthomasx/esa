@@ -1,0 +1,11 @@
+-module(list_cons_f64_head).
+-export([main/0]).
+%% G42: runtime cons with an F64 head over an I64 tail coerces the
+%% tail elements to F64 (B2). The result is checked by equality
+%% and length, not by printing the float list: printing an F64
+%% list hits the a_temp base defect (UnknownRegister
+%% @sa_fmt_f64_shortest on pin 87b451bc).
+cons(H, T) -> [H | T].
+main() ->
+    io:format("~p~n", [cons(1.5, [1, 2]) == [1.5, 1.0, 2.0]]),
+    io:format("~p~n", [length(cons(1.5, [1, 2]))]).
