@@ -301,22 +301,56 @@ impl Translator {
     ) -> Result<Val, Refusal> {
         if matches!(op, "andalso" | "orelse" | "and" | "or") {
             let l = self.lower_expr(l_node, env, w, atoms, None)?;
-            // G27 (B): the right operand of andalso/orelse is
-            // short-circuited at runtime but lowered eagerly into
-            // the same statement block, so a statement-level guard
-            // emitted while lowering it would run even when the
-            // left operand already decides the result. Mark the
-            // position unsafe; Dual arithmetic there refuses 4011.
-            // `and`/`or` evaluate both sides, so they stay safe.
-            let r = if matches!(op, "andalso" | "orelse") {
-                self.guard_unsafe += 1;
-                let r = self.lower_expr(r_node, env, w, atoms, None);
-                self.guard_unsafe -= 1;
-                r?
-            } else {
-                self.lower_expr(r_node, env, w, atoms, None)?
-            };
-            let sop = if op == "andalso" || op == "and" { "&&" } else { "||" };
+            // G41 C: the right operand of andalso/orelse is
+            // short-circuited at runtime, so lowering it eagerly
+            // into the same statement block would run its
+            // statements (notably a Dual float-form guard) even
+            // when the left operand already decides the result
+            // (G27 marked the position unsafe and Dual arithmetic
+            // there refused 4011). Lower it into a fresh writer
+            // instead, without marking the position unsafe: with
+            // no statements it inlines as before; with statements
+            // it runs behind a branch on the left operand, with a
+            // tmp defaulting false for andalso and true for
+            // orelse. Deferring the statements is semantically
+            // correct for short-circuit operators (the right side
+            // must not run when the left decides) and also fixes
+            // eager evaluation of any side-effecting right side.
+            // `and`/`or` evaluate both sides, so they stay eager.
+            // The guard_unsafe field and the expr.rs refusal below
+            // stay as a defensive backstop.
+            if matches!(op, "andalso" | "orelse") {
+                let mut w_r = Writer::new();
+                let r = self.lower_expr(r_node, env, &mut w_r, atoms, None)?;
+                let sop = if op == "andalso" { "&&" } else { "||" };
+                if w_r.lines.is_empty() {
+                    return Ok(Val::new(
+                        Code::Str(format!(
+                            "({} {} {})",
+                            l.code.as_str(),
+                            sop,
+                            r.code.as_str()
+                        )),
+                        Ty::Bool,
+                        None,
+                    ));
+                }
+                let tmp = self.tmp();
+                let def = if op == "andalso" { "false" } else { "true" };
+                w.w(&format!("let {} = {};", tmp, def));
+                let cond = if op == "andalso" {
+                    l.code.as_str().to_string()
+                } else {
+                    format!("(!{})", l.code.as_str())
+                };
+                w.open(&format!("if ({})", cond));
+                w.lines.extend(w_r.lines);
+                w.w(&format!("{} = {};", tmp, r.code.as_str()));
+                w.close();
+                return Ok(Val::new(Code::Str(tmp), Ty::Bool, None));
+            }
+            let r = self.lower_expr(r_node, env, w, atoms, None)?;
+            let sop = if op == "and" { "&&" } else { "||" };
             return Ok(Val::new(
                 Code::Str(format!(
                     "({} {} {})",
