@@ -256,8 +256,8 @@ continued unaffected.
 
 - Implementation commit: 1b79d69 (6 files, +139/−12; 6 new exam
   cases + 6 Rust baselines).
-- This RESULT: amended 2026-12-06 (census/cross closed; interim was
-  62f2ec3); see `git log` for the amending commit.
+- This RESULT: ff070ec (amended: census/cross closed, verdict PASS;
+  interim 62f2ec3).
 - Logs: `/home/ctyun/g39-exam-full.log` (md5 c05ec2db…),
   `/home/ctyun/g39-exam-full-aborted-sa-missing.log` (md5 a3ad3bb5…),
   `/home/ctyun/g39-census.log` (md5 3ab4120b…, 668 lines, run
