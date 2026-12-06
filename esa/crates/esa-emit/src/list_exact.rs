@@ -35,7 +35,11 @@ impl Translator {
         let num_mixed = matches!(le, Ty::I64 | Ty::F64)
             && matches!(re, Ty::I64 | Ty::F64)
             && le != re;
-        if num_atom || num_mixed {
+        // G41: Bytes vs number is provably unequal by exact
+        // equality (Erlang term order: number < binary).
+        let bytes_num = (le == &Ty::Bytes && matches!(re, Ty::I64 | Ty::F64))
+            || (matches!(le, Ty::I64 | Ty::F64) && re == &Ty::Bytes);
+        if num_atom || num_mixed || bytes_num {
             let c = op == "=/=";
             return Ok(Val::new(Code::Str(c.to_string()), Ty::Bool, None));
         }

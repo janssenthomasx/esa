@@ -18,6 +18,7 @@
 //! pre-G28 message.
 use crate::nest_shape::{NestShape, nest_shape};
 use crate::{Translator, Writer};
+use esa_ast::value::{ev_eq, ev_exact};
 use esa_ast::{Code, Refusal, RuntimeShape, Ty, Val};
 
 /// The pre-G28 refusal for list comparisons, kept verbatim so
@@ -472,6 +473,14 @@ impl Translator {
         {
             return Ok("false".to_string());
         }
+        // G41: Bytes vs number: never equal (Erlang term order:
+        // number < binary), so the element comparison is false and
+        // the loop result folds to false for == (negated for /=).
+        if (le == &Ty::Bytes && matches!(re, Ty::I64 | Ty::F64))
+            || (matches!(le, Ty::I64 | Ty::F64) && re == &Ty::Bytes)
+        {
+            return Ok("false".to_string());
+        }
         Err(list_refusal())
     }
 
@@ -497,6 +506,21 @@ impl Translator {
         // List against a non-list element type: fold by Erlang
         // term order (a list outranks every non-list element).
         if !crate::nest_pair::is_listish(le) || !crate::nest_pair::is_listish(re) {
+            // G41: when both operands carry static values, the
+            // values decide, not the types. A Bin literal inside
+            // a list literal is typed as a nested char-list
+            // (lower_bin static path) but its static value is a
+            // list of Bytes, so the type-based fold wrongly
+            // answers false for equal Bytes lists (mk of two
+            // binaries equals a literal list of the same two
+            // binaries in Erlang; the print path masks it via ev
+            // while the test replay asserts the lowered
+            // constant). Without statiks the old fold stands.
+            if let (Some(lv), Some(rv)) = (&l.statik, &r.statik) {
+                let eq = if exact { ev_exact(lv, rv) } else { ev_eq(lv, rv) };
+                let c = if negate { !eq } else { eq };
+                return Ok(Val::new(Code::Str(c.to_string()), Ty::Bool, None));
+            }
             let c = negate;
             return Ok(Val::new(Code::Str(c.to_string()), Ty::Bool, None));
         }
