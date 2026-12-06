@@ -196,7 +196,7 @@ running.
 
 - Implementation commit: 1b79d69 (6 files, +139/−12; 6 new exam
   cases + 6 Rust baselines).
-- This RESULT: <RESULT_HASH> (interim: exam PASS, census/cross blocked).
+- This RESULT: 62f2ec3 (interim: exam PASS, census/cross blocked).
 - Logs: `/home/ctyun/g39-exam-full.log` (md5 c05ec2db…),
   `/home/ctyun/g39-exam-full-aborted-sa-missing.log` (md5 a3ad3bb5…),
   `/home/ctyun/g39-census.log` (131-line fragment),
