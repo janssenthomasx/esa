@@ -257,7 +257,7 @@ reported here, not intervened.
 
 - Implementation HEAD: 76ed2d2 (chain 75081db → 7d082d1 → 5d6a288
   → 089cfda → 5c93450 → 76ed2d2).
-- This RESULT: (commit hash to be filled by the follow-up commit).
+- This RESULT: 9f54810 (hash filled by the follow-up commit).
 - `PLAN-gate41.md`: 214 lines, md5
   `0afc7c1e785fe208af833b5bce9e8c37`, commit 75081db.
 - Exam/census/cross logs: `/home/ctyun/g41-exam-full.log`,
