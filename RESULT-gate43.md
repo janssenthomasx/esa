@@ -17,7 +17,7 @@
   Filed #37193, approved #37185.
 - Start ack: #37205.
 - Implementation commit: `7ac3db9` (15 files, +992/−299).
-- RESULT commit: `(backfill — see commit after this file)`.
+- RESULT commit: `3b91a34`.
 - Verdict: **PASS** (self-review per user order 2026-12-01 11:59, muse #25996).
 
 ## 1. Acceptance
