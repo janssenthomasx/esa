@@ -242,8 +242,8 @@ correct response.
 
 - Implementation commit: c909908 (11 files: 6 source + 2 re-baselined
   .sla + 3 new .sla baselines; +753/−445 vs e192826).
-- This RESULT: (this commit — hash recorded in the follow-up
-  "G40 RESULT: fill in commit hashes" commit).
+- This RESULT: 4baa03e (amended by the follow-up commit that
+  records this hash).
 - `PLAN-gate40.md`: 179 lines, md5
   `fc533beddbfd5b6cfa61694ec24ba63e`, commit e192826.
 - Exam/census/cross logs: `/home/ctyun/g40-exam-full.log` (exam #1,
