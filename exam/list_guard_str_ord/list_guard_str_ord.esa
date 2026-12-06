@@ -1,0 +1,19 @@
+-module(list_guard_str_ord).
+-export([main/0]).
+%% G41 A: guard ordering on strings; lt_abc exercises the
+%% strict-prefix term (a shorter runtime list, equal prefix).
+classify(S) when S < "m" -> small;
+classify(_) -> big.
+ge_m(S) when S >= "m" -> yes;
+ge_m(_) -> no.
+lt_abc(S) when S < "abc" -> yes;
+lt_abc(_) -> no.
+main() ->
+    io:format("~p~n", [classify("ab")]),
+    io:format("~p~n", [classify("zz")]),
+    io:format("~p~n", [ge_m("m")]),
+    io:format("~p~n", [ge_m("l")]),
+    io:format("~p~n", [ge_m("z")]),
+    io:format("~p~n", [lt_abc("ab")]),
+    io:format("~p~n", [lt_abc("ac")]),
+    io:format("~p~n", [lt_abc("zz")]).

@@ -1,0 +1,13 @@
+-module(list_dual_orelse).
+-export([main/0]).
+%% G41 C: Dual arithmetic in an orelse right operand defers behind
+%% a branch on the left operand. The middle lines evaluate f so
+%% the trace types it Dual.
+f(X) when is_float(X) -> X;
+f(X) when is_atom(X) -> X.
+main() ->
+    io:format("~p~n", [f(foo) == foo]),
+    io:format("~p~n", [f(1.5) + 1 == 2.5]),
+    io:format("~p~n", [false orelse (f(1.5) + 1 == 2.5)]),
+    io:format("~p~n", [true orelse (f(1.5) + 1 == 2.5)]),
+    io:format("~p~n", [true orelse (f(foo) + 1 == 2.5)]).

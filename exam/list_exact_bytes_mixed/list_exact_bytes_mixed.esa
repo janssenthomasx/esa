@@ -1,0 +1,9 @@
+-module(list_exact_bytes_mixed).
+-export([main/0]).
+%% G41 B: Bytes-element list exact equality against mixed kinds.
+mk(A, B) -> [A, B].
+main() ->
+    io:format("~p~n", [mk(<<"a">>, <<"b">>) =:= [1, 2]]),
+    io:format("~p~n", [mk(<<"a">>, <<"b">>) =:= [<<"a">>, <<"b">>]]),
+    io:format("~p~n", [mk(<<"a">>, <<"b">>) =/= [1, 2]]),
+    io:format("~p~n", [mk(<<"a">>, <<"b">>) =/= [<<"a">>, <<"b">>]]).

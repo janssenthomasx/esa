@@ -1,0 +1,14 @@
+-module(list_guard_str_eq).
+-export([main/0]).
+%% G41 A: guard exact equality / inequality on strings.
+%% A static string literal unrolls to length + per-char checks.
+is_ab(S) when S =:= "ab" -> yes;
+is_ab(_) -> no.
+ne_ab(S) when S /= "ab" -> yes;
+ne_ab(_) -> no.
+main() ->
+    io:format("~p~n", [is_ab("ab")]),
+    io:format("~p~n", [is_ab("ac")]),
+    io:format("~p~n", [is_ab("ba")]),
+    io:format("~p~n", [ne_ab("ab")]),
+    io:format("~p~n", [ne_ab("ac")]).

@@ -86,8 +86,7 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_map_ret_mixed.esa -> ERLSA-4012
 - neg_nest_ord_cons_mixed.esa -> ERLSA-4012
 - neg_nest_ord_atom_param.esa -> ERLSA-4012
-- neg_str_guard_ord.esa -> ERLSA-4012
-- neg_str_guard_eq.esa -> ERLSA-4012
+- neg_str_guard_varvar.esa -> ERLSA-4012
 
 Gate 14 notes (2026-12-02):
 - neg_recv_bind REPURPOSED (same code 4011): the old shape (a
@@ -652,3 +651,21 @@ Gate 38 notes (2026-12-05):
   positive case list_nest_eq_atom_hetero). The refusal file is
   deleted and the entry line above is removed. No native golden
   file (it is a positive now; Erlang itself prints true, false).
+
+Gate 41 notes (2026-12-06):
+- neg_str_guard_ord RETIRED (G41): ordering comparison on strings
+  in a guard is now implemented via the static-literal unrolling
+  (guard_str.rs: length plus per-char checks, prefix rule expanded;
+  see positive case list_guard_str_ord). The refusal file is deleted
+  and the entry line above is removed. No native golden file (it is
+  a positive now; Erlang itself prints small, big, yes, no, yes,
+  yes, no, no).
+- neg_str_guard_eq RETIRED (G41): exact equality on strings in a
+  guard is now implemented via the same unrolling (see positive case
+  list_guard_str_eq). The refusal file is deleted and the entry line
+  above is removed. No native golden file (it is a positive now;
+  Erlang itself prints yes, no, no, no, yes).
+- neg_str_guard_varvar: var-vs-var guard string comparison still
+  refuses 4012. Neither side has known chars, so there is nothing
+  to unroll; the G41 unrolling admits only a static-literal side.
+  No native golden file (refusal case; Erlang itself prints yes).

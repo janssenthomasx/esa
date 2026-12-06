@@ -1,0 +1,14 @@
+-module(list_dual_andalso).
+-export([main/0]).
+%% G41 C: Dual arithmetic in an andalso right operand defers behind
+%% a branch on the left operand (the float-form guard must not run
+%% when the left already decides). The middle lines evaluate f so
+%% the trace types it Dual.
+f(X) when is_float(X) -> X;
+f(X) when is_atom(X) -> X.
+main() ->
+    io:format("~p~n", [f(foo) == foo]),
+    io:format("~p~n", [f(1.5) + 1 == 2.5]),
+    io:format("~p~n", [false andalso (f(1.5) + 1 == 2.5)]),
+    io:format("~p~n", [true andalso (f(1.5) + 1 == 2.5)]),
+    io:format("~p~n", [false andalso (f(foo) + 1 == 2.5)]).

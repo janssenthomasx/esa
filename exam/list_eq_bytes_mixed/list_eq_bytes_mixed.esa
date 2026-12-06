@@ -1,0 +1,11 @@
+-module(list_eq_bytes_mixed).
+-export([main/0]).
+%% G41 B: Bytes-element list equality against mixed element kinds.
+%% A Bytes element never equals a number (term order); two equal
+%% Bytes lists are equal (the literal side is a list of binaries).
+mk(A, B) -> [A, B].
+main() ->
+    io:format("~p~n", [mk(<<"a">>, <<"b">>) == [1, 2]]),
+    io:format("~p~n", [mk(<<"a">>, <<"b">>) == [<<"a">>, <<"b">>]]),
+    io:format("~p~n", [mk(<<"a">>, <<"b">>) /= [1, 2]]),
+    io:format("~p~n", [mk(<<"a">>, <<"b">>) /= [<<"a">>, <<"b">>]]).

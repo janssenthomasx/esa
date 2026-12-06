@@ -633,5 +633,31 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G41: +6 (198 -> 204) census-backlog trio: guard string
+    // comparison unrolled to a pure expression (list_guard_str_eq,
+    // list_guard_str_ord; var-vs-var still refuses, see
+    // neg_str_guard_varvar), Bytes-vs-number list equality and
+    // exactness folding false (list_eq_bytes_mixed,
+    // list_exact_bytes_mixed; the nest head fold consults statiks
+    // so equal Bytes lists compare true), and Dual arithmetic in
+    // andalso/orelse right operands deferred behind a branch
+    // (list_dual_andalso, list_dual_orelse). Scope per muse #36181.
+    // All Rust baselines.
+    for n in [
+        "list_guard_str_eq",
+        "list_guard_str_ord",
+        "list_eq_bytes_mixed",
+        "list_exact_bytes_mixed",
+        "list_dual_andalso",
+        "list_dual_orelse",
+    ] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }
