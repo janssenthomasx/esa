@@ -123,8 +123,58 @@ impl Translator {
         };
         let zeros: Vec<String> = (0..wsize).map(|_| zero.clone()).collect();
         w.w(&format!("let {} = [{}];", out, zeros.join(", ")));
+        // G40 (item 2): a non-literal list head is moved by the
+        // first cons that writes it whole, so a second cons reusing
+        // the same head fails UseAfterMove at build-exe. Clone each
+        // such head into a fresh temp array before the write loop;
+        // this cons reads (and moves) the clone, the original is
+        // never moved. The clone reads the original only through
+        // indexed elements (a copy, like the tail loop below), so
+        // the original stays usable. Literal heads are fresh values
+        // on every write and scalar heads are Copy, so neither
+        // needs a clone. The clone keeps the head's type, statik
+        // and shape (same elements, same lengths).
+        for hv in head.iter_mut() {
+            if !matches!(hv.ty, Ty::List(..) | Ty::HeteroList(..)) {
+                continue;
+            }
+            let (arr, len) = match &hv.code {
+                Code::Pair(a, l) => (a.clone(), l.clone()),
+                _ => continue,
+            };
+            if crate::coerce::strip_array_literal(&arr).is_some() {
+                continue;
+            }
+            let head_copy = self.tmp();
+            w.w(&format!(
+                "let {} = {};",
+                head_copy,
+                zero_array(&hv.ty)
+            ));
+            let idx = self.tmp();
+            w.w(&format!("let {} = 0;", idx));
+            w.open(&format!("while {} < {}", idx, len));
+            w.w(&format!(
+                "{}[{}] = {}[{}];",
+                head_copy, idx, arr, idx
+            ));
+            w.w(&format!("{} = {} + 1;", idx, idx));
+            w.close_nosemi();
+            let shape = hv.shape.clone();
+            let mut nv = Val::new(
+                Code::Pair(head_copy, len),
+                hv.ty.clone(),
+                hv.statik.clone(),
+            );
+            if let Some(s) = shape {
+                nv = nv.with_shape(s);
+            }
+            *hv = nv;
+        }
         for (i, hv) in head.iter().enumerate() {
-            let hv = self.coerce(hv, &et)?;
+            // G40 (item 1): the head coercion takes the Writer
+            // fallback for non-literal lists (copy loop).
+            let hv = self.coerce_w(hv, &et, w)?;
             let hc = crate::expr::elem_code(&hv)?;
             w.w(&format!("{}[{}] = {};", out, i, hc));
         }

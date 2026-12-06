@@ -1,6 +1,6 @@
 //! G28: numeric/atom coercion — moved out of lib.rs so lib.rs stays
 //! under the 700-line cap (the Translator method is unchanged).
-use crate::Translator;
+use crate::{Translator, Writer};
 use esa_ast::{Refusal, Ty, Val, Value};
 
 impl Translator {
@@ -52,6 +52,82 @@ impl Translator {
             "4011",
             format!("cannot coerce {:?} to {:?}", val.ty, to_type),
         ))
+    }
+
+    /// G40 (item 1): coerce with a Writer fallback for non-literal
+    /// lists. The static `coerce` handles literals (re-render) and
+    /// scalars; a non-literal List whose element type or capacity
+    /// differs stays 4011 there (it has no Writer to emit a copy
+    /// loop). Here, on exactly that failure, emit a runtime copy
+    /// loop: allocate a zero-filled array of the target capacity,
+    /// while-copy the runtime length's elements (each coerced by
+    /// the scalar arms), and return the new Pair with the source
+    /// length code and the source statik. The loop is in bounds:
+    /// join_types takes the max capacity, so the target capacity
+    /// covers every source's runtime length. Nested-list elements
+    /// still refuse 4011 (the per-element probe fails before
+    /// anything is emitted), as do element types with no zero
+    /// literal and Str-coded lists (no runtime length to copy).
+    pub(crate) fn coerce_w(
+        &mut self,
+        val: &Val,
+        to_type: &Ty,
+        w: &mut Writer,
+    ) -> Result<Val, Refusal> {
+        match self.coerce(val, to_type) {
+            Ok(v) => return Ok(v),
+            Err(e) => {
+                let (ea, eb, nb) = match (&val.ty, to_type) {
+                    (Ty::List(ea, _), Ty::List(eb, nb)) => {
+                        ((**ea).clone(), (**eb).clone(), *nb)
+                    }
+                    _ => return Err(e),
+                };
+                let (arr, len) = match &val.code {
+                    crate::Code::Pair(a, l) => (a.clone(), l.clone()),
+                    _ => return Err(e),
+                };
+                if strip_array_literal(&arr).is_some() {
+                    return Err(e);
+                }
+                // Pre-checks before emitting anything: the element
+                // coercion must succeed on a probe element, and the
+                // target element type must have a zero literal.
+                let probe = Val::new(
+                    crate::Code::Str(format!("{}[0]", arr)),
+                    ea.clone(),
+                    None,
+                );
+                self.coerce(&probe, &eb)?;
+                let zero = zero_code(&eb)?;
+                let new_arr = self.tmp();
+                let zeros: Vec<String> =
+                    (0..nb).map(|_| zero.clone()).collect();
+                w.w(&format!("let {} = [{}];", new_arr, zeros.join(", ")));
+                let idx = self.tmp();
+                w.w(&format!("let {} = 0;", idx));
+                w.open(&format!("while {} < {}", idx, len));
+                let elem = Val::new(
+                    crate::Code::Str(format!("{}[{}]", arr, idx)),
+                    ea.clone(),
+                    None,
+                );
+                let cv = self.coerce(&elem, &eb)?;
+                w.w(&format!(
+                    "{}[{}] = {};",
+                    new_arr,
+                    idx,
+                    crate::expr::elem_code(&cv)?
+                ));
+                w.w(&format!("{} = {} + 1;", idx, idx));
+                w.close_nosemi();
+                Ok(Val::new(
+                    crate::Code::Pair(new_arr, len),
+                    to_type.clone(),
+                    val.statik.clone(),
+                ))
+            }
+        }
     }
 
     /// Render list-literal elements, coercing each to the joined

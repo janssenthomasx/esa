@@ -196,9 +196,10 @@ impl Translator {
         // Element gate (PLAN §2, muse #31577): numbers, bools and
         // Bytes lower; number-vs-atom folds by term order; nested
         // lists and anything else refuse 4012 loudly. G37: atoms
-        // order via the statik rank expansion (atom_ord_pairs):
-        // literal/var forms only — a missing statik (param, call
-        // result, mk return) or >8 distinct atoms refuses loudly.
+        // order via the statik rank expansion (atom_ord_pairs).
+        // G40: a missing statik (param, call result, mk return)
+        // falls back to the module atom universe; >8 distinct
+        // atoms still refuses loudly.
         let num_pair = matches!(le, Ty::I64 | Ty::F64) && matches!(re, Ty::I64 | Ty::F64);
         let bool_pair = le == &Ty::Bool && re == &Ty::Bool;
         let bytes_pair = le == &Ty::Bytes && re == &Ty::Bytes;

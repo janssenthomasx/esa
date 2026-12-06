@@ -10,7 +10,8 @@
 //! bitstring, which outranks lists). mk/param/var direct forms refuse
 //! 4012 (nest_shape error; G35 adds the runtime arm);
 //! atom-element ordering on literal/var forms is implemented (G37,
-//! statik rank expansion); param/mk forms still refuse. The outer
+//! statik rank expansion); param/mk forms take the module-universe
+//! fallback (G40, at most 8 atoms). The outer
 //! prefix rule uses the
 //! runtime Pair lengths (as in the flat walk); inner prefix rules
 //! use the static shape lengths, which are exact for the admitted
@@ -25,7 +26,9 @@
 //! G37 (muse #34344 (a)): atom-element ordering on literal/var
 //! forms is implemented — the entry computes the statik rank
 //! expansion (atom_ord_pairs) once and threads it to every scalar
-//! step; param/mk forms still refuse 4012 (no statik).
+//! step. G40: param/mk forms take the module-universe fallback
+//! in atom_ord_pairs (at most 8 atoms); beyond that they still
+//! refuse 4012.
 use crate::list_eq::list_ord_refusal;
 use crate::nest_shape::{NestShape, nest_shape};
 use crate::{Translator, Writer};

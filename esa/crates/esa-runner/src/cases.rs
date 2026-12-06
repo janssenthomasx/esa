@@ -613,5 +613,25 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G40: +3 (195 -> 198) G39 remainder item 4: coerce capacity
+    // mismatch 4011 (copy-loop coercion of a non-literal list head),
+    // non-literal head double-use UseAfterMove (clone before cons),
+    // and variable-forwarded mk parameter as ordering 4012 (module
+    // atom-universe fallback in atom_ord_pairs). Each case prints
+    // both directions (true/false), exe matches BEAM. Scope per
+    // muse #35889. All Rust baselines.
+    for n in [
+        "list_coerce_var_len",
+        "list_move_head_reuse",
+        "list_ord_mk_param",
+    ] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }
