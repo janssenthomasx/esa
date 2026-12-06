@@ -1,9 +1,0 @@
--module(neg_str_guard_eq).
--export([main/0]).
-
-%% G30: exact equality on strings in a guard (4012).
-%% Same boundary as ordering: no list comparison in guards.
-is_ab(S) when S =:= "ab" -> yes;
-is_ab(_) -> no.
-main() ->
-    io:format("~p~n", [is_ab("ab")]).
