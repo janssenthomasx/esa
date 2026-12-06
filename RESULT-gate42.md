@@ -11,7 +11,7 @@
   Filed #36654, approved #36655.
 - Start ack: #36659 (sent by the first implementation worker; not resent).
 - Implementation commit: `977517d` (42 files, +2175/−89).
-- RESULT commit: TBD (backfilled after this commit lands).
+- RESULT commit: `f17a647`.
 - Verdict: **PASS** (self-review per user order 2026-12-01 11:59, muse #25996).
 
 ## 1. Acceptance
