@@ -36,6 +36,7 @@ pub mod expr;
 pub mod expr_call;
 pub mod fnlower;
 pub mod forms;
+pub mod guard_str;
 pub mod kind;
 pub mod layout;
 pub mod link_params;

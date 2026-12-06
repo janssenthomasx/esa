@@ -434,6 +434,13 @@ impl Translator {
                     "statement-emitting expression in guard".to_string(),
                 ));
             }
+            // G41 A: a comparison against a static string literal
+            // unrolls to a pure expression over the runtime char
+            // list (see guard_str); any other list shape still
+            // refuses 4012 below.
+            if let Some(s) = crate::guard_str::try_guard_str(op, &l, &r) {
+                return Ok(s);
+            }
             // G30: a list operand (a string is a char list) cannot be
             // compared in a guard -- the while-loop form needs
             // statements, and the scalar format below would panic on
