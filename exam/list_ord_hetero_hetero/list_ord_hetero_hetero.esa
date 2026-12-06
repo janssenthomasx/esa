@@ -1,0 +1,9 @@
+-module(list_ord_hetero_hetero).
+-export([main/0]).
+%% G43: hetero list orders against a hetero list, literal form (A1).
+main() ->
+    io:format("~p~n", [[a, 1] < [a, 2]]),
+    io:format("~p~n", [[a, 2] < [a, 1]]),
+    io:format("~p~n", [[a, 1] < [b, 1]]),
+    io:format("~p~n", [[b, 1] < [a, 1]]),
+    io:format("~p~n", [[a] < [a, 1]]).

@@ -678,5 +678,21 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G43: hetero-vs-hetero ordering (literal + =<) and hetero
+    // return printed directly. Scope per muse #37185. All Rust
+    // baselines.
+    for n in [
+        "list_ord_hetero_hetero",
+        "list_ord_hetero_hetero_le",
+        "list_print_hetero_ret",
+    ] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

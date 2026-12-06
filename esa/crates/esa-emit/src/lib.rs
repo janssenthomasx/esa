@@ -59,6 +59,7 @@ pub mod nest_pair;
 pub mod nest_shape;
 pub mod outlayout;
 pub mod print;
+pub mod print_render;
 pub mod records;
 pub mod retderive;
 pub mod scalarpat;

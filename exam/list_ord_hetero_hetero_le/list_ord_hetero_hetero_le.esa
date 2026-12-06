@@ -1,0 +1,8 @@
+-module(list_ord_hetero_hetero_le).
+-export([main/0]).
+%% G43: hetero list orders against a hetero list with =< (A3).
+main() ->
+    io:format("~p~n", [[a, 1] =< [a, 1]]),
+    io:format("~p~n", [[a, 1] =< [a, 2]]),
+    io:format("~p~n", [[a, 2] =< [a, 1]]),
+    io:format("~p~n", [[b, 1] =< [a, 1]]).
