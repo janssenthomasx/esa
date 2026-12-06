@@ -29,6 +29,10 @@ impl Translator {
     /// carries a threaded runtime shape (see `cons_nested_shape`);
     /// when the shape cannot be established exactly, no shape is
     /// recorded and the comparison refuses 4012 at its own site.
+    /// G39: a fixed-length hetero element (every position Atom |
+    /// I64) is admitted the same way: `zero_array` renders
+    /// per-position zeros, heads write as arrays, and the result
+    /// carries the type-derived shape (no lens array exists).
     pub(crate) fn lower_runtime_cons(
         &mut self,
         items: &[Node],
@@ -86,7 +90,15 @@ impl Translator {
         // check and its 4012 wording.
         let nested = matches!(&et, Ty::List(inner, _)
             if matches!(&**inner, Ty::I64 | Ty::F64 | Ty::Bool | Ty::Atom | Ty::Bytes | Ty::List(..)));
-        if !nested && !matches!(et, Ty::I64 | Ty::F64 | Ty::Bool | Ty::Atom) {
+        // G39: a fixed-length hetero element type whose every
+        // position is an i64-width scalar (Atom | I64, the same
+        // set listlit and sla_type render as a flat i64 array)
+        // admits the same array treatment. Any other hetero
+        // element (a list position, F64/Bool/Bytes position)
+        // still refuses loudly below.
+        let hetero = matches!(&et, Ty::HeteroList(tys)
+            if tys.iter().all(|t| matches!(t, Ty::Atom | Ty::I64)));
+        if !nested && !hetero && !matches!(et, Ty::I64 | Ty::F64 | Ty::Bool | Ty::Atom) {
             return Err(Refusal::new(
                 "4012",
                 "runtime cons with non-scalar element type".to_string(),
@@ -104,7 +116,7 @@ impl Translator {
             ));
         }
         let out = self.tmp();
-        let zero = if nested {
+        let zero = if nested || hetero {
             zero_array(&et)
         } else {
             self.zero_lit(&et)
@@ -128,7 +140,17 @@ impl Translator {
             format!("({} + {})", h, tail_len)
         };
         // G36: thread the runtime shape for the nested branch.
-        let shape = if nested {
+        // G39: a hetero-element cons result carries the
+        // type-derived shape (fixed inner lengths live in the
+        // type, no lens array exists) -- the same shape a hetero
+        // mk return carries (see call.rs out_shape). Without it
+        // the comparison refuses 4012 at its own site.
+        let shape = if hetero {
+            Some(crate::nest_pair::shape_of_ty(&Ty::List(
+                Box::new(et.clone()),
+                wsize,
+            )))
+        } else if nested {
             self.cons_nested_shape(&head, &tv, &tail_len, &et, wsize, w)
         } else {
             None

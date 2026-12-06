@@ -1,0 +1,8 @@
+-module(list_nest_eq_hetero_exact).
+-export([main/0]).
+%% G39: heterogeneous inner-list exact equality (=:=), mk form
+%% (zero implementation: the G38 hetero comparison path, exact arm).
+mk(A, N) -> [[A, N]].
+main() ->
+    io:format("~p~n", [mk(a, 1) =:= mk(a, 1)]),
+    io:format("~p~n", [mk(a, 1) =:= mk(b, 1)]).

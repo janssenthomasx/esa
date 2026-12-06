@@ -1,0 +1,8 @@
+-module(list_nest_ord_hetero).
+-export([main/0]).
+%% G39: nested list ordering with a heterogeneous (atom+number)
+%% inner list, mk form (hetero per-position three-way walk).
+mk(A, N) -> [[A, N]].
+main() ->
+    io:format("~p~n", [mk(a, 1) < mk(b, 1)]),
+    io:format("~p~n", [mk(b, 1) < mk(a, 1)]).

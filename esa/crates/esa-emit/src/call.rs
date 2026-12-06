@@ -213,6 +213,12 @@ impl Translator {
                 }
                 continue;
             }
+            // G39: a hetero-list parameter travels as a single array
+            // argument (callee declares `[i64; N]`); see push_hetero_arg.
+            if matches!(&want_t, Some(Ty::HeteroList(_))) {
+                self.push_hetero_arg(a, env, w, atoms, want_t.as_ref().unwrap(), &mut sla_args)?;
+                continue;
+            }
             // D1 (G8): a tagged-tuple parameter travels as (tag,
             // payload). The tag is the callee's input-atom code for
             // the leading atom (the same table the callee's case
@@ -341,7 +347,11 @@ impl Translator {
             if let Some(wt) = &want_t {
                 v = self.coerce(&v, wt)?;
             }
-            sla_args.push(v.code.as_str().to_string());
+            let s = match &v.code {
+                Code::Str(s) => s.clone(),
+                _ => return Err(Refusal::new("4012", "call argument is not a scalar value".to_string())),
+            };
+            sla_args.push(s);
         }
         let call_node = Node::Call {
             module: None,

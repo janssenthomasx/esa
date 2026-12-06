@@ -12,7 +12,11 @@
 //! params, call results and mk returns refuse 4012 loudly.
 //!
 //! Distinct atoms are capped at 8 (G27 Dual precedent); beyond that
-//! the expansion refuses instead of exploding. Pairs are
+//! the expansion refuses instead of exploding.
+//!
+//! G39: a hetero list recurses per position (collect_value_atoms),
+//! so mk(a, 1) / mk(b, 1) ranks through the same table as the
+//! uniform atom-element case. Pairs are
 //! (c1, c2) with name(c1) < name(c2), sorted alphabetically — the
 //! same source (global_atoms / input table) the emitted array
 //! elements were lowered from, so the ordering cannot silently
@@ -110,13 +114,23 @@ impl Translator {
                 true
             }
             Value::List(items) => {
-                let inner = match ty {
-                    Ty::List(inner, _) => inner,
-                    _ => return false,
-                };
-                items.iter().all(|it| {
-                    Self::collect_value_atoms(it, inner, atoms, global_atoms, out)
-                })
+                match ty {
+                    Ty::List(inner, _) => items.iter().all(|it| {
+                        Self::collect_value_atoms(it, inner, atoms, global_atoms, out)
+                    }),
+                    // G39: a hetero list recurses per position (the
+                    // same shape as the Tuple arm); a length mismatch
+                    // refuses.
+                    Ty::HeteroList(tys) => {
+                        if items.len() != tys.len() {
+                            return false;
+                        }
+                        items.iter().zip(tys.iter()).all(|(it, t)| {
+                            Self::collect_value_atoms(it, t, atoms, global_atoms, out)
+                        })
+                    }
+                    _ => false,
+                }
             }
             Value::Tuple(items) => {
                 let tys = match ty {

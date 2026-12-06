@@ -380,6 +380,37 @@ impl Translator {
                 return Ok(());
             }
         }
+        // G39: both hetero lists: compare per position (Erlang
+        // lexicographic order inside the element). Each position
+        // step is guarded by `if (ord == 0)` so a decided position
+        // is never overwritten; a nested hetero position recurses,
+        // a scalar position uses the arms above (atom positions
+        // read the same rank expansion). Lengths are static: the
+        // shared prefix compares per position, then the shorter
+        // element is smaller. A hetero list against a uniform list
+        // refuses below (no exact per-position walk exists: the
+        // uniform side element length is runtime).
+        if let (Ty::HeteroList(lts), Ty::HeteroList(rts)) = (le, re) {
+            let n = lts.len().min(rts.len());
+            for k in 0..n {
+                let lck = format!("{}[{}]", lc, k);
+                let rck = format!("{}[{}]", rc, k);
+                w.open(&format!("if ({} == 0)", ord));
+                self.list_elem_ord(&lts[k], &rts[k], &lck, &rck, ord, w, atom_pairs)?;
+                w.close();
+            }
+            // Prefix rule (this element): static lengths are exact
+            // for the admitted forms. Runs only while ord is 0.
+            w.open(&format!("if ({} == 0)", ord));
+            w.open(&format!("if ({} < {})", lts.len(), rts.len()));
+            w.w(&format!("{} = -1;", ord));
+            w.close();
+            w.open(&format!("if ({} > {})", lts.len(), rts.len()));
+            w.w(&format!("{} = 1;", ord));
+            w.close();
+            w.close();
+            return Ok(());
+        }
         Err(list_ord_refusal())
     }
 

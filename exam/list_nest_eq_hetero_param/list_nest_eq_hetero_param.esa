@@ -1,0 +1,7 @@
+-module(list_nest_eq_hetero_param).
+-export([main/0]).
+%% G39: heterogeneous inner list as a function parameter (==),
+%% check item h_param promoted to a case: exe matches BEAM (true).
+f(H) -> H == [[a, 1], [b, 2]].
+main() ->
+    io:format("~p~n", [f([[a, 1], [b, 2]])]).

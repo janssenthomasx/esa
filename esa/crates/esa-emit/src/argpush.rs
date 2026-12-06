@@ -141,4 +141,31 @@ impl Translator {
         Ok(())
     }
 
+    /// G39: push one array argument for a hetero-list parameter.
+    /// The callee declares a single `[i64; N]` parameter (the
+    /// length is static, fixed by the type -- see sla_type), so a
+    /// Pair-coded value contributes its array part (elem_code);
+    /// anything else refuses 4011. Without this, passing a hetero
+    /// list (literal or variable) to a function panicked in
+    /// as_str() at the generic call-site path.
+    pub(crate) fn push_hetero_arg(
+        &mut self,
+        a: &Node,
+        env: &mut VEnv,
+        w: &mut Writer,
+        atoms: Option<&[(String, i64)]>,
+        want: &Ty,
+        sla_args: &mut Vec<String>,
+    ) -> Result<(), Refusal> {
+        let v = self.lower_expr(a, env, w, atoms, Some(want))?;
+        if !matches!(v.ty, Ty::HeteroList(_)) {
+            return Err(Refusal::new(
+                "4011",
+                "hetero param got non-hetero".to_string(),
+            ));
+        }
+        sla_args.push(crate::expr::elem_code(&v)?);
+        Ok(())
+    }
+
 }

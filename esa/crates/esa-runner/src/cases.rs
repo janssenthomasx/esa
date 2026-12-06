@@ -590,5 +590,28 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G39: +6 (190 -> 196) heterogeneous inner-list ordering
+    // (per-position three-way walk, same atom rank table as G37),
+    // runtime cons with a fixed-length hetero element (D1), and
+    // hetero =:= (zero implementation: the G38 hetero path, exact
+    // arm); the 6th case is the h_param check item promoted to a
+    // case (hetero list as a function parameter, ==), exe matches
+    // BEAM. Scope per muse #35254. All Rust baselines.
+    for n in [
+        "list_nest_ord_hetero",
+        "list_nest_ord_hetero_le",
+        "list_nest_eq_hetero_cons",
+        "list_nest_eq_hetero_cons_tail",
+        "list_nest_eq_hetero_exact",
+        "list_nest_eq_hetero_param",
+    ] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }
