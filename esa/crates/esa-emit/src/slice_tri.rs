@@ -90,7 +90,7 @@ impl Translator {
                     )
                 } else {
                     format!(
-                        "(({}.is_int && ({} as f64) == {}) || (!{}.is_int && {}.i == 0 && {}.f == {}))",
+                        "(({}.is_int && ({}.i as f64) == {}) || (!{}.is_int && {}.i == 0 && {}.f == {}))",
                         dc,
                         dc,
                         other.code.as_str(),

@@ -18,7 +18,7 @@ fn k(isfa_x: bool, x_i: i64, x_f: f64) -> KOut {
 
 fn main() -> i32 {
     let t1 = k(true, 0, 1.5);
-    println("{}", t1);
+    println("{}", t1.f);
     let t2 = k(false, 1, 0.0);
     let t3 = t2;
     println("foo");
@@ -30,7 +30,7 @@ fn main() -> i32 {
 
 @test "dual_atom_ret.esa main values"() {
     let t6 = k(true, 0, 1.5);
-    if t6 != 1.5 { panic(101); };
+    if t6.f != 1.5 { panic(101); };
     let t7 = k(false, 1, 0.0);
     let t8 = k(false, 1, 0.0);
 }

@@ -373,7 +373,9 @@ impl Translator {
                             counter += 1;
                             // G46 (B4): a Tri return triple asserts
                             // its int slot (struct-vs-int type error).
-                            let code = if self.is_tri_out(&v) {
+                            // G47 (C): a Dual return triple asserts its
+                            // int slot the same way (m_dp_mix).
+                            let code = if self.is_tri_out(&v) || self.is_dual_out(&v) {
                                 format!("{}.i", v.code.as_str())
                             } else {
                                 v.code.as_str().to_string()
@@ -392,7 +394,9 @@ impl Translator {
                             counter += 1;
                             // G46 (B4): a Tri return triple asserts
                             // its float slot, same type error as Int.
-                            let code = if self.is_tri_out(&v) {
+                            // G47 (C): a Dual return triple asserts its
+                            // float slot the same way (m_dp_mix).
+                            let code = if self.is_tri_out(&v) || self.is_dual_out(&v) {
                                 format!("{}.f", v.code.as_str())
                             } else {
                                 v.code.as_str().to_string()

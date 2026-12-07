@@ -659,19 +659,12 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
-    // G46: Pair 1 (I64,Atom) two mechanisms — arg-side trace
-    // arm + lib.rs Tri parameterisation (int_atom_a/b) and
-    // ret-side Tri return chain incl. direct print
-    // (int_atom_ret). Scope per muse #38578 (PLAN d3be27f;
-    // approval: B5 Tri print arm in, B2 new scheme tri +
-    // tri_out_structs). Dual direct print stays separately
-    // registered (dual_float_ret/dual_atom_ret excluded from
-    // the gate count by name).
-    // All Rust baselines.
+    // G47: (Dual,I64) ret-side scheme latch (A, ret-join arm),
+    // Tri==F64 cast fix (B), Dual direct print D1+D2 (C).
+    // Scope per muse #39524 (PLAN eedd358). All Rust baselines.
     for n in [
-        "int_atom_a",
-        "int_atom_b",
-        "int_atom_ret",
+        "di_ret",
+        "di_ret2",
     ] {
         v.push(Case {
             name: n,

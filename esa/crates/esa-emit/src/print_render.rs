@@ -79,6 +79,13 @@ impl Translator {
                 "{}".to_string(),
                 vec![format!("{}.f", v.code.as_str())],
             )),
+            // G47 (C): a Dual return triple prints its float
+            // slot the same way (m_dp_mix). No Int arm: a Dual
+            // has no int form.
+            Value::Float(_) if self.is_dual_out(v) => Ok((
+                "{}".to_string(),
+                vec![format!("{}.f", v.code.as_str())],
+            )),
             Value::Int(_) => Ok(("{}".to_string(), vec![v.code.as_str().to_string()])),
             Value::Float(_) => Ok(("{}".to_string(), vec![v.code.as_str().to_string()])),
             Value::Atom(name) => {

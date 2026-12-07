@@ -87,5 +87,28 @@ pub fn cases_late() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G46: Pair 1 (I64,Atom) two mechanisms — arg-side trace
+    // arm + lib.rs Tri parameterisation (int_atom_a/b) and
+    // ret-side Tri return chain incl. direct print
+    // (int_atom_ret). Scope per muse #38578 (PLAN d3be27f;
+    // approval: B5 Tri print arm in, B2 new scheme tri +
+    // tri_out_structs). Dual direct print stays separately
+    // registered (dual_float_ret/dual_atom_ret excluded from
+    // the gate count by name).
+    // All Rust baselines.
+    // Moved here from cases.rs in G47 (700-line cap).
+    for n in [
+        "int_atom_a",
+        "int_atom_b",
+        "int_atom_ret",
+    ] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

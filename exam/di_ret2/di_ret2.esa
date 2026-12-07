@@ -1,0 +1,8 @@
+-module(di_ret2).
+-export([main/0]).
+%% G47: Tri==F64 cast fix (B); float consumed by ==, never printed bare.
+k(X) -> X.
+main() ->
+    io:format("~p~n", [k(foo)]),
+    io:format("~p~n", [k(3)]),
+    io:format("~p~n", [k(1.5) == 1.5]).

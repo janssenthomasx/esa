@@ -340,6 +340,19 @@ impl Evaluator {
                             // keeping the first-seen type (mirror of
                             // the G25 arm above).
                             ent.ret = Ty::Tri;
+                        } else if matches!(
+                            (&ent.ret, &t),
+                            (Ty::Dual, Ty::I64) | (Ty::I64, Ty::Dual)
+                        ) {
+                            // G47: a dual/int three-form return is a
+                            // Tri — mirror of the G44 arg-join arm.
+                            // Without it the trace ret latches Dual
+                            // while the lowered value is Tri, and the
+                            // return builder refuses 4011 (m_di_ret:
+                            // the (F64,Atom) join latches Dual first,
+                            // the I64 join then makes the value Tri
+                            // but the scheme never re-routes).
+                            ent.ret = Ty::Tri;
                         }
                     }
                 }
