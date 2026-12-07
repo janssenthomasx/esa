@@ -371,9 +371,16 @@ impl Translator {
                             let atoms = info.atom_codes.clone();
                             let v = self.lower_expr(stmt, &mut env, &mut body, Some(&atoms), None)?;
                             counter += 1;
+                            // G46 (B4): a Tri return triple asserts
+                            // its int slot (struct-vs-int type error).
+                            let code = if self.is_tri_out(&v) {
+                                format!("{}.i", v.code.as_str())
+                            } else {
+                                v.code.as_str().to_string()
+                            };
                             body.w(&format!(
                                 "if {} != {} {{ panic({}); }};",
-                                v.code.as_str(),
+                                code,
                                 n,
                                 counter
                             ));
@@ -383,9 +390,16 @@ impl Translator {
                             let atoms = info.atom_codes.clone();
                             let v = self.lower_expr(stmt, &mut env, &mut body, Some(&atoms), None)?;
                             counter += 1;
+                            // G46 (B4): a Tri return triple asserts
+                            // its float slot, same type error as Int.
+                            let code = if self.is_tri_out(&v) {
+                                format!("{}.f", v.code.as_str())
+                            } else {
+                                v.code.as_str().to_string()
+                            };
                             body.w(&format!(
                                 "if {} != {} {{ panic({}); }};",
-                                v.code.as_str(),
+                                code,
                                 float_lit(*f),
                                 counter
                             ));

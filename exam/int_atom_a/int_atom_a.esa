@@ -1,0 +1,9 @@
+-module(int_atom_a).
+-export([main/0]).
+%% G46: pair (I64,Atom) — int first, then atom.
+g(X) when is_integer(X) -> 1;
+g(X) when is_atom(X) -> 2.
+h(X) -> g(X).
+main() ->
+    io:format("~p~n", [h(3)]),
+    io:format("~p~n", [h(foo)]).

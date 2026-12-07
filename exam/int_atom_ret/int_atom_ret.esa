@@ -1,0 +1,7 @@
+-module(int_atom_ret).
+-export([main/0]).
+%% G46: pair (I64,Atom) return side, plain pass-through, direct print.
+k(X) -> X.
+main() ->
+    io:format("~p~n", [k(3)]),
+    io:format("~p~n", [k(foo)]).

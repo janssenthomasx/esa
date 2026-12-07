@@ -324,6 +324,20 @@ impl FnInfo {
         // arm in eval_call.rs). No guard marks are involved.
         self.param_types.get(j) == Some(&Ty::Tri)
     }
+
+    /// True iff param j carries exactly the two-form guard set
+    /// {is_integer, is_atom} (is_integer marked, is_atom marked,
+    /// no is_float): a Tri parameter (G46), not a Dual one.
+    /// Three-form params and kind-B params answer false here.
+    pub fn is_int_atom_param(&self, j: usize) -> bool {
+        let Some(set) = self.is_int_param(j) else {
+            return false;
+        };
+        let kinds: Vec<&str> = set.split('+').collect();
+        kinds.contains(&"is_integer")
+            && !kinds.contains(&"is_float")
+            && self.is_fa_param.contains(&j)
+    }
     /// True iff param j is a BL param (G25): a genuinely mixed
     /// binary/list union (see bl_mixed). The flag isbin_ means
     /// "is binary"; the param travels as (flag, Bytes slot, list

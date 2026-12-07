@@ -496,6 +496,27 @@ impl Translator {
                 static_v,
             ));
         }
+        // G46: a call to a Tri-returning scalar function yields
+        // the out-struct triple {is_int, i, f}; spill it into a
+        // temp and hand out the struct value (mirror of the
+        // "dual" branch above). The comparison recognises the
+        // struct name (see tri_out_structs) and reads the
+        // triple's fields; any other consumer sees an ordinary
+        // struct and refuses loudly (arithmetic via coerce 4011,
+        // print 4013).
+        if info.out_scheme.as_deref() == Some("tri") {
+            let code = format!("{}({})", name, sla_args.join(", "));
+            let tmp = self.tmp();
+            w.w(&format!("let {} = {};", tmp, code));
+            let out_name = info.out_struct.clone().ok_or_else(|| {
+                Refusal::new("4012", "tri return without out struct".to_string())
+            })?;
+            return Ok(Val::new(
+                Code::Str(tmp),
+                Ty::Struct(out_name),
+                static_v,
+            ));
+        }
         let code = format!("{}({})", name, sla_args.join(", "));
         Ok(Val::new(Code::Str(code), ret.unwrap_or(Ty::Unknown), static_v))
     }

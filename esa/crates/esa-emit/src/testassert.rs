@@ -78,6 +78,14 @@ impl Translator {
                 // G42 (B2): an F64-typed slot asserts the float
                 // literal (a coerced element's static value stays
                 // an Int, but `f64 != 1` fails the type check).
+                // G46 (B4): a Tri return triple asserts its int
+                // slot — the struct itself cannot compare to an
+                // int literal (sa type error, try_of/int_atom_ret).
+                let code = if self.is_tri_out(v) {
+                    format!("{}.i", v.code.as_str())
+                } else {
+                    v.code.as_str().to_string()
+                };
                 let lit = if v.ty == Ty::F64 {
                     float_lit(*n as f64)
                 } else {
@@ -85,7 +93,7 @@ impl Translator {
                 };
                 w.w(&format!(
                     "if {} != {} {{ panic({}); }};",
-                    v.code.as_str(),
+                    code,
                     lit,
                     counter
                 ));
@@ -93,9 +101,16 @@ impl Translator {
             }
             Value::Float(f) => {
                 *counter += 1;
+                // G46 (B4): a Tri return triple asserts its
+                // float slot, same struct-vs-scalar type error.
+                let code = if self.is_tri_out(v) {
+                    format!("{}.f", v.code.as_str())
+                } else {
+                    v.code.as_str().to_string()
+                };
                 w.w(&format!(
                     "if {} != {} {{ panic({}); }};",
-                    v.code.as_str(),
+                    code,
                     float_lit(*f),
                     counter
                 ));

@@ -421,6 +421,12 @@ impl Translator {
             // G25: a Dual return triple (a call result typed
             // Struct(<Fn>Out)) compares by its fields — see
             // slice_mat::lower_dual_struct_comparison.
+            // G46: a Tri return triple compares by its fields
+            // instead — see slice_tri::lower_tri_struct_comparison
+            // (equality only; Tri ordering refuses 4012 there).
+            if self.is_tri_out(&l) || self.is_tri_out(&r) {
+                return self.lower_tri_struct_comparison(op, l, r, w);
+            }
             if matches!(&lt, Ty::Struct(s) if self.dual_out_structs.iter().any(|n| n == s))
                 || matches!(&rt, Ty::Struct(s) if self.dual_out_structs.iter().any(|n| n == s))
             {
@@ -442,6 +448,14 @@ impl Translator {
                 return Err(Refusal::new(
                     "4012",
                     "comparison on dual value not supported".to_string(),
+                ));
+            }
+            // G46: same for a pure-trace Tri value — its istr_
+            // flag code is not a value to compare either.
+            if lt == Ty::Tri || rt == Ty::Tri {
+                return Err(Refusal::new(
+                    "4012",
+                    "comparison on tri value not supported".to_string(),
                 ));
             }
             // G24: a number vs an atom never compares equal (Erlang

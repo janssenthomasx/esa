@@ -1,6 +1,7 @@
-//! Late-gate exam cases (G42-G43), split out of cases.rs
-//! (700-line file cap). Order and content identical to the
-//! pre-split cases(); G44+ stays in cases.rs.
+//! Late-gate exam cases (G42-G45), split out of cases.rs
+//! (700-line file cap). Order within each gate's block is
+//! identical to the pre-split cases(); blocks live here to
+//! keep cases.rs under the cap.
 
 use crate::cases::{Baseline, Case, REPO};
 
@@ -52,6 +53,31 @@ pub fn cases_late() -> Vec<Case> {
         "list_guard_varvar_ord",
         "list_nest_ord_atom_param",
         "list_tri_dual_arg",
+    ] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
+    // G45: (F64,Dual)/(Atom,Dual) Dual forwarding arms
+    // (argpush kind-B + return builder) only. Pair 1 (I64,Atom)
+    // deferred whole to G46 per muse #38262 ruling (b): its
+    // trace arm is reverted here, int_atom_a/b unregistered.
+    // dual_float_ret/dual_atom_ret stay registered but are
+    // excluded from the gate count by name (Dual direct-print
+    // mechanism gap, same standing as a_temp).
+    // Scope per muse #38116 (PLAN 9bb6c97) as narrowed by
+    // muse #38262.
+    // All Rust baselines.
+    // Moved here from cases.rs in G46 (700-line cap).
+    for n in [
+        "dual_float_fwd",
+        "dual_float_ret",
+        "dual_atom_fwd",
+        "dual_atom_ret",
     ] {
         v.push(Case {
             name: n,

@@ -4,7 +4,13 @@
 @import "sa_std/io/print.sai"
 @import "sa_std/fmt.sai"
 
-fn div_of(a: i64, b: i64) -> i64 {
+struct DivOfOut {
+    is_int: bool,
+    i: i64,
+    f: f64,
+}
+
+fn div_of(a: i64, b: i64) -> DivOfOut {
     let t1 = 0;
     if b != 0 {
         t1 = a / b;
@@ -17,21 +23,27 @@ fn div_of(a: i64, b: i64) -> i64 {
     } else {
         t1 = 2;
     };
-    return t1;
+    return DivOfOut { is_int: true, i: t1, f: 0.0 };
 }
 
 // prints are inlined at each io:format site (static).
 
 fn main() -> i32 {
-    println("{}", div_of(10, 2));
-    let t2 = div_of(0, 5);
+    let t2 = div_of(10, 2);
+    println("{}", t2.i);
+    let t3 = div_of(0, 5);
+    let t4 = t3;
     println("zero");
-    let t3 = div_of(10, 0);
+    let t5 = div_of(10, 0);
+    let t6 = t5;
     println("bad");
     return 0;
 }
 
 @test "try_of.esa main values"() {
-    if div_of(10, 2) != 5 { panic(101); };
+    let t7 = div_of(10, 2);
+    if t7.i != 5 { panic(101); };
+    let t8 = div_of(0, 5);
+    let t9 = div_of(10, 0);
 }
 

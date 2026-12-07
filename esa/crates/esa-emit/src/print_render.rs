@@ -67,6 +67,18 @@ impl Translator {
             return self.render_map_value(v, static_v, node, env, w, info);
         }
         match static_v {
+            // G46: a Tri return triple prints by projection — the
+            // static value says which form it is (Int -> .i slot,
+            // Float -> .f slot). A static Atom already prints its
+            // literal name below, so only Int/Float project here.
+            Value::Int(_) if self.is_tri_out(v) => Ok((
+                "{}".to_string(),
+                vec![format!("{}.i", v.code.as_str())],
+            )),
+            Value::Float(_) if self.is_tri_out(v) => Ok((
+                "{}".to_string(),
+                vec![format!("{}.f", v.code.as_str())],
+            )),
             Value::Int(_) => Ok(("{}".to_string(), vec![v.code.as_str().to_string()])),
             Value::Float(_) => Ok(("{}".to_string(), vec![v.code.as_str().to_string()])),
             Value::Atom(name) => {

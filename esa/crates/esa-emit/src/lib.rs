@@ -58,6 +58,7 @@ pub mod nest_ord;
 pub mod nest_pair;
 pub mod nest_shape;
 pub mod outlayout;
+pub mod outlayout_shapes;
 pub mod print;
 pub mod print_render;
 pub mod records;
@@ -65,7 +66,9 @@ pub mod retderive;
 pub mod scalarpat;
 pub mod slaparams;
 pub mod slice_mat;
+pub mod slice_tri;
 pub mod stmt;
+pub mod stmt_tri;
 pub mod structfn;
 pub mod testassert;
 pub mod writer;
@@ -104,6 +107,11 @@ pub struct Translator {
     /// a struct carrier — the comparison reads its fields instead
     /// of treating it as an ordinary struct.
     pub dual_out_structs: Vec<String>,
+    /// G46: out-struct names carrying a Tri return triple
+    /// {is_int, i, f} (see derive_output_layout). Mirrors
+    /// dual_out_structs (comparison: slice_tri; print:
+    /// print_render). Never reuse a Dual KOut name (G44 #37707).
+    pub tri_out_structs: Vec<String>,
     /// G42 (A2): out-struct names that carry a flat hetero-list
     /// return {vals: [i64; N], n}, with the per-position types. A
     /// call result typed Struct(name) with name in this set is a
@@ -202,6 +210,7 @@ impl Translator {
             tmp_n: 0,
             funref_only: Vec::new(),
             dual_out_structs: Vec::new(),
+            tri_out_structs: Vec::new(),
             hetero_out_structs: Vec::new(),
             guard_unsafe: 0,
             guard_str_helpers: Vec::new(),
@@ -467,6 +476,13 @@ impl Translator {
         // the trace cannot see them, so type them I64 directly.
         let pid_params = self.pid_param_idxs(key);
         for j in 0..clauses[0].args.len() {
+            // G46: guard set exactly {is_integer, is_atom} is a
+            // Tri parameter, not Dual — push Ty::Tri so is_tri
+            // holds via param_types (third arm).
+            if self.fn_info(key).is_int_atom_param(j) {
+                self.fn_info_mut(key).param_types.push(Ty::Tri);
+                continue; // tri, handled in sla_params
+            }
             if self.fn_info(key).is_int_param(j).is_some() {
                 // G24: a dual param occupies its position with a
                 // Dual placeholder — the old `continue` skipped the

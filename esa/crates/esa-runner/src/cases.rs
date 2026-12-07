@@ -659,21 +659,19 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
-    // G45: (F64,Dual)/(Atom,Dual) Dual forwarding arms
-    // (argpush kind-B + return builder) only. Pair 1 (I64,Atom)
-    // deferred whole to G46 per muse #38262 ruling (b): its
-    // trace arm is reverted here, int_atom_a/b unregistered.
-    // dual_float_ret/dual_atom_ret stay registered but are
-    // excluded from the gate count by name (Dual direct-print
-    // mechanism gap, same standing as a_temp).
-    // Scope per muse #38116 (PLAN 9bb6c97) as narrowed by
-    // muse #38262.
+    // G46: Pair 1 (I64,Atom) two mechanisms — arg-side trace
+    // arm + lib.rs Tri parameterisation (int_atom_a/b) and
+    // ret-side Tri return chain incl. direct print
+    // (int_atom_ret). Scope per muse #38578 (PLAN d3be27f;
+    // approval: B5 Tri print arm in, B2 new scheme tri +
+    // tri_out_structs). Dual direct print stays separately
+    // registered (dual_float_ret/dual_atom_ret excluded from
+    // the gate count by name).
     // All Rust baselines.
     for n in [
-        "dual_float_fwd",
-        "dual_float_ret",
-        "dual_atom_fwd",
-        "dual_atom_ret",
+        "int_atom_a",
+        "int_atom_b",
+        "int_atom_ret",
     ] {
         v.push(Case {
             name: n,

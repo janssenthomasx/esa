@@ -159,10 +159,11 @@ impl Translator {
 
     pub fn default_return_expr(&mut self, info: &FnInfo) -> String {
         let rt = info.ret_type.clone();
-        // G25: a Dual return's default is the zero triple (the
-        // out-struct, not a scalar zero — ret_type stays Dual so
-        // the struct name comes from out_struct).
-        if info.out_scheme.as_deref() == Some("dual") {
+        // G25/G46: a Dual/Tri return's default is the zero
+        // triple (the out-struct, not a scalar zero — ret_type
+        // stays Dual/Tri so the struct name comes from
+        // out_struct).
+        if matches!(info.out_scheme.as_deref(), Some("dual") | Some("tri")) {
             if let Some(sname) = &info.out_struct {
                 let fields = self.struct_fields(sname).unwrap_or_default();
                 let inits: Vec<String> = fields
@@ -214,9 +215,9 @@ impl Translator {
         // plain i64 the Erlang trace reports.
         let ret = if self.mb_clients.contains(key) {
             "MbRet".to_string()
-        } else if info.out_scheme.as_deref() == Some("dual") {
-            // G25: a Dual return travels as the out-struct triple;
-            // sla_type cannot render Ty::Dual.
+        } else if matches!(info.out_scheme.as_deref(), Some("dual") | Some("tri")) {
+            // G25/G46: a Dual/Tri return travels as the out-struct
+            // triple; sla_type cannot render Ty::Dual/Ty::Tri.
             info.out_struct.clone().unwrap_or_else(|| "i64".to_string())
         } else {
             match &info.ret_type {

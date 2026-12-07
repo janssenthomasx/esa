@@ -275,6 +275,16 @@ impl Evaluator {
                             // this gate, and a Tri already covers all
                             // three forms so it sticks once formed).
                             ent.args[j] = Ty::Tri;
+                        } else if matches!(
+                            (&ent.args[j], &t),
+                            (Ty::I64, Ty::Atom) | (Ty::Atom, Ty::I64)
+                        ) {
+                            // G46: an int/atom two-form parameter is
+                            // a Tri — the join cannot merge them, so
+                            // record the tri form instead of silently
+                            // keeping the first-seen type (mirror of
+                            // the G24/G44 arms above).
+                            ent.args[j] = Ty::Tri;
                         }
                     }
                 }
@@ -320,6 +330,16 @@ impl Evaluator {
                             // keeping the first-seen type (mirror of
                             // the G24 arg-join arm above).
                             ent.ret = Ty::Dual;
+                        } else if matches!(
+                            (&ent.ret, &t),
+                            (Ty::I64, Ty::Atom) | (Ty::Atom, Ty::I64)
+                        ) {
+                            // G46: an int/atom two-form return is a
+                            // Tri — the join cannot merge them, so
+                            // record the tri form instead of silently
+                            // keeping the first-seen type (mirror of
+                            // the G25 arm above).
+                            ent.ret = Ty::Tri;
                         }
                     }
                 }

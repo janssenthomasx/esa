@@ -178,10 +178,11 @@ impl Translator {
             }
             return Ok(v.code.as_str().to_string());
         }
-        // G25: a Dual return builds the out-struct triple from the
-        // lowered value instead of coercing (coerce has no Dual
-        // arm — the triple needs the out-struct name from info).
-        if scheme == "dual" {
+        // G25/G46: a Dual/Tri return builds the out-struct
+        // triple from the lowered value instead of coercing
+        // (coerce has no Dual/Tri arm — the triple needs the
+        // out-struct name from info).
+        if matches!(scheme.as_str(), "dual" | "tri") {
             return self.build_dual_return_struct(v, info, w);
         }
         if let Some(rt) = &info.ret_type {
@@ -224,6 +225,12 @@ impl Translator {
         info: &FnInfo,
         w: &mut Writer,
     ) -> Result<String, Refusal> {
+        // G46: a Tri return builds {is_int, i, f} instead — see
+        // build_tri_return_struct (stmt_tri.rs). One builder per
+        // scheme; both return paths call this entry point.
+        if info.out_scheme.as_deref() == Some("tri") {
+            return self.build_tri_return_struct(v, info, w);
+        }
         let out_name = info.out_struct.clone().ok_or_else(|| {
             Refusal::new("4012", "dual return without out struct".to_string())
         })?;
@@ -516,10 +523,11 @@ impl Translator {
         if scheme == "map" {
             return self.build_map_return_struct(&v, info, w);
         }
-        // G25: a Dual return builds the out-struct triple from the
-        // lowered value instead of coercing (coerce has no Dual
-        // arm — the triple needs the out-struct name from info).
-        if scheme == "dual" {
+        // G25/G46: a Dual/Tri return builds the out-struct
+        // triple from the lowered value instead of coercing
+        // (coerce has no Dual/Tri arm — the triple needs the
+        // out-struct name from info).
+        if matches!(scheme.as_str(), "dual" | "tri") {
             return self.build_dual_return_struct(&v, info, w);
         }
         if let Some(rt) = &info.ret_type {
