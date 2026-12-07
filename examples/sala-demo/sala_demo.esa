@@ -1,0 +1,43 @@
+-module(sala_demo).
+-export([main/0]).
+
+%% sala demo: a tiny scoreboard. Representative esa subset at G46 head
+%% (erlsa 9c6bb80): int lists, maps, guard clauses, try..of, recursion,
+%% io:format, and the G46 (I64,Atom) pass-through. See EXAMPLE.md for
+%% the subset boundary.
+scores() -> [92, 71, 85, 64, 92].
+
+maxv([], Best) -> Best;
+maxv([H | T], Best) ->
+    case H > Best of
+        true -> maxv(T, H);
+        false -> maxv(T, Best)
+    end.
+
+grade(S) when S >= 90 -> a;
+grade(S) when S >= 75 -> b;
+grade(_) -> c.
+
+avg(Total, N) ->
+    try Total div N of
+        A -> A
+    catch error:badarith -> 0 end.
+
+echo(X) -> X.
+
+main() ->
+    S = scores(),
+    T = lists:sum(S),
+    N = length(S),
+    A = avg(T, N),
+    Z = avg(T, 0),
+    Mx = maxv(S, 0),
+    M = maps:from_list([{ana, 92}, {bo, 71}, {cy, 85}, {di, 64}, {eli, 92}]),
+    M2 = maps:put(fay, 78, M),
+    M3 = maps:update(bo, 73, M2),
+    io:format("total ~p count ~p avg ~p avg0 ~p max ~p~n", [T, N, A, Z, Mx]),
+    io:format("grade ~p ~p ~p~n", [grade(92), grade(85), grade(64)]),
+    io:format("bo ~p size ~p keys ~p~n", [maps:get(bo, M3), maps:size(M3), maps:keys(M3)]),
+    io:format("pairs ~p~n", [maps:to_list(M3)]),
+    io:format("map ~p~n", [M3]),
+    io:format("echo ~p ~p~n", [echo(3), echo(foo)]).

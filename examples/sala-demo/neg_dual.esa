@@ -1,0 +1,9 @@
+-module(neg_dual).
+-export([main/0]).
+
+%% Negative-demo candidate 1: unguarded int-or-float (Dual) direct print.
+%% G45/G46: Dual direct print is registered, not implemented.
+k(X) -> X.
+main() ->
+    io:format("~p~n", [k(1.5)]),
+    io:format("~p~n", [k(foo)]).
