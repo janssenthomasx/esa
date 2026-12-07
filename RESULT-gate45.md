@@ -43,7 +43,7 @@
   round retry). Ruling ack: #38333 (13:02:39 CST, patrol retry,
   combined with a status reply).
 - Implementation commit: `4397b3d` (20 files, +520/−7).
-- RESULT commit: `RESULT_COMMIT`.
+- RESULT commit: `80fa485`.
 - Verdict: **PASS** (self-review per user order 2026-12-01 11:59, muse #25996).
 
 ## 1. Acceptance
