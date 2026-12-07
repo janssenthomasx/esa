@@ -59,7 +59,6 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_dual_int_arg.esa -> ERLSA-4011
 - neg_dual_fa_unguarded.esa -> ERLSA-4011
 - neg_dual_cmp.esa -> ERLSA-4012
-- neg_tri_dual_arg.esa -> ERLSA-4011
 - neg_bl_int_arg.esa -> ERLSA-4011
 - neg_rt_byteskey_print.esa -> ERLSA-4013
 - neg_try_stacktrace.esa -> ERLSA-4006
@@ -85,8 +84,6 @@ shape, 4013 dynamic list print, 4014 unsupported pattern.
 - neg_map_arg_listuse.esa -> ERLSA-4012
 - neg_map_ret_mixed.esa -> ERLSA-4012
 - neg_nest_ord_cons_mixed.esa -> ERLSA-4012
-- neg_nest_ord_atom_param.esa -> ERLSA-4012
-- neg_str_guard_varvar.esa -> ERLSA-4012
 
 Gate 14 notes (2026-12-02):
 - neg_recv_bind REPURPOSED (same code 4011): the old shape (a

@@ -1,0 +1,14 @@
+-module(list_tri_dual_arg).
+-export([main/0]).
+%% G44 C: an unguarded Dual value forwarded to a Tri param
+%% (neg_tri_dual_arg shape, plus the int arm: h's param joins
+%% float/atom/int into Tri; the Dual-only two-arm shape forwards
+%% with a constant false flag).
+g(X) when is_integer(X) -> 1;
+g(X) when is_float(X) -> 2;
+g(X) when is_atom(X) -> 3.
+h(X) -> g(X).
+main() ->
+    io:format("~p~n", [h(1.5)]),
+    io:format("~p~n", [h(foo)]),
+    io:format("~p~n", [h(3)]).

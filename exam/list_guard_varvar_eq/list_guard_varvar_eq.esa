@@ -1,0 +1,11 @@
+-module(list_guard_varvar_eq).
+-export([main/0]).
+%% G44 A1: var-vs-var guard string equality (neg_str_guard_varvar shape).
+%% Both sides are runtime char lists; the guard calls a synthesized
+%% __erlsa_guard_str_ord_N helper (no static side to unroll).
+eq2(A, B) when A =:= B -> yes;
+eq2(_, _) -> no.
+main() ->
+    io:format("~p~n", [eq2("a", "a")]),
+    io:format("~p~n", [eq2("a", "b")]),
+    io:format("~p~n", [eq2("ab", "a")]).

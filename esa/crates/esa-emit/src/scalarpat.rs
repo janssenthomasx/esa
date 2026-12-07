@@ -192,7 +192,7 @@ impl Translator {
                 } else {
                     format!("is_{}", nm)
                 };
-                dual.insert(var_name, flag);
+                dual.insert(var_name, flag.clone());
                 if let Node::Var(v) = p {
                     if v != "_" {
                         // G9 (L8): the value slot is chosen by THIS
@@ -235,7 +235,25 @@ impl Translator {
                                     ),
                                 );
                             }
-                            _ => {}
+                            _ => {
+                                // G44: a pure-trace Tri parameter
+                                // (no type guard on this clause)
+                                // dummy-binds to its istr_ flag with
+                                // type Tri, so it can be forwarded to
+                                // a Tri parameter (argpush Tri->Tri
+                                // arm). Any other unguarded dual
+                                // keeps the unbound behaviour here.
+                                if info.param_types.get(j) == Some(&Ty::Tri) {
+                                    env.insert(
+                                        v.clone(),
+                                        Val::new(
+                                            Code::Str(flag.clone()),
+                                            Ty::Tri,
+                                            None,
+                                        ),
+                                    );
+                                }
+                            }
                         }
                     }
                 }

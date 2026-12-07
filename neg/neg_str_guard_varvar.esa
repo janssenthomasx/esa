@@ -1,9 +1,0 @@
--module(neg_str_guard_varvar).
--export([main/0]).
-
-%% G41: var-vs-var guard string comparison still refuses 4012:
-%% neither side has known chars, so there is nothing to unroll.
-%% (Boundary of the G41 A unrolling: one side must be static.)
-eq2(A, B) when A =:= B -> yes;
-eq2(_, _) -> no.
-main() -> io:format("~p~n", [eq2("a", "a")]).

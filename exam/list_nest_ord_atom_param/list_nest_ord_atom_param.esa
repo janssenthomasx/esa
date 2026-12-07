@@ -1,0 +1,14 @@
+-module(list_nest_ord_atom_param).
+-export([main/0]).
+%% G44 B: [[A]] < [[b]] with a runtime atom element (G37 boundary
+%% muse #34344 (a); neg_nest_ord_atom_param shape, plus reversed /
+%% equal arms). The rank expansion falls back to the module atom
+%% universe (G40 precedent, G44 extension).
+f(A) -> [[A]] < [[b]].
+g(A) -> [[b]] < [[A]].
+h(A) -> [[A]] < [[A]].
+main() ->
+    io:format("~p~n", [f(a)]),
+    io:format("~p~n", [f(c)]),
+    io:format("~p~n", [g(a)]),
+    io:format("~p~n", [h(a)]).

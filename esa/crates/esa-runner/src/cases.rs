@@ -659,16 +659,15 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
-    // G42: hetero-vs-uniform ordering, hetero flat-list return,
-    // nested coerce, cons F64 tail, literal-string call padding.
-    // Scope per muse #36655. All Rust baselines.
+    // G44: var-var guard strings (=:= and <), nested param
+    // ordering, and Tri dual-arg forwarding. Scope per muse
+    // #37743 (re-vote: C cluster via A, param kind re-typing).
+    // All Rust baselines.
     for n in [
-        "list_ord_hetero_uni",
-        "list_ord_hetero_uni_le",
-        "list_mk_hetero_ret",
-        "list_coerce_nested",
-        "list_cons_f64_head",
-        "list_str_call_pad",
+        "list_guard_varvar_eq",
+        "list_guard_varvar_ord",
+        "list_nest_ord_atom_param",
+        "list_tri_dual_arg",
     ] {
         v.push(Case {
             name: n,
@@ -678,21 +677,6 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
-    // G43: hetero-vs-hetero ordering (literal + =<) and hetero
-    // return printed directly. Scope per muse #37185. All Rust
-    // baselines.
-    for n in [
-        "list_ord_hetero_hetero",
-        "list_ord_hetero_hetero_le",
-        "list_print_hetero_ret",
-    ] {
-        v.push(Case {
-            name: n,
-            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
-            golden: format!("{}/exam/{}/golden.txt", REPO, n),
-            gen_dir: format!("{}/exam/{}/gen", REPO, n),
-            baseline: Baseline::Rust,
-        });
-    }
+    v.extend(crate::cases_late::cases_late());
     v
 }

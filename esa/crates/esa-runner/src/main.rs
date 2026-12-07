@@ -27,6 +27,7 @@ use std::process::{Command, Stdio};
 
 mod cases;
 mod cases_early;
+mod cases_late;
 use cases::{cases, Baseline, Case, REPO};
 
 const SA: &str = "/media/vdb/r3base-008e66ff/zig-out/bin/sa";

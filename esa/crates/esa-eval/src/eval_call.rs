@@ -262,6 +262,19 @@ impl Evaluator {
                             // record the dual form instead of silently
                             // keeping the first-seen type.
                             ent.args[j] = Ty::Dual;
+                        } else if matches!(
+                            (&ent.args[j], &t),
+                            (Ty::Dual, Ty::I64) | (Ty::I64, Ty::Dual)
+                        ) {
+                            // G44: a dual/int three-form parameter is
+                            // a Tri — the join cannot merge them, so
+                            // record the tri form instead of silently
+                            // keeping the first-seen type (mirror of
+                            // the G24 arm above; the ret arm is
+                            // untouched — Tri is a parameter form only
+                            // this gate, and a Tri already covers all
+                            // three forms so it sticks once formed).
+                            ent.args[j] = Ty::Tri;
                         }
                     }
                 }

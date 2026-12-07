@@ -117,6 +117,13 @@ pub struct Translator {
     /// an unguarded Dual arithmetic refuses 4011 instead of
     /// emitting its float-form guard.
     pub guard_unsafe: usize,
+    /// G44 (A): guard string-comparison helpers synthesized while
+    /// lowering (one per var-vs-var guard site): the .sla text of
+    /// each `__erlsa_guard_str_ord_N` helper fn, emitted into the
+    /// body after the module functions (see print.rs lower()).
+    /// `guard_str_helper_n` is the next helper number.
+    pub guard_str_helpers: Vec<String>,
+    pub guard_str_helper_n: usize,
     /// G5 mailbox state (actor semantic completion gate).
     /// mb_servers: actor servers lowered with the mailbox model
     /// (multi-clause receive, after, exit/1 in body, or link/monitor
@@ -197,6 +204,8 @@ impl Translator {
             dual_out_structs: Vec::new(),
             hetero_out_structs: Vec::new(),
             guard_unsafe: 0,
+            guard_str_helpers: Vec::new(),
+            guard_str_helper_n: 0,
             mb_servers: std::collections::HashSet::new(),
             mb_clients: std::collections::HashSet::new(),
             mb_caller_var: None,

@@ -301,7 +301,7 @@ impl FnInfo {
             && kinds.contains(&"is_integer")
             && self.is_fa_param.contains(&j)
     }
-    /// True iff param j is a Tri param (G25): it takes three
+    /// True iff param j is a Tri param (G25, G44): it takes three
     /// shapes (int | float | atom) in one triple (flag istr_,
     /// i64 slot, f64 slot). Either a three-form guard set, or
     /// an is_number guard on a trace-Dual param (is_number is
@@ -314,8 +314,15 @@ impl FnInfo {
         if self.is_three_form(j) {
             return true;
         }
-        self.is_number_param.contains(&j)
+        if self.is_number_param.contains(&j)
             && self.param_types.get(j) == Some(&Ty::Dual)
+        {
+            return true;
+        }
+        // G44: a pure-trace Tri parameter — the trace joined
+        // int/float/atom call sites into Ty::Tri (see the trace
+        // arm in eval_call.rs). No guard marks are involved.
+        self.param_types.get(j) == Some(&Ty::Tri)
     }
     /// True iff param j is a BL param (G25): a genuinely mixed
     /// binary/list union (see bl_mixed). The flag isbin_ means

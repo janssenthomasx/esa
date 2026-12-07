@@ -11,8 +11,10 @@
 //! past the runtime length.
 //!
 //! Both sides literal folds to a constant in Rust (indexing a
-//! literal array in .sla is avoided). Any other shape returns None
-//! and the caller keeps the G30 refusal.
+//! literal array in .sla is avoided). Var-vs-var (G44) calls a
+//! synthesized helper instead of unrolling (see try_guard_str);
+//! any other shape returns None and the caller keeps the G30 refusal.
+use crate::Translator;
 use esa_ast::{Code, Ty, Val, Value};
 use std::cmp::Ordering;
 
@@ -103,11 +105,17 @@ fn unroll(op: &str, arr: &str, len: &str, chars: &[i64]) -> Option<String> {
 
 /// Try a guard string comparison. Returns Some(expression) when one
 /// side is a static string (chars known) and the other is a runtime
-/// char list, or when both sides are static strings (folded to a
-/// constant in Rust). Returns None for any other shape; the caller
-/// keeps the G30 refusal. Var-vs-var guard strings stay refused:
-/// neither side has known chars, so there is nothing to unroll.
-pub(crate) fn try_guard_str(op: &str, l: &Val, r: &Val) -> Option<String> {
+/// char list, when both sides are static strings (folded to a
+/// constant in Rust), or — G44 — when both sides are runtime char
+/// lists (a call to a synthesized `__erlsa_guard_str_ord_N`
+/// helper, registered on the translator). Returns None for any other
+/// shape; the caller keeps the G30 refusal.
+pub(crate) fn try_guard_str(
+    op: &str,
+    l: &Val,
+    r: &Val,
+    tr: &mut Translator,
+) -> Option<String> {
     // The lexer sometimes leaves a trailing space on the exact
     // equality operator; trim before matching.
     let op = op.trim();
@@ -144,6 +152,95 @@ pub(crate) fn try_guard_str(op: &str, l: &Val, r: &Val) -> Option<String> {
             }
             _ => None,
         },
-        (None, None) => None,
+        (None, None) => match (&l.code, &l.ty, &r.code, &r.ty) {
+            (
+                Code::Pair(arr_l, len_l),
+                Ty::List(le, nl),
+                Code::Pair(arr_r, len_r),
+                Ty::List(re, nr),
+            ) if **le == Ty::I64
+                && **re == Ty::I64
+                && is_direct_param(arr_l, len_l)
+                && is_direct_param(arr_r, len_r) =>
+            {
+                let n = tr.guard_str_helper_n;
+                tr.guard_str_helper_n += 1;
+                let name = format!("__erlsa_guard_str_ord_{}", n);
+                tr.guard_str_helpers
+                    .push(guard_str_ord_helper(&name, *nl, *nr));
+                let call = format!(
+                    "{}({}, {}, {}, {})",
+                    name, arr_l, len_l, arr_r, len_r
+                );
+                Some(match op {
+                    "==" | "=:=" => format!("({} == 0)", call),
+                    "/=" | "=/=" => format!("({} != 0)", call),
+                    "<" => format!("({} < 0)", call),
+                    "=<" => format!("({} <= 0)", call),
+                    ">" => format!("({} > 0)", call),
+                    ">=" => format!("({} >= 0)", call),
+                    _ => return None,
+                })
+            }
+            _ => None,
+        },
     }
+}
+
+/// True iff a Pair operand is a whole list parameter: the array is a
+/// plain identifier and the length is exactly its "{name}_len" (see
+/// scalarpat.rs: a plain Var list parameter binds as (name, name_len)).
+/// A tail view binds (name, "(name_len - k)") and a materialised temp
+/// carries a different length name, so both fail here and keep the
+/// G30 refusal — the helper reads arr[0..len] and must see the whole
+/// array, not a shifted view.
+fn is_direct_param(arr: &str, len: &str) -> bool {
+    !arr.is_empty()
+        && arr
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && len == format!("{}_len", arr)
+}
+
+/// The .sla text of one `__erlsa_guard_str_ord_N` helper: the
+/// three-way lexicographic comparison of two runtime char lists
+/// (Erlang list order: element-wise, the shorter prefix is
+/// smaller). Returns -1/0/1; the guard call site compares it
+/// against 0 per operator. `nl`/`nr` are the DECLARED array sizes
+/// of the two operands (see try_guard_str); the helper reads only
+/// arr[0..len], so a shorter runtime length is safe. Shape mirrors
+/// the K1 probe (if-blocks end `};`, while does not).
+fn guard_str_ord_helper(name: &str, nl: usize, nr: usize) -> String {
+    let lines = vec![
+        format!(
+            "fn {}(a: [i64; {}], an: i64, b: [i64; {}], bn: i64) -> i64 {{",
+            name, nl, nr
+        ),
+        "    let ord = 0;".to_string(),
+        "    let i = 0;".to_string(),
+        "    let min_len = an;".to_string(),
+        "    if bn < an {".to_string(),
+        "        min_len = bn;".to_string(),
+        "    };".to_string(),
+        "    while ord == 0 && i < min_len {".to_string(),
+        "        if a[i] < b[i] {".to_string(),
+        "            ord = -1;".to_string(),
+        "        };".to_string(),
+        "        if a[i] > b[i] {".to_string(),
+        "            ord = 1;".to_string(),
+        "        };".to_string(),
+        "        i = i + 1;".to_string(),
+        "    }".to_string(),
+        "    if ord == 0 {".to_string(),
+        "        if an < bn {".to_string(),
+        "            ord = -1;".to_string(),
+        "        };".to_string(),
+        "        if an > bn {".to_string(),
+        "            ord = 1;".to_string(),
+        "        };".to_string(),
+        "    };".to_string(),
+        "    return ord;".to_string(),
+        "}".to_string(),
+    ];
+    lines.join("\n")
 }

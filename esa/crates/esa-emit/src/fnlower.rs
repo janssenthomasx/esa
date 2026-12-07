@@ -436,9 +436,10 @@ impl Translator {
             }
             // G41 A: a comparison against a static string literal
             // unrolls to a pure expression over the runtime char
-            // list (see guard_str); any other list shape still
-            // refuses 4012 below.
-            if let Some(s) = crate::guard_str::try_guard_str(op, &l, &r) {
+            // list (see guard_str); G44: a var-vs-var comparison
+            // calls a synthesized helper instead. Any other list
+            // shape still refuses 4012 below.
+            if let Some(s) = crate::guard_str::try_guard_str(op, &l, &r, self) {
                 return Ok(s);
             }
             // G30: a list operand (a string is a char list) cannot be

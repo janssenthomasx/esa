@@ -67,6 +67,18 @@ impl Translator {
         self.lower_print_helpers(&mut body);
         self.lower_main(&mut body)?;
         self.lower_tests(&mut body)?;
+        // G44 (A): guard string-comparison helpers synthesized
+        // while lowering (see guard_str.rs). They are emitted after
+        // every lowering step that can register one, so no helper
+        // is ever referenced before it is emitted; a forward
+        // reference is fine (the K1 probe verified a helper defined
+        // after its caller compiles and runs).
+        for h in &self.guard_str_helpers {
+            for line in h.lines() {
+                body.w(line);
+            }
+            body.w("");
+        }
         for (name, fields) in &self.structs.clone() {
             out.open(&format!("struct {}", name));
             for (fname, ftype) in fields {

@@ -24,6 +24,11 @@ pub enum Ty {
     /// tuple (it is a list: [a,1] /= {a,1}) and never a map entry.
     HeteroList(Vec<Ty>),
     Dual,
+    /// G44: a three-form parameter (int | float | atom) joined
+    /// from a Dual plus an int call site (see the trace arm in
+    /// eval_call.rs). A Tri travels as the (istr_, i, f) triple,
+    /// the same three slots as a Dual.
+    Tri,
     ByteSlice(usize, Option<usize>),
     Unknown,
 }

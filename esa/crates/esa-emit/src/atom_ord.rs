@@ -10,7 +10,7 @@
 //! — exactly the literal/var vs param/mk discriminator (muse
 //! #34344 (a)). The gate therefore admits only literal/var forms;
 //! params refuse 4012 loudly (G40 admits mk call-result returns;
-//! see below).
+//! G44 admits runtime-atom params; see below).
 //!
 //! G40 (item 3): a call-result side (mk(X)) still has no statik --
 //! the callee's body binds its params with statik None and main is
@@ -21,11 +21,14 @@
 //! table only, which is injective). Admitted while the universe has
 //! at most 8 atoms; beyond that the form still refuses 4012.
 //!
-//! The fallback applies ONLY to a function-call return (the "list"
-//! out-scheme, Code::Pair("{tmp}.vals", "{tmp}.n")). A literal array,
-//! a bare parameter, or a cons-built value keeps refusing 4012: the
-//! G37 literal/var boundary (muse #34344 (a)) stays in force for
-//! those forms (neg_nest_ord_atom_param pins [[A]] < [[b]]).
+//! G44: the fallback now applies to ANY side that fails only for
+//! missing statik — a bare parameter, a cons-built value, or a
+//! constructed temp with a var element (the B cluster [[A]] <
+//! [[b]]). The G37 literal/var boundary (muse #34344 (a)) is
+//! lifted for runtime atoms: the module universe is still the
+//! bound, and beyond 8 atoms the form still refuses 4012
+//! (neg_nest_ord_atom_param retires; see the positive case
+//! list_nest_ord_atom_param).
 //!
 //! Distinct atoms are capped at 8 (G27 Dual precedent); beyond that
 //! the expansion refuses instead of exploding.
@@ -37,7 +40,7 @@
 //! same source (global_atoms / input table) the emitted array
 //! elements were lowered from, so the ordering cannot silently
 //! compute wrong (PLAN-gate37 max risk).
-use esa_ast::{Code, Node, Ty, Val, Value};
+use esa_ast::{Node, Ty, Val, Value};
 
 use crate::{node_children, Translator};
 
@@ -47,17 +50,14 @@ impl Translator {
     /// statically-known literal atom, a code cannot be resolved, or
     /// more than 8 distinct atoms are involved.
     ///
-    /// G40 (item 3): when a side's static collection fails ONLY
-    /// because its statik is missing AND the side is a function-call
-    /// return (mk(X) -- f's body binds X with statik None, and main
-    /// is lowered after f, so no caller-env statik exists to pass),
-    /// fall back to the whole-module atom universe (see
+    /// G40 (item 3) + G44: when a side's static collection fails ONLY
+    /// because its statik is missing (a call-result return, a bare
+    /// parameter, a cons-built value, or a constructed temp with a
+    /// var element), fall back to the whole-module atom universe (see
     /// module_atom_universe): a superset of pairs is sound because
     /// the Atom arm only fires a pair's code-equality conditions
     /// for atoms actually present, and equal codes leave ord
-    /// unchanged. A literal array, a bare parameter, or a cons-built
-    /// value is not a call result and still refuses (G37 boundary;
-    /// neg_nest_ord_atom_param). Any other failure mode still refuses.
+    /// unchanged. Any other failure mode still refuses.
     pub(crate) fn atom_ord_pairs(
         &mut self,
         l: &Val,
@@ -85,14 +85,17 @@ impl Translator {
         // Fallback: only when every failing side fails for missing
         // statik (a side that HAS statik but cannot be collected is
         // genuinely unrepresentable and still refuses).
-        let l_needs = !l_ok
-            && l.statik.is_none()
-            && Self::ty_has_atom(&l.ty)
-            && Self::is_call_result_list(l);
-        let r_needs = !r_ok
-            && r.statik.is_none()
-            && Self::ty_has_atom(&r.ty)
-            && Self::is_call_result_list(r);
+        // G44: a side that fails only for missing statik falls back
+        // to the module universe whatever its code shape — a bare
+        // parameter, a cons-built value, or a constructed temp with
+        // a var element (the B cluster [[A]] < [[b]]). The G40
+        // call-result restriction is lifted; the <=8 universe bound
+        // still applies, and a side that HAS statik but cannot be
+        // collected still refuses (see the check below).
+        let l_needs =
+            !l_ok && l.statik.is_none() && Self::ty_has_atom(&l.ty);
+        let r_needs =
+            !r_ok && r.statik.is_none() && Self::ty_has_atom(&r.ty);
         if !(l_needs || r_needs) {
             return None;
         }
@@ -117,22 +120,6 @@ impl Translator {
             names.push((n.clone(), code));
         }
         Self::pairs_from_names(&mut names)
-    }
-
-    /// A list value returned by a function call (the "list"
-    /// out-scheme, call.rs): Code::Pair("{tmp}.vals", "{tmp}.n").
-    /// A literal array ("[[a]]"), a bare parameter, and a cons-built
-    /// value (a fresh temp Pair) are not call results, so the G40
-    /// universe fallback does not apply to them -- the G37
-    /// literal/var boundary (muse #34344 (a)) stays in force there
-    /// (neg_nest_ord_atom_param pins [[A]] < [[b]]). Bindings clone
-    /// the Val, so a call result forwarded through a variable keeps
-    /// this code and stays admitted.
-    fn is_call_result_list(v: &Val) -> bool {
-        match &v.code {
-            Code::Pair(arr, len) => arr.ends_with(".vals") && len.ends_with(".n"),
-            _ => false,
-        }
     }
 
     /// Sort, dedup, cap at 8, and expand names into less-pairs.

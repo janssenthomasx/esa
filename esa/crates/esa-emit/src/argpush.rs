@@ -18,7 +18,10 @@ impl Translator {
     /// float (atom codes never 0), so the callee can tell all
     /// three forms apart. A lowered expr takes the matching slot;
     /// anything else — including an unguarded Dual value, which has
-    /// no single slot — is refused 4011.
+    /// no single slot — is refused 4011. G44: a Tri value forwards
+    /// to a kind-T parameter as-is, and a kind-B Dual value forwards
+    /// with a constant false flag (it holds only float/atom, never
+    /// int); any other Dual form still refuses 4011.
     pub(crate) fn push_dual_triple(
         &mut self,
         kind: &str,
@@ -62,6 +65,51 @@ impl Translator {
                     sla_args.push("false".to_string());
                     sla_args.push(v.code.as_str().to_string());
                     sla_args.push("0.0".to_string());
+                } else if kind == "T" && v.ty == Ty::Tri {
+                    // G44: a Tri value forwards to a Tri parameter
+                    // as-is — the flag is the istr_ code the value
+                    // was dummy-bound to, and the int/float slots
+                    // follow from the parameter name. A non-flag
+                    // code (e.g. a struct-carried value) refuses
+                    // loudly instead of panicking in as_str().
+                    let Code::Str(flag) = &v.code else {
+                        return Err(Refusal::new(
+                            "4011",
+                            "tri value has no flag form".to_string(),
+                        ));
+                    };
+                    let Some(nm) = flag.strip_prefix("istr_") else {
+                        return Err(Refusal::new(
+                            "4011",
+                            "tri value has no flag form".to_string(),
+                        ));
+                    };
+                    sla_args.push(flag.to_string());
+                    sla_args.push(Self::dual_int_name(nm));
+                    sla_args.push(Self::dual_float_name(nm));
+                } else if kind == "T" && v.ty == Ty::Dual {
+                    // G44: a kind-B Dual value forwards to a Tri
+                    // parameter with a constant false flag — a Dual
+                    // holds only float/atom, never int, so istr_
+                    // ("is int") is always false; the int/float
+                    // slots travel unchanged (float: i == 0, atom:
+                    // i == code). Only an isfa_ flag qualifies; any
+                    // other Dual form keeps the 4011 refusal below.
+                    let Code::Str(flag) = &v.code else {
+                        return Err(Refusal::new(
+                            "4011",
+                            "cannot pass unguarded dual value".to_string(),
+                        ));
+                    };
+                    let Some(nm) = flag.strip_prefix("isfa_") else {
+                        return Err(Refusal::new(
+                            "4011",
+                            "cannot pass unguarded dual value".to_string(),
+                        ));
+                    };
+                    sla_args.push("false".to_string());
+                    sla_args.push(Self::dual_int_name(nm));
+                    sla_args.push(Self::dual_float_name(nm));
                 } else if v.ty == Ty::Dual {
                     return Err(Refusal::new(
                         "4011",

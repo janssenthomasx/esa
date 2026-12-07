@@ -1,0 +1,13 @@
+-module(list_guard_varvar_ord).
+-export([main/0]).
+%% G44 A2: var-vs-var guard string ordering (neg_str_guard_varvar shape).
+%% cmp/2: A < B -> lt; A =:= B -> eq; else gt. Both guards call the
+%% synthesized __erlsa_guard_str_ord_N helper.
+cmp(A, B) when A < B -> lt;
+cmp(A, B) when A =:= B -> eq;
+cmp(_, _) -> gt.
+main() ->
+    io:format("~p~n", [cmp("a", "b")]),
+    io:format("~p~n", [cmp("b", "a")]),
+    io:format("~p~n", [cmp("a", "a")]),
+    io:format("~p~n", [cmp("ab", "a")]).
