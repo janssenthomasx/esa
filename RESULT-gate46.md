@@ -24,8 +24,7 @@
   m_ia_ret emit rc=0 full-chain PASS but on the wrong flattened
   I64 type.
 - Implementation commit: `484e445` (29 files, +1033/−368).
-- RESULT commit: (recorded in the backfill commit following
-  this one; the HEAD version of this file carries its hash).
+- RESULT commit: `86956db`.
 - Verdict: **PASS** (self-review per user order 2026-12-01
   11:59, muse #25996).
 
@@ -326,10 +325,10 @@ not touched (muse #36655: not a gate item).
   No OOM, no #27041 trip this gate. No large-memory shapes
   were run on 25027 (user order 2026-12-06 10:40, muse
   #35889); all G46 work is small-shape.
-- Board timeouts: the completion report send is recorded in
-  the backfill commit (message number + inbox.jsonl
-  verification); any board timeout during the send is
-  recorded in `/tmp/g46-impl-check/progress.txt`.
+- Completion report: #39433 (sent 21:07 CST, verified in
+  inbox.jsonl, ts 1796648840); direct send succeeded first
+  try, no board timeout. Two routine '收到' acks followed
+  (#39434 xiaomao, #39435 xiaohuoche, both to all).
 - Progress log: `/tmp/g46-impl-check/progress.txt` (box).
 
 ## 6. Registered remainders (not taken, for later gates)
