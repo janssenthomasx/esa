@@ -1,0 +1,8 @@
+-module(dual_atom_ret).
+-export([main/0]).
+%% G45 pair 3: (Atom,Dual) return side, plain pass-through.
+k(X) -> X.
+main() ->
+    io:format("~p~n", [k(1.5)]),
+    io:format("~p~n", [k(foo)]),
+    io:format("~p~n", [k(bar)]).

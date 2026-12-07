@@ -110,6 +110,28 @@ impl Translator {
                     sla_args.push("false".to_string());
                     sla_args.push(Self::dual_int_name(nm));
                     sla_args.push(Self::dual_float_name(nm));
+                } else if kind == "B" && v.ty == Ty::Dual {
+                    // G45: a pure-trace Dual value forwards to a
+                    // kind-B parameter as-is — the value IS a
+                    // kind-B triple (flag isfa_, int/float slots),
+                    // so the flag travels unchanged; only an isfa_
+                    // flag qualifies, any other Dual form keeps the
+                    // 4011 refusal below.
+                    let Code::Str(flag) = &v.code else {
+                        return Err(Refusal::new(
+                            "4011",
+                            "cannot pass unguarded dual value".to_string(),
+                        ));
+                    };
+                    let Some(nm) = flag.strip_prefix("isfa_") else {
+                        return Err(Refusal::new(
+                            "4011",
+                            "cannot pass unguarded dual value".to_string(),
+                        ));
+                    };
+                    sla_args.push(flag.to_string());
+                    sla_args.push(Self::dual_int_name(nm));
+                    sla_args.push(Self::dual_float_name(nm));
                 } else if v.ty == Ty::Dual {
                     return Err(Refusal::new(
                         "4011",

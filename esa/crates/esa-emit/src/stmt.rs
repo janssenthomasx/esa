@@ -251,6 +251,30 @@ impl Translator {
                 v.code.as_str().to_string(),
                 "0.0".to_string(),
             ),
+            Ty::Dual => {
+                // G45: a pure-trace Dual value returns as the
+                // out-struct triple as-is — the flag isfa_
+                // travels unchanged with the int/float slots; only
+                // an isfa_ flag qualifies, any other Dual form
+                // keeps the 4011 refusal below.
+                let Code::Str(flag) = &v.code else {
+                    return Err(Refusal::new(
+                        "4011",
+                        format!("cannot return {:?} as dual value", v.ty),
+                    ));
+                };
+                let Some(nm) = flag.strip_prefix("isfa_") else {
+                    return Err(Refusal::new(
+                        "4011",
+                        format!("cannot return {:?} as dual value", v.ty),
+                    ));
+                };
+                (
+                    flag.to_string(),
+                    Self::dual_int_name(nm),
+                    Self::dual_float_name(nm),
+                )
+            }
             _ => {
                 return Err(Refusal::new(
                     "4011",

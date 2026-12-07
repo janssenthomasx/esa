@@ -42,5 +42,24 @@ pub fn cases_late() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G44: var-var guard strings (=:= and <), nested param
+    // ordering, and Tri dual-arg forwarding. Scope per muse
+    // #37743 (re-vote: C cluster via A, param kind re-typing).
+    // All Rust baselines.
+    // Moved here from cases.rs in G45 (700-line cap).
+    for n in [
+        "list_guard_varvar_eq",
+        "list_guard_varvar_ord",
+        "list_nest_ord_atom_param",
+        "list_tri_dual_arg",
+    ] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

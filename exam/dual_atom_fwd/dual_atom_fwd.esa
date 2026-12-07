@@ -1,0 +1,16 @@
+-module(dual_atom_fwd).
+-export([main/0]).
+%% G45 pair 3: (Atom,Dual) — Dual forwards to kind-B param, both orders.
+g_a(X) when is_float(X) -> 1;
+g_a(X) when is_atom(X) -> 2.
+g_b(X) when is_float(X) -> 1;
+g_b(X) when is_atom(X) -> 2.
+h_a(X) -> g_a(X).
+h_b(X) -> g_b(X).
+main() ->
+    io:format("~p~n", [h_a(1.5)]),
+    io:format("~p~n", [h_a(foo)]),
+    io:format("~p~n", [h_a(bar)]),
+    io:format("~p~n", [h_b(foo)]),
+    io:format("~p~n", [h_b(1.5)]),
+    io:format("~p~n", [h_b(baz)]).

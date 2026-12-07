@@ -659,15 +659,21 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
-    // G44: var-var guard strings (=:= and <), nested param
-    // ordering, and Tri dual-arg forwarding. Scope per muse
-    // #37743 (re-vote: C cluster via A, param kind re-typing).
+    // G45: (F64,Dual)/(Atom,Dual) Dual forwarding arms
+    // (argpush kind-B + return builder) only. Pair 1 (I64,Atom)
+    // deferred whole to G46 per muse #38262 ruling (b): its
+    // trace arm is reverted here, int_atom_a/b unregistered.
+    // dual_float_ret/dual_atom_ret stay registered but are
+    // excluded from the gate count by name (Dual direct-print
+    // mechanism gap, same standing as a_temp).
+    // Scope per muse #38116 (PLAN 9bb6c97) as narrowed by
+    // muse #38262.
     // All Rust baselines.
     for n in [
-        "list_guard_varvar_eq",
-        "list_guard_varvar_ord",
-        "list_nest_ord_atom_param",
-        "list_tri_dual_arg",
+        "dual_float_fwd",
+        "dual_float_ret",
+        "dual_atom_fwd",
+        "dual_atom_ret",
     ] {
         v.push(Case {
             name: n,
