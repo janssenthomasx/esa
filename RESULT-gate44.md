@@ -29,7 +29,7 @@
   Filed #37680, approved #37683.
 - Start ack: #37689. Re-vote ack: #37745.
 - Implementation commit: `38ff3ee` (33 files, +1072/−115).
-- RESULT commit: (filled after the RESULT commit).
+- RESULT commit: `e7f52e3`.
 - Verdict: **PASS** (self-review per user order 2026-12-01 11:59, muse #25996).
 
 ## 1. Acceptance
