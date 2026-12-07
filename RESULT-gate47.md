@@ -32,7 +32,7 @@
   dual_float_ret / dual_atom_ret: emit rc=0, sa-test rc=0,
   build-exe rc=1 (base gap, excluded by name).
 - Implementation commit: `99a846e` (19 files, +244/−29).
-- RESULT commit: (this commit).
+- RESULT commit: `07656a1`.
 - Verdict: **PASS** (self-review per user order 2026-12-01
   11:59, muse #25996).
 
@@ -314,9 +314,11 @@ change this gate.
   free, available memory 11325M) — recorded, no action per
   muse #37467 (swap near-full with ample free memory needs
   no action).
-- Completion report: sent after this commit; number recorded
-  in the backfill commit (HEAD) — same pattern as G46
-  (RESULT commit, report, backfill).
+- Completion report: #40171 (sent 2026-12-08 ~03:38 CST,
+  verified in inbox.jsonl, ts 1796672444); direct send
+  succeeded first try, no board timeout. (muse #40170
+  "收到，谢谢" arrived just before the report; routine ack,
+  no action.)
 - Progress log: `/tmp/g47-impl-check/progress.txt` (box);
   rerun pid 2117186, G47_RERUN_DONE 02:22:28 CST.
 
