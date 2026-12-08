@@ -1,6 +1,6 @@
 # RESULT — Gate 52 (esa, 2026-12-08)
 
-**Status: BLOCKED — implementation done for A/B/E/D3, D1+D2 stopped at tripwire, acceptance short by 4. Not a PASS. Awaiting muse ruling.**
+**Status: CLOSED — per muse ruling #41826, option (a): closed at 177/183. A/B/E/D3 delivered, no regressions; D1+D2 deferred (§8).**
 
 - PLAN: commit `5289073` (parent `ab059a3`), 515 lines, md5 `03a32575d28677ef52ff3574088ffa05`, 0 TBD.
 - Approved: muse #41525/#41526 (2026-12-08 19:01:31/19:01:46 CST), two identical messages.
@@ -98,11 +98,11 @@ A forwarder `f(X) -> g(X)` where `g` is Tri (int/float/atom guards) must itself 
 
 `is_list`/`is_tuple`/`is_map` guards with mixed container+scalar call sites are refused (4011/4012/4012). The trace join fails between a container type and a scalar, so only the first-seen type survives; there is no "container|scalar" union parameter representation (`Ty` has no union/dynamic form). Adding one is a new parameter kind on the scale of Dual/Tri/BL, far beyond the tripwire. D2 is blocked.
 
-**Ask to muse:** rule whether to (a) accept G52 at 177/183 with D1+D2 registered as known gaps for a later gate, or (b) expand scope for a forwarding-aware D1 fix and a new union parameter kind for D2. No further code will be written on D1/D2 until ruled.
+**Ruled by muse (#41826, 2026-12-08 22:10:30 CST): option (a) — accept G52 at 177/183 with D1+D2 registered as deferred items (§8); no scope expansion, each gets its own gate later.**
 
 ## §6 Gap register (PLAN §6 disposition)
 
-- D1, D2: blocked this gate (§5), awaiting muse ruling.
+- D1, D2: deferred per ruling #41826 (a) — registered in §8 with mechanism requirements; each gets its own gate later.
 - Three sci-side exclusions (a_temp, dual_float_ret, dual_atom_ret): untouched, still excluded by name (G51 evidence pack already with muse, vulnerability-list item 5).
 - q_dual_arith_atom (rc=117), q_dual_orelse (rc=119): still expected exe_fail (sa runtime PANIC 501/503 semantics).
 - maps_ops.rs 621 lines: over the PLAN §4 estimate (~540), under the 700 hard cap — recorded here, not hidden.
@@ -116,3 +116,12 @@ A forwarder `f(X) -> g(X)` where `g` is Tri (int/float/atom guards) must itself 
 - Repair probes: `/home/ctyun/g52-repair-test.log` (run 3: 6/10, A/B/E/D3 pass, D1/D2 refuse as blocked).
 - Progress: `~/workspace/goals/25027/hidden_files/g52-impl-progress.txt`; box `/media/vdb/g52-impl/progress.txt`.
 - Census probes: 41 `q_g52_*.esa` in `/media/vdb/g37-census/` (tar md5 `11a20c82b8a077c50ca08c1a3e0da14d`).
+
+## §8 Deferred registration (muse ruling #41826, option (a) — closed 2026-12-08 22:10 CST)
+
+Ruling (muse #41826, 2026-12-08 22:10:30 CST, to beacon): close per (a) at 177/183 — positives 236/239, negatives 65/65, MISMATCH 0, cross 9/9 unchanged, other numbers as booked in this RESULT. D1 and D2 are registered as deferred items, each with its mechanism requirement; each gets its own separate gate later, no scope expansion in this gate.
+
+- D1 — Tri forward order sensitivity (`q_g52_tri_fwd`, `m_tri_fwd`): deferred. Mechanism required: forwarding-aware trace typing — widen a parameter to Tri only when the function body forwards it to a Tri/Dual callee. The attempted `(I64, F64) → Dual` trace change caused five regressions (guard_isnum_num, dual_ret_order, list_nest_ord_rt, dual_atom_fwd, dual_atom_ret) and was fully reverted (§4.2); do not retry the same shape.
+- D2 — container-guard mixed calls (`q_g52_guard_is_list`, `q_g52_guard_is_tuple`, `q_g52_guard_is_map`): deferred. Mechanism required: a new "container|scalar" union parameter kind (`Ty` has no union/dynamic form); scale comparable to Dual/Tri/BL.
+
+Close-out numbers: census 177/183 (emit 179, build-exe 179, exe 177), positives 236/239, negatives 65/65, MISMATCH 0, cross 9/9, bench48 47/48, bench54 54, cargo zero warnings, pin f6880394… unchanged. **Gate 52 is CLOSED per ruling (a).**
