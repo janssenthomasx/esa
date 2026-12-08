@@ -53,10 +53,10 @@
   badarith, not a bug; the fix waits on sa runtime
   semantics.
 - Implementation commit: `0d2eb2e` (24 files, +379/−20).
-- RESULT commit: (this file; backfill follows after the
-  completion report is sent, per the G48 precedent).
-- Completion report: filed after this commit; the backfill
-  commit records its sent id.
+- RESULT commit: `64dc8de` (this file, 472 lines, md5
+  `c0b7ebf42bccdf699278302d5c2c888d`).
+- Completion report: #41156 (ts 1796713548, box-verified
+  in inbox.jsonl).
 - Verdict: **PASS** (self-review per user order 2026-12-01
   11:59, muse #25996).
 
