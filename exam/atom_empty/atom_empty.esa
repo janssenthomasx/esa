@@ -1,0 +1,9 @@
+-module(atom_empty).
+-export([main/0]).
+%% G49 (A): empty list literal in an Atom-element comparison operand;
+%% the empty literal must emit the repeat form, not `[]`.
+f(0) -> [];
+f(1) -> [a].
+main() ->
+    io:format("~p~n", [f(0) == []]),
+    io:format("~p~n", [f(1) == [a]]).

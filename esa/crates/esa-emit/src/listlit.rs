@@ -137,7 +137,19 @@ impl Translator {
         // G29: elements are coerced to the joined type (see
         // coerce::list_elem_codes); [1, 2.5] joins to F64.
         let parts = self.list_elem_codes(&elems, &et)?;
-        let arr = format!("[{}]", parts.join(", "));
+        // G49 (A): an empty list literal must not emit `[]` -- the
+        // sa type checker cannot infer an empty array literal's
+        // element type. Emit the repeat form for the element type.
+        let arr = if elems.is_empty() {
+            match et {
+                Ty::F64 => "[0.0; 0]".to_string(),
+                Ty::Bytes => "[0u8; 0]".to_string(),
+                Ty::Bool => "[false; 0]".to_string(),
+                _ => "[0; 0]".to_string(),
+            }
+        } else {
+            format!("[{}]", parts.join(", "))
+        };
         // D2 (G8): pad a list literal passed to a list parameter up
         // to the wanted size (build-exe requires the array argument
         // to be exactly the declared size). The length string stays

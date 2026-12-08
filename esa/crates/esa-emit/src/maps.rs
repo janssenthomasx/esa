@@ -408,7 +408,7 @@ impl Translator {
                         .collect();
                     let n = items.len();
                     return Ok(Val::new(
-                        Code::Pair(format!("[{}]", parts.join(", ")), n.to_string()),
+                        Code::Pair(if items.is_empty() { "[0; 0]".to_string() } else { format!("[{}]", parts.join(", ")) }, n.to_string()),
                         Ty::List(Box::new(Ty::I64), n),
                         Some(sv.clone()),
                     ));

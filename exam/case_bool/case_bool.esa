@@ -1,0 +1,12 @@
+-module(case_bool).
+-export([main/0]).
+%% G49 (C): boolean case dispatch; the false branch must be reachable
+%% (guards x==1 / x==2, not both ==1).
+h(X) ->
+    case X of
+        true -> 1;
+        false -> 2
+    end.
+main() ->
+    io:format("~p~n", [h(true)]),
+    io:format("~p~n", [h(false)]).

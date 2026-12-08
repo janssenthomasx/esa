@@ -517,7 +517,17 @@ impl Translator {
                 Node::Int(n) => conds.push(format!("{} == {}", nm, n)),
                 Node::Float(f) => conds.push(format!("{} == {}", nm, float_lit(*f))),
                 Node::Atom(a) => {
-                    let code = self.input_atom_code_pub(info, a);
+                    // G49 (C): a boolean pattern takes the GLOBAL
+                    // code -- true/false never enter the input-atom
+                    // table (layout.rs pattern_atoms excludes them),
+                    // so the input code falls back to other_atom_code
+                    // (1) for both; the call site encodes booleans
+                    // with the global code (true=1, false=2).
+                    let code = if a == "true" || a == "false" {
+                        self.atom_code_global(a)
+                    } else {
+                        self.input_atom_code_pub(info, a)
+                    };
                     conds.push(format!("{} == {}", nm, code));
                 }
                 // G11 Item 2: a list pattern checks the length and

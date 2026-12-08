@@ -1,0 +1,9 @@
+-module(bool_disp).
+-export([main/0]).
+%% G49 (C): boolean function-clause dispatch; the false clause must be
+%% reachable (guards p0==1 / p0==2, not both ==1).
+g(true) -> 1;
+g(false) -> 2.
+main() ->
+    io:format("~p~n", [g(true)]),
+    io:format("~p~n", [g(false)]).

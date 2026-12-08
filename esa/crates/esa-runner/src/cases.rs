@@ -674,6 +674,18 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G49 (muse #40810, PLAN e7cc99b): empty-list repeat form (A),
+    // maps:get empty-string value (B), boolean dispatch (C). Rust baselines.
+    for n in ["f64_empty", "atom_empty", "i64_empty",
+              "map_get_empty", "bool_disp", "case_bool"] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v.extend(crate::cases_late::cases_late());
     v
 }

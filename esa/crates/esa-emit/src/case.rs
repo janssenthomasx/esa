@@ -202,7 +202,12 @@ impl Translator {
                 // `case R of boom` compare a global-coded slot
                 // against the input table's code (or its
                 // other_atom_code fallback) and never match.
-                let code = if scr.ty == Ty::I64 {
+                // G49 (C): a boolean pattern takes the GLOBAL
+                // code even for an Atom scrutinee -- true/false never
+                // enter the input-atom table, so the input code falls
+                // back to other_atom_code (1) for both; the value
+                // arrives global-coded (true=1, false=2).
+                let code = if scr.ty == Ty::I64 || a == "true" || a == "false" {
                     self.atom_code_global(a)
                 } else {
                     self.input_atom_code_pub(info, a)

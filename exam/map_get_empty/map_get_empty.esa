@@ -1,0 +1,7 @@
+-module(map_get_empty).
+-export([main/0]).
+%% G49 (B): maps:get on an empty-string value; the fetched value must
+%% render as the repeat form, not `[]`.
+main() ->
+    io:format("~p~n", [#{a => ""}]),
+    io:format("~p~n", [maps:get(a, #{a => ""}) == ""]).
