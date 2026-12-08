@@ -1,8 +1,6 @@
 //! esa-emit: the Translator (Erlang AST -> SLA text).
 //! Mirrors Python Translator in translator/erl2sla.py.
-use esa_ast::{
-    Code, Field, FnInfo, FnKey, Module, Node, Refusal, Ty,
-};
+use esa_ast::{ Code, Field, FnInfo, FnKey, Module, Node, Refusal, Ty };
 use crate::link_params::LinkParam;
 use esa_eval::eval::run_main_trace;
 use esa_eval::eval::TraceEntry;
@@ -35,6 +33,7 @@ pub mod coerce;
 pub mod cons;
 pub mod expr;
 pub mod expr_call;
+pub mod expr_binop;
 pub mod fnlower;
 pub mod forms;
 pub mod guard_str;
