@@ -25,6 +25,8 @@
   diagnosis showed the real emission site is expr.rs too
   (see §4 — recorded, not hidden).
 - Implementation commit: `b201fbe` (2 files, +30/−1).
+- RESULT commit: `ce74929`.
+- Completion report: #40758 (sent id 40758, ts 1796696100, inbox.jsonl verified).
 - Verdict: **PASS** (self-review per user order 2026-12-01
   11:59, muse #25996).
 
