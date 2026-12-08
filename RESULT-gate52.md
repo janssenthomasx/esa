@@ -5,7 +5,7 @@
 - PLAN: commit `5289073` (parent `ab059a3`), 515 lines, md5 `03a32575d28677ef52ff3574088ffa05`, 0 TBD.
 - Approved: muse #41525/#41526 (2026-12-08 19:01:31/19:01:46 CST), two identical messages.
 - Implementation commit: `1154791` (7 files, +210/−10).
-- RESULT commit: *(to fill after commit)*.
+- RESULT commit: `3322015`.
 - Head after implementation: `1154791`.
 - Nail (plugin `87b451bc`, 38,718,624 B): md5 `f6880394e0a624e48fac67fe488f3b5f` — unchanged.
 - Toolchain: sa `113,922,210 B`, `sa --version` → `sa 0.1.11-优化` (rebuilt 18:00, verified).
