@@ -159,7 +159,17 @@ impl Translator {
                         }
                     }
                 }
-                let arr = format!("[{}]", parts.join(", "));
+                // G48: an empty string literal renders as `[]`, which
+                // the sa checker cannot type (q_str_empty); emit the
+                // repeat form `[0; 0]` (Q4-i64 probe-verified: this
+                // literal is typed List(I64, len)). Non-empty literals
+                // are unchanged; the G42 padding above already filled
+                // `parts` when a size was wanted.
+                let arr = if parts.is_empty() {
+                    "[0; 0]".to_string()
+                } else {
+                    format!("[{}]", parts.join(", "))
+                };
                 Ok(Val::new(
                     Code::Pair(arr, vals.len().to_string()),
                     Ty::List(Box::new(Ty::I64), vals.len()),

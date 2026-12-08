@@ -64,6 +64,19 @@ impl Translator {
                         Ty::List(e, _) => (**e).clone(),
                         _ => unreachable!(),
                     };
+                    // Empty list literal of size 0: the sa checker cannot
+                    // infer the element type of `[]`, so emit the repeat
+                    // form for the element types the G48 probes verified
+                    // (Q3 `[0u8; 0]`, Q4-i64 `[0; 0]`). F64 and other
+                    // element types keep `[]` (unverified, no live case).
+                    if items.is_empty() && *n == 0 {
+                        if et == Ty::Bytes {
+                            return Ok("[0u8; 0]".to_string());
+                        }
+                        if et == Ty::I64 {
+                            return Ok("[0; 0]".to_string());
+                        }
+                    }
                     let mut rendered: Vec<String> = items
                         .iter()
                         .map(|x| self.sla_literal(x, &et))
@@ -80,6 +93,12 @@ impl Translator {
                 }
             }
             Value::Bytes(bs) => {
+                // Empty bytes literal (`""`): the sa checker cannot infer
+                // the element type of `[]`, so emit the repeat form
+                // `[0u8; 0]` (G48 q_str_empty; Q3 probe-verified).
+                if bs.is_empty() {
+                    return Ok("[0u8; 0]".to_string());
+                }
                 let rendered: Vec<String> = bs.iter().map(|b| b.to_string()).collect();
                 Ok(format!("[{}]", rendered.join(", ")))
             }
