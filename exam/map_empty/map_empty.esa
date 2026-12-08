@@ -1,0 +1,7 @@
+-module(map_empty).
+-export([main/0]).
+%% G50 (A): empty map literal `#{}` must emit the repeat form, not `vals: []`.
+main() ->
+    M = #{},
+    io:format("~p~n", [M]),
+    io:format("~p~n", [maps:size(M) == 0]).

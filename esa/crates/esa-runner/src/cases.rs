@@ -659,13 +659,10 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
-    // G47: (Dual,I64) ret-side scheme latch (A, ret-join arm),
-    // Tri==F64 cast fix (B), Dual direct print D1+D2 (C).
-    // Scope per muse #39524 (PLAN eedd358). All Rust baselines.
-    for n in [
-        "di_ret",
-        "di_ret2",
-    ] {
+    // G49 (muse #40810, PLAN e7cc99b): empty-list repeat form (A),
+    // maps:get empty-string value (B), boolean dispatch (C). Rust baselines.
+    for n in ["f64_empty", "atom_empty", "i64_empty",
+              "map_get_empty", "bool_disp", "case_bool"] {
         v.push(Case {
             name: n,
             src: format!("{}/exam/{}/{}.esa", REPO, n, n),
@@ -674,10 +671,10 @@ pub fn cases() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
-    // G49 (muse #40810, PLAN e7cc99b): empty-list repeat form (A),
-    // maps:get empty-string value (B), boolean dispatch (C). Rust baselines.
-    for n in ["f64_empty", "atom_empty", "i64_empty",
-              "map_get_empty", "bool_disp", "case_bool"] {
+    // G50 (muse #40998, PLAN 6ec8b7c): empty map (A), print `{}` literals
+    // (A2), record field comparison (B). Rust baselines.
+    for n in ["map_empty", "map_empty_put", "print_fmt_braces",
+              "print_s_braces", "rec_str_cmp", "rec_list_cmp"] {
         v.push(Case {
             name: n,
             src: format!("{}/exam/{}/{}.esa", REPO, n, n),

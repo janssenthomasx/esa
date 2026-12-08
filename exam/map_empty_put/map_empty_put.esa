@@ -1,0 +1,7 @@
+-module(map_empty_put).
+-export([main/0]).
+%% G50 (A): maps:put into an empty map literal.
+main() ->
+    M2 = maps:put(a, 1, #{}),
+    io:format("~p~n", [maps:get(a, M2) == 1]),
+    io:format("~p~n", [maps:size(M2) == 1]).

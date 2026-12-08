@@ -72,6 +72,68 @@ impl Translator {
         c
     }
 
+    /// G50 (B): rewrite a static char-list operand to Bytes when the
+    /// other side is a record string-field access (element/2 into a
+    /// Rec_* struct). The field is stored as Bytes (lower_record_field)
+    /// but semantically IS the char list, so `P#person.name == "Ann"`
+    /// must compare contents, not fold by term order (Bytes vs List is
+    /// never equal there — @test came out literal `false` while the
+    /// static value is true). The rewrite lets the bytes_eq path apply.
+    /// A BinStr record field is also Bytes-stored and compares by
+    /// content too (edge shape, no probe; see RESULT §4). Non-Rec
+    /// tuples, dynamic lists and non-printable lists fall through.
+    pub(crate) fn record_field_bytes_operand(
+        &mut self,
+        node: &Node,
+        field: &Val,
+        other: &mut Val,
+        env: &VEnv,
+        w: &mut Writer,
+    ) -> Result<(), Refusal> {
+        if field.ty != Ty::Bytes {
+            return Ok(());
+        }
+        let tuple_node = match node {
+            Node::Call { module, name, args, .. }
+                if name == "element" && args.len() == 2
+                    && (module.is_none() || module.as_deref() == Some("erlang")) =>
+            {
+                &args[1]
+            }
+            _ => return Ok(()),
+        };
+        let is_rec = if self.record_tuple_def(tuple_node).is_some() {
+            true
+        } else if let Node::Var(vname) = tuple_node {
+            matches!(
+                env.get(vname).map(|v| &v.ty),
+                Some(Ty::Struct(s)) if s.starts_with("Rec_")
+            )
+        } else {
+            false
+        };
+        if !is_rec {
+            return Ok(());
+        }
+        if let Some(Value::List(items)) = &other.statik {
+            if items.iter().all(|x| {
+                matches!(x, Value::Int(n) if (32..=126).contains(n))
+            }) {
+                let bytes: Vec<u8> = items
+                    .iter()
+                    .map(|x| if let Value::Int(n) = x { *n as u8 } else { 0 })
+                    .collect();
+                let t = self.bytes_from_static(&Value::List(items.clone()), w)?;
+                *other = Val::new(
+                    Code::Str(t),
+                    Ty::Bytes,
+                    Some(Value::Bytes(bytes)),
+                );
+            }
+        }
+        Ok(())
+    }
+
     pub fn lower_expr(
         &mut self,
         node: &Node,
@@ -407,6 +469,11 @@ impl Translator {
                     r = Val::new(Code::Str(t), Ty::Bytes, Some(Value::Bytes(bs)));
                 }
             }
+            // G50 (B): record string field vs char-list literal —
+            // compare contents, not term order (see
+            // record_field_bytes_operand).
+            self.record_field_bytes_operand(l_node, &l, &mut r, env, w)?;
+            self.record_field_bytes_operand(r_node, &r, &mut l, env, w)?;
             let lt = l.ty.clone();
             let rt = r.ty.clone();
             // G19 (Item 6): Bytes equality goes through bytes_eq (a

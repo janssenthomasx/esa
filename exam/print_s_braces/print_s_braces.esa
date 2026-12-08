@@ -1,0 +1,5 @@
+-module(print_s_braces).
+-export([main/0]).
+%% G50 (A2): a `~s` string containing `{}` must print literally.
+main() ->
+    io:format("~s~n", ["a{}b"]).

@@ -1,0 +1,8 @@
+-module(rec_list_cmp).
+-export([main/0]).
+-record(r, {fs}).
+%% G50 (B): record list-field == [] compares by content.
+main() ->
+    R = #r{fs = []},
+    io:format("~p~n", [R#r.fs == []]),
+    io:format("~p~n", [R#r.fs == [1.0]]).

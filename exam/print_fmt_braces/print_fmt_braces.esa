@@ -1,0 +1,5 @@
+-module(print_fmt_braces).
+-export([main/0]).
+%% G50 (A2): a format literal containing `{}` must print literally, not be eaten by println.
+main() ->
+    io:format("x{}y~n", []).

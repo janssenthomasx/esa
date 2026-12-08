@@ -272,8 +272,19 @@ impl Translator {
                 ));
             }
             match c {
-                '{' => out_fmt.push("{".to_string()),
-                '}' => out_fmt.push("}".to_string()),
+                // G50 (A2): a literal `{`/`}` in the format string must
+                // not reach sa println as text: `{}` would be read as
+                // a placeholder and swallow following text. Route each
+                // brace through a `{}` placeholder with the brace as
+                // a string argument (prints the brace itself).
+                '{' => {
+                    out_fmt.push("{}".to_string());
+                    out_codes.push("\"{\"".to_string());
+                }
+                '}' => {
+                    out_fmt.push("{}".to_string());
+                    out_codes.push("\"}\"".to_string());
+                }
                 '\\' => out_fmt.push("\\\\".to_string()),
                 '"' => out_fmt.push("\\\"".to_string()),
                 _ => out_fmt.push(c.to_string()),
@@ -325,7 +336,7 @@ impl Translator {
                             })
                             .collect();
                         let esc = s.replace('\\', "\\\\").replace('"', "\\\"");
-                        return Ok((esc, Vec::new()));
+                        return Ok(self.route_static_frag(esc, Vec::new()));
                     }
                     return Err(Refusal::new(
                         "4012",
@@ -336,7 +347,7 @@ impl Translator {
                     if bs.iter().all(|b| (32..=126).contains(b)) {
                         let s = String::from_utf8_lossy(bs).into_owned();
                         let esc = s.replace('\\', "\\\\").replace('"', "\\\"");
-                        return Ok((esc, Vec::new()));
+                        return Ok(self.route_static_frag(esc, Vec::new()));
                     }
                     return Err(Refusal::new(
                         "4012",

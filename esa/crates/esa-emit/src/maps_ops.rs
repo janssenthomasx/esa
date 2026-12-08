@@ -85,9 +85,17 @@ impl Translator {
             // integer values — the neutral pair). maps:size is 0.
             // A later maps:put must match this pair type (atom key,
             // integer value) or it refuses 4012, as with any map.
+            // G50 (A): the empty array literal `vals: []` is rejected
+            // by sa's type checker ("Cannot infer empty array literal
+            // type"), so emit the zero-length repeat form with a
+            // struct-value literal instead (a bare type name is not
+            // a value: `[MapPair_I64_I64; 0]` fails UndefinedVariable).
             let pair_name = self.map_pair_struct(&Ty::I64, &Ty::I64)?;
             let mapout = self.map_out_struct(&pair_name, 0)?;
-            let code = format!("{} {{ vals: [], n: 0 }}", mapout);
+            let code = format!(
+                "{} {{ vals: [{} {{ k: 0, v: 0}}; 0], n: 0 }}",
+                mapout, pair_name
+            );
             return Ok(Val::new(
                 Code::Str(code),
                 Ty::Struct(mapout),

@@ -37,7 +37,7 @@ impl Translator {
                     })
                     .collect();
                 s = s.replace('\\', "\\\\").replace('"', "\\\"");
-                return Ok((format!("\\\"{}\\\"", s), Vec::new()));
+                return Ok(self.route_static_frag(format!("\\\"{}\\\"", s), Vec::new()));
             }
         }
         let atoms = info.atom_codes.clone();
@@ -49,6 +49,28 @@ impl Translator {
             ));
         }
         self.render_static(&v, static_v.as_ref().unwrap(), node, env, w, info)
+    }
+
+    /// G50 (A2): route a fully-static fragment containing a literal
+    /// `{}` through a `{}` placeholder with the fragment as a string
+    /// argument. sa println splits the format string on `{}` and
+    /// drops segments without a matching argument, so a literal `{}`
+    /// sequence in folded text would be eaten (and swallow following
+    /// text). The fragment is already escaped for a .sla string
+    /// literal, so it is wrapped in quotes as-is. Only call on
+    /// fragments with no dynamic `{}` placeholders (codes empty);
+    /// dynamic placeholders pass through untouched, and a routed
+    /// fragment keeps the invariant (one `{}` per code) for parents.
+    pub(crate) fn route_static_frag(
+        &self,
+        frag: String,
+        codes: Vec<String>,
+    ) -> (String, Vec<String>) {
+        if codes.is_empty() && frag.contains("{}") {
+            ("{}".to_string(), vec![format!("\"{}\"", frag)])
+        } else {
+            (frag, codes)
+        }
     }
 
     pub(crate) fn render_static(
@@ -64,7 +86,8 @@ impl Translator {
         // #{K => V, ...} from its static pair list, never as the
         // underlying assoc-list.
         if self.is_map_out_ty(&v.ty) {
-            return self.render_map_value(v, static_v, node, env, w, info);
+            let (frag, codes) = self.render_map_value(v, static_v, node, env, w, info)?;
+            return Ok(self.route_static_frag(frag, codes));
         }
         match static_v {
             // G46: a Tri return triple prints by projection — the
@@ -139,6 +162,7 @@ impl Translator {
                         w,
                         info,
                     )?;
+                    let (f, c) = self.route_static_frag(f, c);
                     return Ok((format!("{{ok,{}}}", f), c));
                 }
                 if items[0] == Value::Atom("error".to_string()) {
@@ -154,6 +178,7 @@ impl Translator {
                         w,
                         info,
                     )?;
+                    let (f, c) = self.route_static_frag(f, c);
                     return Ok((format!("{{error,{}}}", f), c));
                 }
                 return Err(Refusal::new(
@@ -174,6 +199,7 @@ impl Translator {
                     w,
                     info,
                 )?;
+                let (f, c) = self.route_static_frag(f, c);
                 let tag_atom = match &items[0] {
                     Value::Atom(a) => a.clone(),
                     _ => "?".to_string(),
@@ -193,6 +219,7 @@ impl Translator {
                     Some(it.clone()),
                 );
                 let (f, c) = self.render_static(&fv, it, node, env, w, info)?;
+                let (f, c) = self.route_static_frag(f, c);
                 parts.push(f);
                 codes.extend(c);
             }
@@ -213,7 +240,7 @@ impl Translator {
                 w.w(&format!("let {} = {};", tmp, code));
             }
         }
-        Ok((txt, Vec::new()))
+        Ok(self.route_static_frag(txt, Vec::new()))
     }
 
     pub(crate) fn render_list_static(
@@ -242,7 +269,7 @@ impl Translator {
                 })
                 .collect();
             s = s.replace('\\', "\\\\").replace('"', "\\\"");
-            return Ok((format!("\\\"{}\\\"", s), Vec::new()));
+            return Ok(self.route_static_frag(format!("\\\"{}\\\"", s), Vec::new()));
         }
         let arr: String = if matches!(v.ty, Ty::Struct(_)) {
             let code = v.code.as_str().to_string();
@@ -277,7 +304,9 @@ impl Translator {
                 let f = render_erlang(it)?
                     .replace('\\', "\\\\")
                     .replace('"', "\\\"");
+                let (f, c) = self.route_static_frag(f, Vec::new());
                 parts.push(f);
+                codes.extend(c);
                 continue;
             }
             let ev = Val::new(
@@ -286,6 +315,7 @@ impl Translator {
                 Some(it.clone()),
             );
             let (f, c) = self.render_static(&ev, it, node, env, w, info)?;
+            let (f, c) = self.route_static_frag(f, c);
             parts.push(f);
             codes.extend(c);
         }

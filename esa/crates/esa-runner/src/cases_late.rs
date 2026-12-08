@@ -110,5 +110,21 @@ pub fn cases_late() -> Vec<Case> {
             baseline: Baseline::Rust,
         });
     }
+    // G47: (Dual,I64) ret-side scheme latch (A, ret-join arm),
+    // Tri==F64 cast fix (B), Dual direct print D1+D2 (C).
+    // Scope per muse #39524 (PLAN eedd358). All Rust baselines.
+    // Moved here from cases.rs in G50 (700-line cap).
+    for n in [
+        "di_ret",
+        "di_ret2",
+    ] {
+        v.push(Case {
+            name: n,
+            src: format!("{}/exam/{}/{}.esa", REPO, n, n),
+            golden: format!("{}/exam/{}/golden.txt", REPO, n),
+            gen_dir: format!("{}/exam/{}/gen", REPO, n),
+            baseline: Baseline::Rust,
+        });
+    }
     v
 }

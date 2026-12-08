@@ -1,0 +1,8 @@
+-module(rec_str_cmp).
+-export([main/0]).
+-record(person, {name = "Ann", age = 0}).
+%% G50 (B): record string-field == char-list literal compares by content.
+main() ->
+    P = #person{},
+    io:format("~p~n", [P#person.name == "Ann"]),
+    io:format("~p~n", [P#person.name == "Bob"]).
