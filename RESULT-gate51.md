@@ -28,8 +28,10 @@
   items layered only (the trio, all sci side, no fix in
   scope). No new cases, no new census probes.
 - Implementation commit: `95d1a90` (3 files, +335/−325).
-- RESULT commit: (this file; recorded in backfill).
-- Completion report: (sent id recorded in backfill).
+- RESULT commit: `e402950` (this file, 437 lines, md5
+  `cb38362ae0066b4e9b63df73a6d44561`).
+- Completion report: #41370 (ts 1796722419, box-verified
+  in inbox.jsonl).
 - Verdict: **PASS** (self-review per user order 2026-12-01
   11:59, muse #25996).
 
