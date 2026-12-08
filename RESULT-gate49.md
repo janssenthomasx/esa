@@ -30,10 +30,9 @@
   while call sites encode booleans with the global code
   (true=1, false=2).
 - Implementation commit: `f596d4d` (23 files, +481/−4).
-- RESULT commit: (this file; backfill follows after the
-  completion report is sent, per the G48 precedent).
-- Completion report: filed after this commit; the backfill
-  commit records its sent id.
+- RESULT commit: `d18a014`.
+- Completion report: #40943 (sent id 40943, ts 1796704817,
+  inbox.jsonl verified).
 - Verdict: **PASS** (self-review per user order 2026-12-01
   11:59, muse #25996).
 
