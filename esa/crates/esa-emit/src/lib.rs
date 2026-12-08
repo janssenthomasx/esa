@@ -484,12 +484,13 @@ impl Translator {
             }
             if self.fn_info(key).is_int_param(j).is_some() {
                 // G24: a dual param occupies its position with a
-                // Dual placeholder — the old `continue` skipped the
-                // push, so param_types indices after a dual param
-                // shifted and scalar_clause_env read the wrong type
-                // (q_bisect_mis: length/1 on non-list).
-                self.fn_info_mut(key).param_types.push(Ty::Dual);
-                continue; // dual, handled in sla_params
+                // Dual placeholder (the old `continue` skipped the
+                // push, shifting later param_types indices).
+                // G52 (D3): a trace-Tri (atom call sites) widens
+                // guard-Dual to Tri — the atom sites hit the
+                // catch-all, so the param takes all three forms.
+                self.fn_info_mut(key).param_types.push(if tr_args.get(j) == Some(&Ty::Tri) { Ty::Tri } else { Ty::Dual });
+                continue; // dual/tri, handled in sla_params
             }
             let t = if pid_params.contains(&j) {
                 Ty::I64

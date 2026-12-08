@@ -384,7 +384,15 @@ impl Translator {
                 parts.push(f);
                 codes.extend(c);
             }
-            return Ok((format!("{{{}}}", parts.join(",")), codes));
+            // G52 (A1): an empty tuple renders as the bare fragment
+            // `{}` with no code; sa println reads `{}` as a
+            // placeholder and drops it, so `~p` on `{}` printed an
+            // empty line (silent miscompile). Route the fragment so
+            // a literal `{}` travels as a string argument (the same
+            // helper G50 A2 added for folded text); the invariant
+            // (one `{}` per code) is preserved for non-empty tuples
+            // because each part already satisfies it.
+            return Ok(self.route_static_frag(format!("{{{}}}", parts.join(",")), codes));
         }
         if let Node::List { tail: None, .. } = node {
             return self.render_list_value(node, env, w, info, eval_env);

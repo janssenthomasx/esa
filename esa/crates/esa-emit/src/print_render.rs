@@ -5,7 +5,7 @@
 //! print arm in render_list_static also accepts HeteroList values
 //! (flat i64 array, same layout as uniform lists).
 use crate::expr::VEnv;
-use crate::{Translator, Writer};
+use crate::{is_simple_path, Translator, Writer};
 use esa_ast::value::{render_erlang, Env};
 use esa_ast::{Code, Node, Refusal, Ty, Val, Value};
 
@@ -329,6 +329,37 @@ impl Translator {
         _env: &mut VEnv,
         w: &mut Writer,
     ) -> Result<(String, Vec<String>), Refusal> {
+        // G52 (A2/A3): render Bytes from the static value except
+        // for a struct field access, which keeps the old bytes_get
+        // form below. A binary literal lowers to Code::Slice, and
+        // as_str() on it panics (A2 — a compiler crash, not the
+        // registered 4013); a BL-returned Bytes (a call result such
+        // as `f(t2)`, or a plain variable) printed only its first
+        // byte via bytes_get (A3 — 97 instead of `<<"a">>`).
+        // render_erlang gives the BEAM spelling (`<<"abc">>` for
+        // printable bytes, `<<97,98,99>>` otherwise); the fragment
+        // is escaped for the .sla string literal and routed like
+        // other static fragments (a `{}` inside the bytes travels
+        // as an argument). A field access (a simple path containing
+        // `.`, e.g. `t13.f2`) keeps the old bytes_get form: c_bits
+        // pins it (the G4 gap golden expects the payload as
+        // 104,101,108,108,111, and its .sla must stay byte-identical
+        // to the Python baseline), and a struct field is part of a
+        // larger value, not a standalone Bytes. Reached only with a
+        // known static Bytes value (the dynamic path refuses 4013
+        // in render_print_arg), so the static rendering is always
+        // the true value.
+        let use_static = match &v.code {
+            Code::Slice(..) => true,
+            Code::Pair(..) => true,
+            Code::Str(s) => !is_simple_path(s) || !s.contains('.'),
+        };
+        if use_static {
+            let txt = render_erlang(static_v)?
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"");
+            return Ok(self.route_static_frag(txt, Vec::new()));
+        }
         let bs = match static_v {
             Value::Bytes(bs) => bs,
             _ => unreachable!(),

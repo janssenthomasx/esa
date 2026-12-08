@@ -222,6 +222,39 @@ impl Translator {
             crate::Code::Str(s) => (s.clone(), None),
             _ => return Err(refusal()),
         };
+        // G52 (B): an empty list renders as a repeat form (`[0; 0]`,
+        // `[0.0; 0]`, ...), not as a literal with elements. Splitting
+        // `[0; 0]` on top-level commas yields the single fake element
+        // `0; 0`, which coerces to `(0; 0 as f64)` — a bogus
+        // 1-element array that sa-test rejects (`[[1.0], []]`).
+        // The Pair length string is the true length, so `0` means
+        // the list is empty: re-emit for the target element type
+        // (the same zero arms as listlit.rs G49) instead of
+        // splitting. The rendered array is sized to the TARGET
+        // capacity nb: the outer array's elements must share one
+        // array type, so an empty inner list coerced to List(F64,1)
+        // renders as `[0.0]` (explicit pad, the D2 precedent —
+        // length string stays "0", the true length), not `[0.0; 0]`
+        // (which is [f64;0], a different type from the sibling
+        // [f64;1] — sa rejects the outer array as heterogeneous).
+        // Only a zero-capacity target keeps the repeat form (bare
+        // `[]` is untypable in sa). The static value is preserved
+        // (an empty list).
+        if len_s.as_deref() == Some("0") {
+            let zero = match eb {
+                Ty::F64 => "0.0",
+                Ty::Bytes => "0u8",
+                Ty::Bool => "false",
+                _ => "0",
+            };
+            let rep = if nb == 0 {
+                format!("[{}; 0]", zero)
+            } else {
+                format!("[{}]", vec![zero; nb].join(", "))
+            };
+            let code = crate::Code::Pair(rep, "0".to_string());
+            return Ok(Val::new(code, to_type.clone(), val.statik.clone()));
+        }
         let inner = match strip_array_literal(&arr) {
             Some(s) => s,
             None => return Err(refusal()),

@@ -67,13 +67,26 @@ impl Translator {
                     // Empty list literal of size 0: the sa checker cannot
                     // infer the element type of `[]`, so emit the repeat
                     // form for the element types the G48 probes verified
-                    // (Q3 `[0u8; 0]`, Q4-i64 `[0; 0]`). F64 and other
-                    // element types keep `[]` (unverified, no live case).
+                    // (Q3 `[0u8; 0]`, Q4-i64 `[0; 0]`). G52 (B): F64,
+                    // Bool and Atom join them (the same arms as
+                    // listlit.rs G49; an Atom renders as an i64 code,
+                    // so `[0; 0]` is its repeat form) — a static empty
+                    // F64 list rendered through here used to emit bare
+                    // `[]`, which the sa checker rejects.
                     if items.is_empty() && *n == 0 {
                         if et == Ty::Bytes {
                             return Ok("[0u8; 0]".to_string());
                         }
                         if et == Ty::I64 {
+                            return Ok("[0; 0]".to_string());
+                        }
+                        if et == Ty::F64 {
+                            return Ok("[0.0; 0]".to_string());
+                        }
+                        if et == Ty::Bool {
+                            return Ok("[false; 0]".to_string());
+                        }
+                        if et == Ty::Atom {
                             return Ok("[0; 0]".to_string());
                         }
                     }

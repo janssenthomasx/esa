@@ -512,4 +512,110 @@ impl Translator {
         ))
     }
 
+    /// G52 (E): `==` / `/=` / `=:=` / `=/=` on two maps. A MapOut
+    /// struct has no `==` form in .sla — emitting struct `==` makes
+    /// sa-test fail with TypeMismatch (m_map_cmp: the @test replay
+    /// asserts the struct comparison). Compare field-wise instead:
+    /// the counts, then each live pair's key and value (pairs are
+    /// stored sorted by key, so element-wise comparison decides
+    /// equality). Key/value comparison reuses list_elem_cmp (scalar
+    /// coerce, atom codes, bytes_eq). Ordering operators refuse
+    /// 4012 (no map ordering in this subset). A map against a
+    /// non-map is folded by Erlang term order (never equal).
+    pub(crate) fn lower_map_comparison(
+        &mut self,
+        op: &str,
+        l: &Val,
+        r: &Val,
+        w: &mut Writer,
+    ) -> Result<Val, Refusal> {
+        let is_eq = matches!(op, "==" | "=:=" | "=:= " | "=:");
+        let is_ne = matches!(op, "/=" | "=/=");
+        if !is_eq && !is_ne {
+            return Err(Refusal::new(
+                "4012",
+                "map ordering comparison not supported".to_string(),
+            ));
+        }
+        // Mixed map/non-map: never equal (Erlang term order).
+        if !self.is_map_out_ty(&l.ty) || !self.is_map_out_ty(&r.ty) {
+            let c = if is_eq { "false" } else { "true" };
+            return Ok(Val::new(Code::Str(c.to_string()), Ty::Bool, None));
+        }
+        let (lkty, lvty) = self.map_pair_tys(&l.ty)?;
+        let (rkty, rvty) = self.map_pair_tys(&r.ty)?;
+        let lm = self.materialize(l.code.as_str(), w);
+        let rm = self.materialize(r.code.as_str(), w);
+        let res = self.tmp();
+        w.w(&format!("let {} = (({}.n) == ({}.n));", res, lm, rm));
+        let idx = self.tmp();
+        w.w(&format!("let {} = 0;", idx));
+        w.open(&format!("while {} && {} < {}.n", res, idx, lm));
+        let kcmp = self.list_elem_cmp(
+            &lkty,
+            &rkty,
+            &format!("{}.vals[{}].k", lm, idx),
+            &format!("{}.vals[{}].k", rm, idx),
+        )?;
+        let vcmp = self.list_elem_cmp(
+            &lvty,
+            &rvty,
+            &format!("{}.vals[{}].v", lm, idx),
+            &format!("{}.vals[{}].v", rm, idx),
+        )?;
+        w.w(&format!("{} = ({} && {});", res, kcmp, vcmp));
+        w.w(&format!("{} = {} + 1;", idx, idx));
+        w.close_nosemi();
+        let code = if is_ne {
+            format!("(!{})", res)
+        } else {
+            res
+        };
+        Ok(Val::new(Code::Str(code), Ty::Bool, None))
+    }
+
+    /// Key/value types of a MapOut struct's pair struct, read from
+    /// the struct registry (vals field -> pair struct -> k/v fields).
+    fn map_pair_tys(&self, ty: &Ty) -> Result<(Ty, Ty), Refusal> {
+        let name = match ty {
+            Ty::Struct(s) => s.clone(),
+            _ => {
+                return Err(Refusal::new(
+                    "4012",
+                    "map value without MapOut struct".to_string(),
+                ))
+            }
+        };
+        let fields = self.struct_fields(&name)?;
+        let pair_name = fields
+            .iter()
+            .find(|(n, _)| n == "vals")
+            .and_then(|(_, t)| match t {
+                Ty::List(e, _) => match &**e {
+                    Ty::Struct(p) => Some(p.clone()),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .ok_or_else(|| {
+                Refusal::new("4012", "map struct without vals field".to_string())
+            })?;
+        let pair_fields = self.struct_fields(&pair_name)?;
+        let kty = pair_fields
+            .iter()
+            .find(|(n, _)| n == "k")
+            .map(|(_, t)| t.clone())
+            .ok_or_else(|| {
+                Refusal::new("4012", "map pair without k field".to_string())
+            })?;
+        let vty = pair_fields
+            .iter()
+            .find(|(n, _)| n == "v")
+            .map(|(_, t)| t.clone())
+            .ok_or_else(|| {
+                Refusal::new("4012", "map pair without v field".to_string())
+            })?;
+        Ok((kty, vty))
+    }
+
 }

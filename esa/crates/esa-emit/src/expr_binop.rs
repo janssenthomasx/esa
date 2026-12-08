@@ -171,6 +171,14 @@ impl Translator {
                     "comparison on tri value not supported".to_string(),
                 ));
             }
+            // G52 (E): map equality — a MapOut struct has no `==`
+            // form in .sla (struct `==` fails sa-test with
+            // TypeMismatch); compare field-wise instead (see
+            // maps_ops::lower_map_comparison). A map against a
+            // non-map is never equal (Erlang term order).
+            if self.is_map_out_ty(&lt) || self.is_map_out_ty(&rt) {
+                return self.lower_map_comparison(op, &l, &r, w);
+            }
             // G24: a number vs an atom never compares equal (Erlang
             // term order: number < atom). The old path coerced both
             // to i64, so (1.5 as i64) == atom-code read true whenever
