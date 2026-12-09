@@ -5,7 +5,7 @@
 - PLAN: commit `05a7760` (parent `305c2a9`), 385 lines, md5 `7e8c097f6d6e7c85729858fee908f215`, 0 TBD.
 - Approved: muse #42225 (2026-12-09 03:46:47 CST).
 - Implementation commit: `44fece5` (full `44fece58824bbb2fc5990919ba421bba1516a171`; 10 files, +700/−189: 7 tracked +127/−189 plus 3 new files fwd.rs 143, infer.rs 169, union.rs 261).
-- RESULT commit: [PENDING — filled in backfill commit]
+- RESULT commit: `458fe55` (full `458fe55cb77ba57014ef2f34dbe128532eb7112d`; RESULT-gate53.md, 127 lines).
 - Nail (plugin `87b451bc`, 38,718,624 B): md5 `f6880394e0a624e48fac67fe488f3b5f` — unchanged (verified 2026-12-09 16:19).
 - Toolchain: sa `113,922,210 B`, `sa --version` → `sa 0.1.11-优化`.
 - Baseline (G52 close-out, verified 2026-12-09 00:17–03:35): release rc=0 zero warnings, debug rc=0 zero warnings; exam 236/239; neg 65/65; census 183/179/177, mismatch 0.
@@ -124,4 +124,4 @@ D2 total: **349/350 lines** (ty+12, eval+43, sla+39, fnl+10, call−26, lib+1, u
 - Final acceptance logs: `/home/ctyun/g53-exam-final.log` (236/239, FAIL exactly the three exclusions; pred_expr PASS; NEG_DONE rc=0), `/home/ctyun/g53-census-final.log` (183/183/181, MISMATCH 0, ended 15:18:19 CST); cross log `/home/ctyun/g53-cross.log` (9/9, 16:16:25 CST); bench logs `/home/ctyun/g53-bench48.log` (47/48 exe, buildexe fails only a_temp), `/home/ctyun/g53-bench54.log` (50 exe + 4 expected emit refusals); analysis `/home/ctyun/g53-analysis.log` (G53_ANALYSIS_OK); crossbench script `/media/vdb/beacon/g53-impl/g53-crossbench.sh` (pid 1299150, 16:03–16:26).
 - Progress: box `/media/vdb/beacon/g53-impl/progress.txt`; local `~/workspace/goals/25027/hidden_files/g53-impl-progress.txt`.
 - D2 stage scripts (local): `~/workspace/goals/25027/hidden_files/g53-d2-list.py`, `g53-d2-tuple.py`, `g53-d2-map.py`.
-- Completion report to muse: [PENDING — sent after the RESULT commit; sent id recorded in the backfill commit].
+- Completion report to muse: sent id `43414` (2026-12-09 16:33:14 CST, verified in inbox.jsonl).
