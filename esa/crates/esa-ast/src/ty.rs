@@ -29,6 +29,13 @@ pub enum Ty {
     /// eval_call.rs). A Tri travels as the (istr_, i, f) triple,
     /// the same three slots as a Dual.
     Tri,
+    /// G53 (D2): a container|scalar union parameter — the first
+    /// component is the container side (List, TupleVal, or a MapOut
+    /// struct after inference), the second the scalar (or other)
+    /// side. Only the "container|scalar" shape is formed (see
+    /// union_of in eval_call.rs); the parameter travels as (flag,
+    /// container payload, i64 slot, f64 slot).
+    Union(Box<Ty>, Box<Ty>),
     ByteSlice(usize, Option<usize>),
     Unknown,
 }
@@ -82,6 +89,11 @@ pub fn sla_type(t: &Ty) -> Result<String, Refusal> {
         Ty::Bytes => Ok("Bytes".to_string()),
         Ty::Struct(name) => Ok(name.clone()),
         Ty::Res => Ok("Res".to_string()),
+        // G53 (D2): a Union parameter never renders as a single
+        // type — sla_params declares its slots (like Dual/Tri).
+        Ty::Union(..) => {
+            Err(Refusal::new("4012", format!("cannot render type {:?}", t)))
+        }
         _ => Err(Refusal::new("4012", format!("cannot render type {:?}", t))),
     }
 }

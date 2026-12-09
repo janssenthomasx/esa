@@ -109,6 +109,13 @@ impl Translator {
                 self.push_dual_triple(kind, a, env, w, atoms, info, &mut sla_args)?;
                 continue;
             }
+            // G53 (D2): a union parameter travels as (flag,
+            // container payload, scalar i64, scalar f64).
+            if matches!(info.param_types.get(j), Some(Ty::Union(..))) {
+                let union_ty = info.param_types.get(j).cloned().unwrap();
+                self.push_union_slots(a, env, w, atoms, info, &union_ty, &mut sla_args)?;
+                continue;
+            }
             if info.kind == "listrec" {
                 let v = self.lower_expr(a, env, w, atoms, None)?;
                 if !matches!(v.ty, Ty::List(_, _)) {
@@ -254,42 +261,9 @@ impl Translator {
                     Node::Tuple(items) => items,
                     _ => unreachable!(),
                 };
-                if items.len() != 2 {
-                    return Err(Refusal::new(
-                        "4012",
-                        "tuple argument must be a 2-tuple".to_string(),
-                    ));
-                }
-                let tag_name = match &items[0] {
-                    Node::Atom(tn) => tn.clone(),
-                    _ => {
-                        return Err(Refusal::new(
-                            "4012",
-                            "tuple argument must start with a tag atom".to_string(),
-                        ))
-                    }
-                };
-                sla_args.push(self.input_atom_code(info, &tag_name).to_string());
-                // An atom payload takes the callee's input-atom code
-                // (the same convention as a bare atom argument — see
-                // the Atom branch below): the payload is dead in the
-                // error clause, and any atom the callee actually
-                // compares against is in its input table.
-                if let Node::Atom(pa) = &items[1] {
-                    sla_args.push(self.input_atom_code(info, pa).to_string());
-                    continue;
-                }
-                let pv = self.lower_expr(&items[1], env, w, atoms, None)?;
-                let pv = self.coerce(&pv, &pt)?;
-                match &pv.code {
-                    Code::Str(s) => sla_args.push(s.clone()),
-                    _ => {
-                        return Err(Refusal::new(
-                            "4012",
-                            "tuple payload is not a scalar value".to_string(),
-                        ))
-                    }
-                }
+                // G53 (D2): the literal (tag, payload) push is shared
+                // with the union tuple container (see union.rs).
+                self.push_tuple_literal(items, info, env, w, atoms, &pt, &mut sla_args)?;
                 continue;
             }
             // G18 (K1): a map parameter travels as its MapOut

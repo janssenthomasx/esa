@@ -358,6 +358,11 @@ impl Translator {
                                 v.code.as_str().to_string()
                             });
                         }
+                        // G53 (D2): a Union var reads numeric
+                        // predicates off the flag (see union.rs).
+                        if let Ty::Union(..) = &v.ty {
+                            return self.union_num_pred(name, &v);
+                        }
                         if name == "is_integer" {
                             return Ok(if v.ty == Ty::I64 {
                                 "true".to_string()
@@ -595,6 +600,11 @@ impl Translator {
         // predicate is false for it (the match below agrees).
         if v.ty == Ty::Dual && name == "is_atom" {
             return Ok(format!("(!{})", v.code.as_str()));
+        }
+        // G53 (D2): a Union var reads its container/scalar
+        // predicates off the flag (see union.rs).
+        if let Ty::Union(..) = &v.ty {
+            return self.union_type_pred(name, &v);
         }
         let r = match name {
             "is_list" => matches!(v.ty, Ty::List(..)) || self.is_list_out_struct(&v.ty),

@@ -17,7 +17,9 @@ fn main() -> i32 {
     let t5 = true;
     let t6 = false;
     println("true false");
-    println("{} {}", true, false);
+    let t7 = true;
+    let t8 = false;
+    println("true false");
     if true {
         println("fun-yes");
     } else if (!true) {
@@ -38,6 +40,8 @@ fn main() -> i32 {
     if false != false { panic(104); };
     if true != true { panic(105); };
     if false != false { panic(106); };
+    if true != true { panic(107); };
+    if false != false { panic(108); };
     if true {
         println("fun-yes");
     } else if (!true) {

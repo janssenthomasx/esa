@@ -76,6 +76,45 @@ impl Translator {
                         params.push((Self::tuple_tag_name(nm), "i64".to_string()));
                         params.push((Self::tuple_val_name(nm), sla_type(&ts[1])?));
                     }
+                    // G53 (D2): a union parameter travels as (flag,
+                    // container payload, scalar i64, scalar f64).
+                    // The flag iscont_<nm> means "is the container
+                    // side"; the scalar slots reuse the dual slot
+                    // names (<nm>_i, <nm>_f). All three container
+                    // forms (list, tagged tuple, MapOut) are
+                    // declared here.
+                    Ty::Union(c, _) => {
+                        params.push((Self::union_flag_name(nm), "bool".to_string()));
+                        match c.as_ref() {
+                            Ty::List(..) => {
+                                params.push((nm.clone(), sla_type(c)?));
+                                params.push((Self::list_len_name(nm), "i64".to_string()));
+                            }
+                            // Tuple stage: a tagged-tuple container
+                            // travels as (tag, payload) (see the
+                            // plain TupleVal arm above).
+                            Ty::TupleVal(ts)
+                                if ts.len() == 2 && ts[0] == Ty::Atom =>
+                            {
+                                params.push((Self::tuple_tag_name(nm), "i64".to_string()));
+                                params.push((Self::tuple_val_name(nm), sla_type(&ts[1])?));
+                            }
+                            // Map stage: a MapOut container travels
+                            // as its out-struct (see the plain
+                            // Struct arm in call.rs).
+                            Ty::Struct(sname) if self.is_map_out_ty(c) => {
+                                params.push((nm.clone(), sname.clone()));
+                            }
+                            _ => {
+                                return Err(Refusal::new(
+                                    "4012",
+                                    "union container side not yet supported".to_string(),
+                                ));
+                            }
+                        }
+                        params.push((Self::dual_int_name(nm), "i64".to_string()));
+                        params.push((Self::dual_float_name(nm), "f64".to_string()));
+                    }
                     _ => params.push((nm.clone(), sla_type(&t)?)),
                 }
             }

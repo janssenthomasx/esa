@@ -63,8 +63,11 @@ impl Evaluator {
                         if matches!(arg_vals[0], Value::Bytes(_)) { "true" } else { "false" },
                     ))
                 }
-                // G13 (C5): is_function as a guard/BIF. is_map is NOT
-                // here — it rides with K2 (maps).
+                // G53 (D2): is_map was missing — the trace aborted (4011) at the first is_map guard; maps are lists of 2-tuples.
+                "is_map" => {
+                    return Ok(atom(if matches!(&arg_vals[0], Value::List(items) if !items.is_empty() && items.iter().all(|x| matches!(x, Value::Tuple(t) if t.len() == 2))) { "true" } else { "false" }));
+                }
+                // G13 (C5): is_function as a guard/BIF.
                 "is_function" => {
                     return Ok(atom(
                         if matches!(arg_vals[0], Value::Fun(..)) { "true" } else { "false" },
@@ -285,6 +288,13 @@ impl Evaluator {
                             // keeping the first-seen type (mirror of
                             // the G24/G44 arms above).
                             ent.args[j] = Ty::Tri;
+                        } else if let Some(u) = union_of(&ent.args[j], &t) {
+                            // G53 (D2): a container/other two-form
+                            // parameter is a Union — the join cannot
+                            // merge them, so record the union form
+                            // instead of silently keeping the
+                            // first-seen type (mirror of G24/G44/G46).
+                            ent.args[j] = u;
                         }
                     }
                 }
@@ -394,5 +404,38 @@ impl Evaluator {
             "4010",
             format!("unsupported remote call {}:{}/{}", module, name, arg_vals.len()),
         )
+    }
+}
+
+/// G53 (D2): the Union form for a pair of traced argument types
+/// whose join failed — a container/other pair. Containers, in
+/// priority order: plain list 0, map-shaped list (a list of
+/// 2-tuples) 1, tagged tuple 2; the other side is a scalar or a
+/// lower-kind container, the container side the higher-kind one,
+/// so the result does not depend on call order. Same-kind
+/// containers and all other pairs return None. A Union has no
+/// kind, so it sticks once formed.
+fn union_of(a: &Ty, b: &Ty) -> Option<Ty> {
+    fn kind(t: &Ty) -> Option<u8> {
+        match t {
+            Ty::TupleVal(_) => Some(2),
+            Ty::List(e, _) if matches!(&**e, Ty::TupleVal(ts) if ts.len() == 2) => Some(1),
+            Ty::List(..) => Some(0),
+            _ => None,
+        }
+    }
+    let scalar = |t: &Ty| matches!(t, Ty::I64 | Ty::F64 | Ty::Atom);
+    match (kind(a), kind(b)) {
+        (Some(x), Some(y)) if x != y => {
+            let (c, o) = if x > y { (a, b) } else { (b, a) };
+            Some(Ty::Union(Box::new(c.clone()), Box::new(o.clone())))
+        }
+        (Some(_), None) if scalar(b) => {
+            Some(Ty::Union(Box::new(a.clone()), Box::new(b.clone())))
+        }
+        (None, Some(_)) if scalar(a) => {
+            Some(Ty::Union(Box::new(b.clone()), Box::new(a.clone())))
+        }
+        _ => None,
     }
 }
