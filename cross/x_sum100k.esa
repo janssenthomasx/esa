@@ -1,0 +1,9 @@
+-module(x_sum100k).
+-export([main/0]).
+
+%% CROSS-2: tail-recursive sum 1..100000 = 5000050000.
+sum_to(0, Acc) -> Acc;
+sum_to(N, Acc) -> sum_to(N - 1, Acc + N).
+
+main() ->
+    io:format("~p~n", [sum_to(100000, 0)]).

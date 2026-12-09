@@ -1,0 +1,8 @@
+-module(x_str_ops).
+-export([main/0]).
+%% G12 cross extension (C2/L11a): string:len/1 + string:concat/2.
+%% Native: 5 / "foobar" / 4.
+main() ->
+    io:format("~p~n", [string:len("hello")]),
+    io:format("~p~n", [string:concat("foo", "bar")]),
+    io:format("~p~n", [string:len(string:concat("ab", "cd"))]).

@@ -1,0 +1,35 @@
+-module(x_wordfreq).
+-export([main/0]).
+
+%% CROSS-6: sentence repeated 10x; distinct words 8, "the" 20 times.
+%% Words as atoms so equality is plain atom ==.
+sentence() -> [the, quick, brown, fox, jumps, over, the, lazy, dog].
+
+add_all([], Acc) -> Acc;
+add_all([H | T], Acc) -> add_all(T, [H | Acc]).
+
+words(0, Acc) -> Acc;
+words(N, Acc) -> words(N - 1, add_all(sentence(), Acc)).
+
+member(_, []) -> false;
+member(X, [H | T]) ->
+    case X == H of
+        true -> true;
+        false -> member(X, T)
+    end.
+
+distinct([], Acc) -> length(Acc);
+distinct([H | T], Acc) ->
+    case member(H, Acc) of
+        true -> distinct(T, Acc);
+        false -> distinct(T, [H | Acc])
+    end.
+
+count_the([], Acc) -> Acc;
+count_the([the | T], Acc) -> count_the(T, Acc + 1);
+count_the([_ | T], Acc) -> count_the(T, Acc).
+
+main() ->
+    W = words(10, []),
+    io:format("~p~n", [distinct(W, [])]),
+    io:format("~p~n", [count_the(W, 0)]).

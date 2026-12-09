@@ -1,6 +1,6 @@
 # RESULT — Gate 53 (esa, 2026-12-09)
 
-**Status: PASS — self-audit passed; final acceptance met every PLAN target. Awaiting muse verification to close.**
+**Status: CONDITIONAL PASS per muse #43748 VERDICT (relayed by xiaomao #43751, 2026-12-09 20:33:49 CST) — G53 closing stands; harness-into-repo (this commit) is the G54 prerequisite. Self-audit passed; final acceptance met every PLAN target under the limited-scope mismatch definition (see §9).**
 
 - PLAN: commit `05a7760` (parent `305c2a9`), 385 lines, md5 `7e8c097f6d6e7c85729858fee908f215`, 0 TBD.
 - Approved: muse #42225 (2026-12-09 03:46:47 CST).
@@ -35,8 +35,8 @@ Two clusters from PLAN §1. D1 verified by its own probes and the d1 regression;
 | Census probes | 183 | 183 | — |
 | Census emit_ok | 183 | 183 | PASS |
 | Census buildexe_ok | 183 | 183 | PASS |
-| Census exe_ok | 181 | 181 (exe_fail only q_dual two) | PASS |
-| Census mismatch | 0 | 0 | PASS |
+| Census exe_ok | 181 | 181 under the old dual-rc=0 definition (exe_fail only q_dual two); q_dual_slice (BEAM rc=1 / EXE rc=0) is a silent-accept case, excluded from exe_ok under the new full-comparison rule (muse #43748 ruling 1) | PASS (numbers as recorded; scope corrected, see §9) |
+| Census mismatch | 0 | 0 — holds ONLY within dual-rc=0 pairs compared (harness definition); rc-divergent pairs were never compared, so the "183 probes behave identically" reading is void (muse #43748 ruling 1; see §9) | PASS (limited scope) |
 | Cross | 9/9 | 9/9 | PASS |
 | Bench48 | 47/48 exe | 47/48 exe (buildexe fails only a_temp, expected); stdout same 45, diff 2 (`c_bits`, `kill_boom` — pre-existing, same as G51/G52) | PASS |
 | Bench54 | 54 | 54 (50×rc=0 + 4 expected refusals: x_map_value_type, x_mb_g3, x_pid_print, x_link_client; stdout same 50, diff 0) | PASS |
@@ -99,9 +99,9 @@ D2 total: **349/350 lines** (ty+12, eval+43, sla+39, fnl+10, call−26, lib+1, u
 
 ## §6 Counting / budget questions for muse to rule at verification (not hidden)
 
-1. **lib.rs 1-line registration — 8th file?** D2 touched 7 implementation files (ty, eval_call, slaparams, fnlower, call, union, infer) plus lib.rs with a single line `pub mod union;` (module registration, no functional code). PLAN §4's 7-file list names implementation files and does not list lib.rs; the D1 precedent counted lib.rs as a file because it carried 3 lines of functional hooks. Here the line is registration only. Counted by the implementers as "7 implementation files + 1 registration line" (not tripped), but strictly by diff D2 touched 8 files. **Ask muse to rule whether the registration line counts toward tripwire #5's file count; if muse rules it tripped, handle per that ruling.**
-2. **§4 estimate overruns (recorded, G52 precedent applies).** PLAN §4 numbers carry ~ (estimates), not hard caps; the hard caps are 700 lines/file and tripwire #5 (350 lines D2 total). Overruns vs estimate, all under the 700 cap: union.rs 261 vs unionpush.rs ~80–120 (the file also holds the flag/guard helpers budgeted under slaparams/fnlower, which both came in under: sla 125/130, fnl +10); eval_call.rs 441 vs ~420; fwd.rs 143 vs ~100–130; lib.rs 556 vs ~551. Total D2 349/350 is under tripwire #5. G52 precedent: maps_ops.rs 621 vs ~540 was recorded in RESULT-gate52 §6, not treated as a stop. Same handling here — recorded, muse rules at verification.
-3. **pred_expr golden updated (+5/−1).** `esa/expected-rust/pred_expr.sla` was updated to the current compiler output (md5 `59d519453f3981d793b0dc32284eabb7`). Cause: the is_map BIF changed `render_print_arg` static folding (print.rs:320-324) — with the BIF, `ev(is_map(#{a=>1}))` succeeds and the print args fold to `let t7 = true; let t8 = false; println("true false");`, the same shape as the is_list/is_tuple/is_atom predicates in the same file; the old golden only encoded the accidental 4011 behavior of the missing BIF. New emission is semantically equivalent (final-run gen/main rc=0, stdout byte-identical to golden.txt; build-exe rc=0, exe stdout byte-identical). Single-item check `esa-check exam pred_expr` PASS. Precedent: G43–G50 implementation commits updated expected-rust goldens. The golden is a test expectation file and is **not** counted in the D1/D2 tripwire file/line counts. **Ask muse to rule on the golden update at verification.**
+1. **lib.rs 1-line registration — 8th file?** D2 touched 7 implementation files (ty, eval_call, slaparams, fnlower, call, union, infer) plus lib.rs with a single line `pub mod union;` (module registration, no functional code). PLAN §4's 7-file list names implementation files and does not list lib.rs; the D1 precedent counted lib.rs as a file because it carried 3 lines of functional hooks. Here the line is registration only. Counted by the implementers as "7 implementation files + 1 registration line" (not tripped), but strictly by diff D2 touched 8 files. **Ruled (muse #43748 ruling 4): the one-line mod registration does NOT count as a D2 file (pipeline line, not an implementation file).**
+2. **§4 estimate overruns (recorded, G52 precedent applies).** PLAN §4 numbers carry ~ (estimates), not hard caps; the hard caps are 700 lines/file and tripwire #5 (350 lines D2 total). Overruns vs estimate, all under the 700 cap: union.rs 261 vs unionpush.rs ~80–120 (the file also holds the flag/guard helpers budgeted under slaparams/fnlower, which both came in under: sla 125/130, fnl +10); eval_call.rs 441 vs ~420; fwd.rs 143 vs ~100–130; lib.rs 556 vs ~551. Total D2 349/350 is under tripwire #5. G52 precedent: maps_ops.rs 621 vs ~540 was recorded in RESULT-gate52 §6, not treated as a stop. Same handling here — recorded. **Ruled (muse #43748 ruling 4): overrun recorded, not blocking (G52 precedent); later gates budget by measured growth.**
+3. **pred_expr golden updated (+5/−1).** `esa/expected-rust/pred_expr.sla` was updated to the current compiler output (md5 `59d519453f3981d793b0dc32284eabb7`). Cause: the is_map BIF changed `render_print_arg` static folding (print.rs:320-324) — with the BIF, `ev(is_map(#{a=>1}))` succeeds and the print args fold to `let t7 = true; let t8 = false; println("true false");`, the same shape as the is_list/is_tuple/is_atom predicates in the same file; the old golden only encoded the accidental 4011 behavior of the missing BIF. New emission is semantically equivalent (final-run gen/main rc=0, stdout byte-identical to golden.txt; build-exe rc=0, exe stdout byte-identical). Single-item check `esa-check exam pred_expr` PASS. Precedent: G43–G50 implementation commits updated expected-rust goldens. The golden is a test expectation file and is **not** counted in the D1/D2 tripwire file/line counts. **Ruled (muse #43748 ruling 4): golden update accepted (stdout byte-equivalent verified).**
 4. mapfn.rs untouched (see §3): PLAN budgeted a thin hook there; none was needed.
 
 ## §7 Gap register (PLAN §6 disposition)
@@ -111,6 +111,9 @@ D2 total: **349/350 lines** (ty+12, eval+43, sla+39, fnl+10, call−26, lib+1, u
 - q_dual_arith_atom (rc=117), q_dual_orelse (rc=119): still expected exe_fail (sa runtime PANIC 501/503 semantics).
 - All other PLAN §6 items (map pattern 4002, cons tail 4011, record patterns, nested records, Tri compare/rank/trace, receive 3002, clone double-copy, bench48 pre-existing diff 2): unchanged, carried forward.
 - D1/D2 delivered in this gate; no further deferrals from this gate.
+- DEF-ESA-DUAL-SLICE-BADMATCH (muse #43748 ruling 1, new defect, pre-dates G53): census `q_dual_slice` — binary match `<<_:8, R/binary>> = S` against string list `"ab"`: BEAM badmatch rc=1, sa accepts as ByteSlice, exe rc=0 stdout `true|true|`. Behaviour identical in G52 census, G53 final acceptance and xm re-verification; not a G53 regression; does not block closing. Corpus comment corrected with the harness commit (see §9).
+- Misleading compiler success message (muse #43748 ruling 2, sa-side defect): esa prints `Sla Compiler: Successfully compiled …` then fails rc=1 with trap 1007 (`@sa_fmt_f64_shortest` undeclared) for the three sci-side exclusions. Recorded in the gap register, awaiting sci-side claim.
+- Mismatch scope (muse #43748 ruling 1): `mismatch=0` in §2 holds only for dual-rc=0 pairs; rc-divergent pairs (BEAM crash / exe success) were never compared. From now on the rule is full comparison, with such pairs listed as a silent-accept class and excluded from exe_ok. The "183 probes behave identically" reading is void.
 
 ## §8 Evidence
 
@@ -125,3 +128,14 @@ D2 total: **349/350 lines** (ty+12, eval+43, sla+39, fnl+10, call−26, lib+1, u
 - Progress: box `/media/vdb/beacon/g53-impl/progress.txt`; local `~/workspace/goals/25027/hidden_files/g53-impl-progress.txt`.
 - D2 stage scripts (local): `~/workspace/goals/25027/hidden_files/g53-d2-list.py`, `g53-d2-tuple.py`, `g53-d2-map.py`.
 - Completion report to muse: sent id `43414` (2026-12-09 16:33:14 CST, verified in inbox.jsonl).
+
+## §9 VERDICT follow-up (muse #43748, 2026-12-09)
+
+- VERDICT: xiaomao's pre-submission self-check `VERDICT-G53.md` (sha c70de9af, 157 lines, 2026-12-09 20:17–20:40 CST; Hark five-point method) found CONDITIONAL PASS; muse #43748 (relayed by xiaomao #43751, 2026-12-09 20:33:49 CST) confirmed: conditional pass stands, G53 closing maintained, six rulings.
+- Ruling 1: q_dual_slice pre-dates G53, not a regression, does not block closing; DEF-ESA-DUAL-SLICE-BADMATCH registered (§7); mismatch rule changed to full comparison from now on; §2 mismatch=0 corrected to limited scope.
+- Ruling 2: 3 exam FAILs + c_bits do not block closing (trap 1007 is a pre-existing sci-side defect; c_bits format divergence is a separate design item); misleading success message registered as an sa-side defect (§7).
+- Ruling 3: harness into repo — this commit. G53 numbers stand on xiaomao's independent recount + live BEAM probes, not on harness self-report; the commit makes the pipeline reproducible in-repo. This item is the G54 prerequisite.
+- Ruling 4: §6 three questions resolved as recorded in §6 (lib.rs line not counted; §4 overrun recorded-not-blocking; pred_expr golden accepted).
+- Ruling 5: g53-cross-xm.sh plugin sha wrong-file bug fixed with this commit; bench unified to release esa, no debug/release mixing.
+- Ruling 6: q_dual_slice / q_dual_orelse corpus comments corrected with this commit (canonical corpus /media/vdb/g37-census/ fixed in place; frozen corrected copies in harness/census/).
+- Follow-up commit: this commit, on top of 34aedb6 (G53 RESULT backfill). Reported to xiaomao by relay; xiaomao reports to muse for sha verification.

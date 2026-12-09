@@ -1,0 +1,13 @@
+-module(q_dual_slice).
+-export([main/0]).
+%% Dual param vs a ByteSlice (string tail from binary match).
+%% BEAM: badmatch ("ab" is a list, not a binary) -- rc=1; sa accepts as ByteSlice, exe rc=0 (DEF-ESA-DUAL-SLICE-BADMATCH, muse #43748 ruling 1).
+cmp(X, S) when is_float(X) ->
+    <<_:8, R/binary>> = S,
+    X < R;
+cmp(X, S) when is_atom(X) ->
+    <<_:8, R/binary>> = S,
+    X < R.
+main() ->
+    io:format("~p~n", [cmp(1.5, "ab")]),
+    io:format("~p~n", [cmp(foo, "ab")]).

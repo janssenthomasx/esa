@@ -1,0 +1,14 @@
+-module(q_dual_orelse).
+-export([main/0]).
+%% G41 census: Dual arithmetic in an orelse right operand defers
+%% behind a branch on the left operand (mirror of
+%% q_dual_arith_andalso for orelse). Expected: EMIT rc=0, exe
+%% matches BEAM in stdout prefix only: exe rc=119 (PANIC 503), BEAM rc=1 (muse #43748 ruling 6). The middle line is an EVALUATED float-arithmetic
+%% call so the trace types f Dual.
+f(X) when is_float(X) -> X;
+f(X) when is_atom(X) -> X.
+main() ->
+    io:format("~p~n", [f(foo) == foo]),
+    io:format("~p~n", [f(1.5) + 1 == 2.5]),
+    io:format("~p~n", [true orelse (f(1.5) + 1 == 2.5)]),
+    io:format("~p~n", [false orelse (f(foo) + 1 == 2.5)]).

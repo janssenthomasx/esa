@@ -1,0 +1,10 @@
+%% G14 C3 (records): a function returns a record; main takes
+%% a field ("Ann"). Locked in G14 after the rec_fn probe
+%% passed full 4-stage (PLAN listed 17; this is the +1).
+-module(x_rec_fn).
+-export([main/0]).
+-record(person, {name, age}).
+mk() -> #person{name="Ann", age=3}.
+main() ->
+    P = mk(),
+    io:format("~p~n", [P#person.name]).

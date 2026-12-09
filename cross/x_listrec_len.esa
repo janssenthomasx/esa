@@ -1,0 +1,10 @@
+-module(x_listrec_len).
+-export([main/0]).
+%% G12 cross extension (C1/L10): length/lists:sum/lists:map over a
+%% listrec result. Native: 3 / 12 / [3,5,7].
+double([]) -> [];
+double([H | T]) -> [H * 2 | double(T)].
+main() ->
+    io:format("~p~n", [length(double([1, 2, 3]))]),
+    io:format("~p~n", [lists:sum(double([1, 2, 3]))]),
+    io:format("~p~n", [lists:map(fun(X) -> X + 1 end, double([1, 2, 3]))]).

@@ -1,0 +1,10 @@
+%% G14 C6: case in expression position (scalar value form)
+%% (2).
+-module(x_case_expr).
+-export([main/0]).
+main() ->
+    X = case 1 of
+        0 -> 1;
+        1 -> 2
+    end,
+    io:format("~p~n", [X]).

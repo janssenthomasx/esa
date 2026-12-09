@@ -1,0 +1,12 @@
+-module(x_maps_basic).
+-export([main/0]).
+
+%% G13 K2 (muse #26801 ruling A): maps as sorted {K, V}
+%% assoc-lists — from_list/get/put/update/size/keys/values/to_list/
+%% is_key. Keys are atoms here; the map is printed as #{K => V}.
+main() ->
+    M = maps:from_list([{b, 2}, {a, 1}]),
+    M2 = maps:put(c, 3, M),
+    M3 = maps:update(a, 9, M2),
+    io:format("~p ~p ~p ~p ~p ~p~n", [maps:get(a, M3), maps:size(M3), maps:keys(M3), maps:values(M3), maps:to_list(M3), maps:is_key(b, M3)]),
+    io:format("~p~n", [M3]).

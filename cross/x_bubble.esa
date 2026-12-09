@@ -1,0 +1,25 @@
+-module(x_bubble).
+-export([main/0]).
+
+%% CROSS-4: a[i] = (i*37) rem 251, 200 elements, bubble sort,
+%% print sum(a[i]*i) rem 1000000007 = 3299003.
+build(200, Acc) -> Acc;
+build(I, Acc) -> build(I + 1, [(I * 37) rem 251 | Acc]).
+
+pass([A, B | T]) ->
+    case A > B of
+        true -> [B | pass([A | T])];
+        false -> [A | pass([B | T])]
+    end;
+pass(L) -> L.
+
+sort(L, 0) -> L;
+sort(L, N) -> sort(pass(L), N - 1).
+
+wsum([], _I, Acc) -> Acc;
+wsum([H | T], I, Acc) -> wsum(T, I + 1, Acc + H * I).
+
+main() ->
+    A = build(0, []),
+    S = sort(A, 200),
+    io:format("~p~n", [wsum(S, 0, 0) rem 1000000007]).

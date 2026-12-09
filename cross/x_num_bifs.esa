@@ -1,0 +1,18 @@
+-module(x_num_bifs).
+-export([main/0]).
+
+%% G13 C2: numeric BIFs — abs/1, round/1, trunc/1, min/2, max/2
+%% (both bare and erlang:-qualified; float results are checked via
+%% trunc(*10), never ~p-printed — ~p on a float hits the known base
+%% defect sa_fmt_f64_shortest, same as a_temp).
+main() ->
+    A = abs(-7),
+    B = trunc(abs(3.5) * 10),
+    C = round(2.5),
+    D = trunc(-2.7),
+    E = min(4, 9),
+    F = max(4, 9),
+    R = erlang:max(1, 2),
+    S = trunc(min(2.5, 3.5) * 10),
+    T = abs(-3),
+    io:format("~p ~p ~p ~p ~p ~p ~p ~p ~p~n", [A, B, C, D, E, F, R, S, T]).

@@ -1,0 +1,14 @@
+%% G14 C1 (L14): receive clause bindings leak out of the
+%% receive and are used after it (X = 42).
+-module(x_recv_bind).
+-export([main/0]).
+srv() ->
+    receive
+        {go, N, From} -> From ! {got, N}, srv();
+        {stop, _} -> exit(normal)
+    end.
+main() ->
+    S = spawn(fun() -> srv() end),
+    S ! {go, 42, self()},
+    receive {got, X} -> ok end,
+    io:format("~p~n", [X]).

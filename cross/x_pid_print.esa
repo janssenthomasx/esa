@@ -1,0 +1,11 @@
+-module(x_pid_print).
+-export([main/0]).
+%% G12 cross extension (C5/L13): printing a spawned pid variable.
+%% Native: <0.N.0> (number varies). Expected: esa refuses 4013.
+srv() ->
+    receive
+        {stop} -> ok
+    end.
+main() ->
+    S = spawn(fun() -> srv() end),
+    io:format("~p~n", [S]).

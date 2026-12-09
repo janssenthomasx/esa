@@ -1,0 +1,8 @@
+%% G14 C3 (records): two fields accessed separately
+%% ("Ann" 3).
+-module(x_rec_age).
+-export([main/0]).
+-record(person, {name, age}).
+main() ->
+    P = #person{name="Ann", age=3},
+    io:format("~p ~p~n", [P#person.name, P#person.age]).

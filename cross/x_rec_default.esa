@@ -1,0 +1,8 @@
+%% G14 C3 (records): record with default field values;
+%% #person{} takes the defaults ("Ann").
+-module(x_rec_default).
+-export([main/0]).
+-record(person, {name = "Ann", age = 0}).
+main() ->
+    P = #person{},
+    io:format("~p~n", [P#person.name]).

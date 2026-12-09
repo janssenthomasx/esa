@@ -1,0 +1,9 @@
+%% G14 C3 (records): record pattern #person{name=N} = P
+%% ("Ann").
+-module(x_rec_match).
+-export([main/0]).
+-record(person, {name, age}).
+main() ->
+    P = #person{name="Ann", age=3},
+    #person{name=N} = P,
+    io:format("~p~n", [N]).

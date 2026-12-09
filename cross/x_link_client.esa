@@ -1,0 +1,17 @@
+-module(x_link_client).
+-export([main/0]).
+%% G12 cross extension (C8/L17): link/1 inside a client function.
+%% Native: boom. Expected: esa refuses 3004.
+srv() ->
+    receive
+        {stop} -> exit(boom)
+    end.
+cli(S) ->
+    link(S),
+    S ! {stop},
+    receive {'EXIT', S, R} -> R end.
+main() ->
+    process_flag(trap_exit, true),
+    S = spawn(fun() -> srv() end),
+    R = cli(S),
+    io:format("~p~n", [R]).

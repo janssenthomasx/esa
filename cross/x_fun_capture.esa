@@ -1,0 +1,15 @@
+-module(x_fun_capture).
+-export([main/0]).
+
+%% G13 C7: remote fun capture — fun Mod:Fun/Arity desugars to an
+%% inline fun (single-clause local functions only), plus a local
+%% inline fun. Passing a fun as a regular function argument or
+%% returning one is out of scope (it fails loudly downstream).
+main() ->
+    F = fun lists:reverse/1,
+    A = F([3, 2, 1]),
+    G = fun(X) -> X + 1 end,
+    B = G(41),
+    H = fun lists:seq/2,
+    C = H(1, 4),
+    io:format("~p ~p ~p~n", [A, B, C]).

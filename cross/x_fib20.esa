@@ -1,0 +1,10 @@
+-module(x_fib20).
+-export([main/0]).
+
+%% CROSS-1: naive recursive fib(20) = 6765.
+fib(0) -> 0;
+fib(1) -> 1;
+fib(N) -> fib(N - 1) + fib(N - 2).
+
+main() ->
+    io:format("~p~n", [fib(20)]).

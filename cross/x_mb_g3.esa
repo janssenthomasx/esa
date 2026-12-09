@@ -1,0 +1,20 @@
+-module(x_mb_g3).
+-export([main/0]).
+%% G12 cross extension (C4/L12): main (mailbox context) sends
+%% {ping, self()} to a G3 server and awaits the reply in main.
+%% Native: got. Expected: esa refuses 3002 at emit time (muse #26741 A).
+mbsrv() ->
+    receive
+        {task, N, From} -> From ! {res, N};
+        {stop, _} -> exit(normal)
+    end.
+gsrv() ->
+    receive
+        {ping, From} -> From ! pong
+    end.
+main() ->
+    M = spawn(fun() -> mbsrv() end),
+    G = spawn(fun() -> gsrv() end),
+    M ! {task, 5, self()},
+    G ! {ping, self()},
+    receive pong -> io:format("got~n", []) end.
