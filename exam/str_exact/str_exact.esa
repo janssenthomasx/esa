@@ -1,0 +1,13 @@
+-module(str_exact).
+-export([main/0]).
+%% G30: exact equality (=:=, =/=) on strings (char lists, all I64).
+%% [1] =:= [1.0] folds false: exact equality never coerces numbers.
+exact_eq(X, Y) -> X =:= Y.
+exact_ne(X, Y) -> X =/= Y.
+main() ->
+    io:format("~p~n", ["ab" =:= "ab"]),
+    io:format("~p~n", ["ab" =/= "ac"]),
+    io:format("~p~n", ["ab" =:= "ac"]),
+    io:format("~p~n", [[1] =:= [1.0]]),
+    io:format("~p~n", [exact_eq("ab", "ab")]),
+    io:format("~p~n", [exact_ne("ab", "ac")]).

@@ -1,0 +1,8 @@
+-module(map_get_deep3b).
+-export([main/0]).
+%% G20 Item 1: helper returns the inner map of a locally-built
+%% 3-level map (static map + get classification). Native prints 1.
+mk() -> maps:get(a, #{a => #{b => #{c => 1}}}).
+main() ->
+    L2 = mk(),
+    io:format("~p~n", [maps:get(c, maps:get(b, L2))]).

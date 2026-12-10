@@ -1,0 +1,8 @@
+-module(str_exact_rt).
+-export([main/0]).
+%% G30: exact equality on runtime strings (helper return, ++).
+mk() -> "ab".
+main() ->
+    io:format("~p~n", [mk() =:= "ab"]),
+    io:format("~p~n", [mk() =/= "ac"]),
+    io:format("~p~n", [([1] ++ [2]) =:= [1, 2]]).

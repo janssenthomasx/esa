@@ -1,0 +1,12 @@
+-module(map_get_deep3).
+-export([main/0]).
+%% G20 Item 1: helper returns maps:get of a nested map; the 3rd
+%% level array must be deep-copied, not aliased. Native prints 1, 1.
+geta(M) -> maps:get(a, M).
+getb(M) -> maps:get(b, M).
+main() ->
+    M = #{a => #{b => #{c => 1}}},
+    L2 = geta(M),
+    L3 = getb(L2),
+    io:format("~p~n", [maps:get(c, L3)]),
+    io:format("~p~n", [maps:get(c, maps:get(b, maps:get(a, M)))]).

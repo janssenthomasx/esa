@@ -1,0 +1,9 @@
+-module(list_ord_mk_param).
+-export([main/0]).
+%% G40: ordering on mk results with a variable-forwarded parameter
+%% (module atom-universe fallback); f(c) is the false direction.
+mk(A) -> [[A]].
+f(X) -> mk(X) < mk(b).
+main() ->
+    io:format("~p~n", [f(a)]),
+    io:format("~p~n", [f(c)]).

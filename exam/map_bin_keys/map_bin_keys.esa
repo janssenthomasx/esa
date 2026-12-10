@@ -1,0 +1,6 @@
+-module(map_bin_keys).
+-export([main/0]).
+%% G20 Item 2: binary literals as map keys. Native prints [<<"a">>,<<"b">>].
+main() ->
+    M = #{<<"a">> => 1, <<"b">> => 2},
+    io:format("~p~n", [maps:keys(M)]).

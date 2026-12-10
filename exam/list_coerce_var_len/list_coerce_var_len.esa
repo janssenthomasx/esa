@@ -1,0 +1,10 @@
+-module(list_coerce_var_len).
+-export([main/0]).
+%% G40: runtime cons head is a non-literal list whose capacity differs
+%% from the joined element type (copy-loop coercion); the reverse
+%% comparison gives the false direction with the same trace shape.
+f(H, T) -> [H | T] < [[9, 9] | T].
+g(H, T) -> [[9, 9] | T] < [H | T].
+main() ->
+    io:format("~p~n", [f([1], [[0, 0]])]),
+    io:format("~p~n", [g([1], [[0, 0]])]).

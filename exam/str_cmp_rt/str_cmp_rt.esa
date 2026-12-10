@@ -1,0 +1,17 @@
+-module(str_cmp_rt).
+-export([main/0]).
+%% G30: runtime-bound string comparison (case-bound, helper return, parameter).
+mk() -> "ab".
+cmp_lt(X, Y) -> X < Y.
+cmp_eq(X, Y) -> X == Y.
+main() ->
+    S = case 1 of
+        1 -> "ab";
+        _ -> "ac"
+    end,
+    io:format("~p~n", [S < "ac"]),
+    io:format("~p~n", [S == "ab"]),
+    io:format("~p~n", [S /= "ac"]),
+    io:format("~p~n", [mk() < "ac"]),
+    io:format("~p~n", [cmp_lt("ab", "ac")]),
+    io:format("~p~n", [cmp_eq("ab", "ab")]).

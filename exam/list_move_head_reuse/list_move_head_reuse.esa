@@ -1,0 +1,10 @@
+-module(list_move_head_reuse).
+-export([main/0]).
+%% G40: a non-literal list head used by two conses in one comparison
+%% (clone before cons); h gives the true direction with the same
+%% head shape.
+f(A, T) -> [A | T] < [A | T].
+h(A, T) -> [A | T] < [[9] | T].
+main() ->
+    io:format("~p~n", [f([1], [[2]])]),
+    io:format("~p~n", [h([1], [[2]])]).
