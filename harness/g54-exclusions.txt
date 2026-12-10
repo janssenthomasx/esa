@@ -1,0 +1,6 @@
+# G54 exam exclusions (by name). Each MUST cite a muse ruling; no silent exclusions.
+# Format: <probe> <ruling-ref> (<note>)
+# The accept gate fails unless the FAIL set equals exactly this list.
+a_temp muse-#43748-ruling-2; G51-evidence-pack/vuln-list-5 (sci-side, trap 1007 via undeclared @sa_fmt_f64_shortest)
+dual_float_ret muse-#43748-ruling-2; G51-evidence-pack/vuln-list-5 (sci-side, trap 1007 via undeclared @sa_fmt_f64_shortest)
+dual_atom_ret muse-#43748-ruling-2; G51-evidence-pack/vuln-list-5 (sci-side, trap 1007 via undeclared @sa_fmt_f64_shortest)
