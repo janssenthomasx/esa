@@ -37,6 +37,7 @@ impl Translator {
                     })
                     .collect();
                 s = s.replace('\\', "\\\\").replace('"', "\\\"");
+                self.evaluate_folded_calls(node, env, w, Some(&info.atom_codes))?;
                 return Ok(self.route_static_frag(format!("\\\"{}\\\"", s), Vec::new()));
             }
         }

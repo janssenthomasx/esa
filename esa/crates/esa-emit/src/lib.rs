@@ -129,6 +129,9 @@ pub struct Translator {
     pub guard_unsafe: usize,
     /// An exact dynamic float match may have to distinguish the two zeros.
     pub(crate) needs_float_match_math: bool,
+    /// Sequencing context for ordinary calls that would otherwise
+    /// remain as inline SLA expressions.
+    pub(crate) eager_value_calls: bool,
     /// G44 (A): guard string-comparison helpers synthesized while
     /// lowering (one per var-vs-var guard site): the .sla text of
     /// each `__erlsa_guard_str_ord_N` helper fn, emitted into the
@@ -218,6 +221,7 @@ impl Translator {
             hetero_out_structs: Vec::new(),
             guard_unsafe: 0,
             needs_float_match_math: false,
+            eager_value_calls: false,
             guard_str_helpers: Vec::new(),
             guard_str_helper_n: 0,
             mb_servers: std::collections::HashSet::new(),

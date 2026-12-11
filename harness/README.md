@@ -197,3 +197,22 @@ with identical stdout/stderr and successful exits; no waiver is needed.
 Binary literals retain their Erlang tag even while using flat array
 storage. This does not change binary-slice validation or the native
 exception ABI.
+
+### Effectful format arguments
+
+Use `--corpus harness/probes/format-order` and check the native receipts:
+
+```bash
+python3 harness/tests/check_integer_match.py --suite format-order /path/to/census-artifacts
+```
+
+The nine positive programs must have byte-identical output and successful
+exits. The ordinary arguments covered here run once in list order before
+the outer print starts. Controls include nested calls, a later list-building
+prelude, reordering or rereading source bindings, projecting a returned
+tuple's fields, and expressions folded to known strings or predicates.
+The deliberate failed argument must emit the earlier argument's effect but
+none of the outer format. Its BEAM exception and native panic still have
+different exit/diagnostic records and remain red in the strict census.
+This does not change actor lowering, unsupported format directives, or
+native exception representation.

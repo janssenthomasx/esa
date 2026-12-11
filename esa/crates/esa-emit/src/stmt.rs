@@ -43,7 +43,7 @@ impl Translator {
                 return Ok(());
             }
             let atoms = info.atom_codes.clone();
-            let v = self.lower_expr(expr, env, w, Some(&atoms), None)?;
+            let v = self.lower_match_rhs(pat, expr, env, w, Some(&atoms))?;
             self.match_value(pat, v, env, w, Some(&atoms))?;
             return Ok(());
         }
@@ -136,7 +136,7 @@ impl Translator {
                 // G14 (C6): case in value position as a match RHS.
                 self.lower_case_value(expr, env, w, info, dual)?
             } else {
-                self.lower_expr(expr, env, w, Some(&atoms), None)?
+                self.lower_match_rhs(pat, expr, env, w, Some(&atoms))?
             };
             let v = self.match_value(pat, v, env, w, Some(&atoms))?;
             let code = self.ret_code(&v, info, w)?;

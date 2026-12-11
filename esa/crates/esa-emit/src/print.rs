@@ -4,7 +4,7 @@
 use crate::expr::VEnv;
 use crate::{ bytes_scan::module_needs_bytes_import, is_simple_code, node_children, Translator, Writer };
 use esa_ast::value::Env;
-use esa_ast::{FnKey, Node, Refusal, Ty, Value};
+use esa_ast::{Code, FnKey, Node, Refusal, Ty, Val, Value};
 use esa_ast::ty::{ sla_type };
 
 impl Translator {
@@ -239,30 +239,16 @@ impl Translator {
                     i += 2;
                     continue;
                 }
-                if d == 'p' || d == 'w' {
+                if matches!(d, 'p' | 'w' | 's') {
                     if ai >= arg_nodes.len() {
                         return Err(Refusal::new(
                             "4012",
                             "io:format missing argument".to_string(),
                         ));
                     }
-                    let (frag, codes) =
-                        self.render_print_arg(&arg_nodes[ai], env, w, info, eval_env, false)?;
-                    out_fmt.push(frag);
-                    out_codes.extend(codes);
-                    ai += 1;
-                    i += 2;
-                    continue;
-                }
-                if d == 's' {
-                    if ai >= arg_nodes.len() {
-                        return Err(Refusal::new(
-                            "4012",
-                            "io:format missing argument".to_string(),
-                        ));
-                    }
-                    let (frag, codes) =
-                        self.render_print_arg(&arg_nodes[ai], env, w, info, eval_env, true)?;
+                    let (frag, codes) = self.with_eager_value_calls(|tr| {
+                        tr.render_print_arg(&arg_nodes[ai], env, w, info, eval_env, d == 's')
+                    })?;
                     out_fmt.push(frag);
                     out_codes.extend(codes);
                     ai += 1;
@@ -339,6 +325,7 @@ impl Translator {
                             })
                             .collect();
                         let esc = s.replace('\\', "\\\\").replace('"', "\\\"");
+                        self.evaluate_folded_calls(node, env, w, Some(&info.atom_codes))?;
                         return Ok(self.route_static_frag(esc, Vec::new()));
                     }
                     return Err(Refusal::new(
@@ -350,6 +337,7 @@ impl Translator {
                     if bs.iter().all(|b| (32..=126).contains(b)) {
                         let s = String::from_utf8_lossy(bs).into_owned();
                         let esc = s.replace('\\', "\\\\").replace('"', "\\\"");
+                        self.evaluate_folded_calls(node, env, w, Some(&info.atom_codes))?;
                         return Ok(self.route_static_frag(esc, Vec::new()));
                     }
                     return Err(Refusal::new(
@@ -417,7 +405,10 @@ impl Translator {
             }
         }
         let atoms = info.atom_codes.clone();
-        let v = self.lower_expr(node, env, w, Some(&atoms), None)?;
+        let mut v = self.lower_expr(node, env, w, Some(&atoms), None)?;
+        if self.eager_value_calls {
+            self.materialize_print_scalar(&mut v, w);
+        }
         // A type test may be a runtime tag check, not a static fact.
         // In a direct is_map print, use that result instead of letting
         // the evaluator choose a different boolean.
@@ -434,6 +425,22 @@ impl Translator {
             ));
         }
         self.render_static(&v, static_v.as_ref().unwrap(), node, env, w, info)
+    }
+
+    fn materialize_print_scalar(&mut self, v: &mut Val, w: &mut Writer) {
+        let Code::Str(code) = &mut v.code else { return; };
+        let bare = code.strip_prefix('(')
+            .and_then(|s| s.strip_suffix(')'))
+            .unwrap_or(code);
+        let literal = match v.ty {
+            Ty::I64 | Ty::Atom => bare.parse::<i64>().is_ok(),
+            Ty::F64 => bare.parse::<f64>().is_ok(),
+            Ty::Bool => matches!(bare, "true" | "false"),
+            _ => return,
+        };
+        if !literal {
+            *code = self.materialize(code, w);
+        }
     }
 
     pub(crate) fn materialize(&mut self, code: &str, w: &mut Writer) -> String {

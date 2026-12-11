@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check observable behavior of the native literal/repeated match probes."""
+"""Check native match or format probes, including intentional badmatch."""
 
 import argparse
 import json
@@ -25,7 +25,20 @@ FLOAT_BADMATCH = {
     "q_rebind_float_mixed_zero": b"",
     "q_rebind_float_unequal": b"rhs\nmatched\nrhs\n",
 }
+FORMAT_MATCH = {
+    "q_fmt_atom_call": b"number(3)\natom\nvalue: 3 blue\n",
+    "q_fmt_tuple_call": b"build(8)\nvalue: {8,9}\n",
+    "q_format_folded_predicate": b"eval(1)\neval(2)\ntype: true 2\n",
+    "q_format_binding": b"eval(3)\nbetween\neval(4)\nbound: 4 3 3\n",
+    "q_format_direct": b"eval(1)\neval(2)\nouter: 1, 12\n",
+    "q_format_float": b"rhs\nrhs\n2.5 -1.25\n",
+    "q_format_late_prelude": b"eval(2)\nlist(5)\nvalues: 2 [5,6]\n",
+    "q_format_nested": b"eval(1)\neval(2)\neval(3)\neval(4)\nnested: {1,2} 34\n",
+    "q_format_static_chars": b'char 65\nchar 66\nchar 67\ntext\nAB | "C" | done\n',
+}
+FORMAT_BADMATCH = {"q_format_failed_arg": b"eval(1)\n"}
 SUITES = {
+    "format-order": (FORMAT_MATCH, FORMAT_BADMATCH),
     "integer-match": (MATCH, BADMATCH),
     "repeated-match": (REPEATED_MATCH, REPEATED_BADMATCH),
     "repeated-float": (FLOAT_MATCH, FLOAT_BADMATCH),
@@ -77,7 +90,7 @@ def main():
             require(b"badmatch" in beam_stdout + beam_stderr, f"{name}: BEAM did not raise badmatch")
             require(b"PANIC" in exe_stdout + exe_stderr, f"{name}: target did not panic")
             require(exe_stdout == bad[name] and beam_stdout.startswith(bad[name])
-                    and b"continued" not in beam_stdout,
+                    and b"continued" not in beam_stdout and b"outer:" not in beam_stdout,
                     f"{name}: wrong effects before or after badmatch")
         print(f"PASS {name}")
     return 0

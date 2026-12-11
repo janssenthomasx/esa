@@ -215,6 +215,9 @@ impl Translator {
                     self.is_map_out_ty(&v.ty).to_string()
                 }
             } else {
+                // During ordered value lowering, a predicate folded
+                // from the known argument still evaluates its source calls.
+                self.evaluate_folded_calls(arg, env, w, atoms)?;
                 self.guard_type_pred(name, arg, env, &HashMap::new())?
             };
             let statik = matches!(r.as_str(), "true" | "false")

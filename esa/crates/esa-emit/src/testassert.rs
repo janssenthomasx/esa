@@ -60,7 +60,7 @@ impl Translator {
             Err(_) => return Ok(()),
         };
         let atoms = info.atom_codes.clone();
-        let v = self.lower_expr(node, env, w, Some(&atoms), None)?;
+        let v = self.with_eager_value_calls(|tr| tr.lower_expr(node, env, w, Some(&atoms), None))?;
         self.assert_value(&v, &sv, node, w, counter)
     }
 

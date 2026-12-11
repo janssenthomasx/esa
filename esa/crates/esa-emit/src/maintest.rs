@@ -156,7 +156,7 @@ impl Translator {
                 return Ok(());
             }
             let atoms = info.atom_codes.clone();
-            let v = self.lower_expr(expr, env, w, Some(&atoms), None)?;
+            let v = self.lower_match_rhs(pat, expr, env, w, Some(&atoms))?;
             self.match_value(pat, v, env, w, Some(&atoms))?;
             if let Ok(sv) = self.ev.ev(expr, &mut eval_env.clone()) {
                 if let Ok(Some(b)) =
@@ -296,7 +296,7 @@ impl Translator {
                 let v = if matches!(&**expr, Node::Case { .. }) {
                     self.lower_case_value(expr, &mut env, &mut body, &info, &HashMap::new())?
                 } else {
-                    self.lower_expr(expr, &mut env, &mut body, Some(&atoms), None)?
+                    self.lower_match_rhs(pat, expr, &mut env, &mut body, Some(&atoms))?
                 };
                 self.match_value(pat, v, &mut env, &mut body, Some(&atoms))?;
                 if let Ok(sv) = self.ev.ev(expr, &mut eval_env.clone()) {

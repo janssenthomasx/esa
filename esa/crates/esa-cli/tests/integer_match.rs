@@ -206,3 +206,49 @@ main() -> checked(0.0, 0.0), sa_math_atan2().
         "{:?}", result.stderr
     );
 }
+
+#[test]
+fn format_arguments_finish_in_order_before_printing() {
+    for (case, markers) in [
+        ("q_format_direct", &["mark(1)", "mark(2)", "println(\"outer:"] as &[_]),
+        ("q_format_late_prelude", &["mark(2)", "items(5)", "println(\"values:"]),
+        ("q_format_nested", &["mark(1)", "mark(2)", "mark(3)", "mark(4)", "combine(", "println("]),
+        ("q_fmt_atom_call", &["mark(3)", "announce()", "println("]),
+        ("q_fmt_tuple_call", &["pair(8)", "println("]),
+        ("q_format_folded_predicate", &["mark(1)", "mark(2)", "println("]),
+        ("q_format_static_chars", &["label(65)", "label(66)", "label(67)", "text()", "println("]),
+    ] {
+        let sla = emit_fixture("format-order", case);
+        let main = main_body(&sla);
+        let mut previous = 0;
+        for marker in markers {
+            assert_eq!(main.matches(marker).count(), 1, "{case}: {main}");
+            let position = main.find(marker).unwrap();
+            assert!(previous <= position, "{case}: {main}");
+            previous = position;
+        }
+    }
+}
+
+#[test]
+fn format_reads_a_bound_scalar_without_repeating_its_call() {
+    let sla = emit_fixture("format-order", "q_format_binding");
+    let main = main_body(&sla);
+    let first = main.find("mark(3)").unwrap();
+    let between = main.find("println(\"between\")").unwrap();
+    let second = main.find("mark(4)").unwrap();
+    let outer = main.find("println(\"bound:").unwrap();
+    assert!(first < between && between < second && second < outer, "{main}");
+    assert_eq!(main.matches("mark(3)").count(), 1, "{main}");
+    assert_eq!(main.matches("mark(4)").count(), 1, "{main}");
+}
+
+#[test]
+fn format_does_not_start_before_a_failing_argument() {
+    let sla = emit_fixture("format-order", "q_format_failed_arg");
+    let main = main_body(&sla);
+    let first = main.find("mark(1)").unwrap();
+    let second = main.find("check(2)").unwrap();
+    let outer = main.find("println(\"outer:").unwrap();
+    assert!(first < second && second < outer, "{main}");
+}
