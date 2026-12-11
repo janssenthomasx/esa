@@ -51,7 +51,7 @@ here so a third party can reproduce the pipeline in-repo. G53 closing stands
   results.tsv, gen/, exe/, native/, beam/, env-*.txt) are NOT committed.
 - Method docs: ../BENCH-esa.md (muse #26428), ../CROSS-esa.md (muse #26483).
 
-## G54 readiness skeleton (muse #45500, G54-READINESS)
+## G54 acceptance (muse #45500, G54-READINESS)
 
 - g54-accept.sh — G54 acceptance runner, SKELETON. `check` mode verifies
   environment + pin + corpus inventory (runnable now, no heavy work).
@@ -59,19 +59,54 @@ here so a third party can reproduce the pipeline in-repo. G53 closing stands
   (written when muse assigns G54 scope); without it, exits 8 and runs
   nothing. Cross/bench run separately at final acceptance (same pattern
   as g53-accept.sh).
-- g54-census-check.py — census summary checker implementing the
-  FULL-COMPARISON rule (muse #43748 ruling 1): exe_ok counts only
-  dual-rc=0 + stdout-identical pairs; rc-divergent pairs are listed as
-  silent_accept / both_fail_divergent, never counted in exe_ok or
-  mismatch. Supersedes g52-census-check.py (dual-rc=0-only comparison)
-  for G54; g52's checker stays untouched as the G53 record.
+- g54-census-check.py — G54 raw census runner and gate. `run` writes a
+  fresh artifact directory with JSONL stage records and raw per-stage
+  stdout/stderr; `check` replays the same decision. Successful BEAM/EXE
+  pairs require byte-identical stdout and stderr. Timeouts, signals and
+  missing data are failures, not equivalent nonzero exit codes. An
+  all-nonzero pair never counts as a match. The label is display only;
+  `g54-accept.sh` takes the Python exit status directly.
+- g52-run.sh and g52-census-check.py keep the historic G52/G53 preview
+  format. Their truncated log is not accepted by the G54 gate. The
+  census gate does not treat generated SLA tests as the oracle; that
+  separate check remains part of the exam.
+
 - g54-exclusions.txt — exam exclusions by name (3, each with a muse
   ruling ref). The accept gate fails unless the FAIL set equals exactly
   this list; no silent exclusions.
-- g54-known-divergent.txt — registered rc-divergent census pairs
-  (q_dual_slice silent-accept; q_dual_arith_atom + q_dual_orelse
-  both-fail-divergent). The accept gate fails on any divergent pair
-  not listed here.
+- g54-known-divergent.txt — the three historical runtime exceptions.
+  An exception requires the same probe ID, direction/class and exact
+  exit pair. Their raw streams are preserved and any byte differences
+  are shown, not counted as success. All infrastructure errors and
+  any new exit pair fail. A resolved exception is explicitly printed.
 - Scope file: harness/g54-scope.txt does NOT exist yet — G54 scope is
   not assigned (exam plan only sets method; muse assigns scope after
   the user fixes the segment). Do not create it speculatively.
+
+
+### Portable census smoke and replay
+
+The full acceptance still needs the assigned G54 scope, separately
+maintained 183-case census and pinned toolchain. The checkout includes
+only two historical census examples, not a passing 183-case suite. For
+a portable green smoke case, run with a directory containing your
+deterministic `q_*.esa` sources (`-module(...)` must match the basename):
+
+```bash
+python3 harness/g54-census-check.py run --corpus /path/to/smoke \
+  --out /path/to/new-artifact-dir --esa /path/to/esa --sa /path/to/sa
+python3 harness/g54-census-check.py check --corpus /path/to/smoke \
+  --out /path/to/new-artifact-dir
+python3 -B -m unittest discover -v -s harness/tests -p test_g54_census.py
+```
+
+Use `--sla-bin /path/to/sla` if the SA host lacks the language plugin:
+the runner records a separate SLA-to-SA stage. Set the toolchain's
+normal standard-library environment (e.g. `SA_STD_DIR` and
+`SLA_STD_DIR`); optionally pass `--sla-dir` for the compiler working
+directory. Use `--known` with the exact same manifest to replay the
+full gate. On a clean run, `records.jsonl` must contain exactly one row
+per source digest and the raw byte files must match their recorded
+digests. Each case runs from a fresh copy, not inside the census source
+directory. Exit values: 0 accepted, 1 observed phase or semantic
+failure, 2 malformed/incomplete data or configuration.
