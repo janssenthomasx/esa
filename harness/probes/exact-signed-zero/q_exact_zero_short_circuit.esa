@@ -1,0 +1,20 @@
+-module(q_exact_zero_short_circuit).
+-export([main/0]).
+mark(N) ->
+    io:format("mark(~p)~n", [N]),
+    N.
+main() ->
+    Seed = mark(9),
+    io:format("seed=~p~n", [Seed]),
+    A = (0.0 =:= -0.0) andalso (mark(1) =:= 1),
+    B = (-0.0 =/= 0.0) orelse (mark(2) =:= 0),
+    C = (-0.0 =/= 0.0) andalso (mark(3) =:= 3),
+    D = (0.0 =:= -0.0) orelse (mark(4) =:= 4),
+    case A of
+        true -> io:format("unexpected A~n", []);
+        _ -> io:format("A=false~n", [])
+    end,
+    case B andalso C andalso D of
+        true -> io:format("B,C,D=true~n", []);
+        _ -> io:format("unexpected B,C,D~n", [])
+    end.

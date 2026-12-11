@@ -1,0 +1,13 @@
+-module(q_exact_zero_guard).
+-export([main/0]).
+zero_equal() when -0.0 =:= 0.0 -> 1;
+zero_equal() -> 0.
+zero_unequal() when 0.0 =/= -0.0 -> 1;
+zero_unequal() -> 0.
+main() ->
+    io:format("exact=~p different=~p~n", [zero_equal(), zero_unequal()]),
+    case 1 of
+        _ when 0.0 =:= -0.0 -> io:format("unexpected case guard~n", []);
+        _ when -0.0 =/= 0.0 -> io:format("next guard~n", []);
+        _ -> io:format("fallback~n", [])
+    end.

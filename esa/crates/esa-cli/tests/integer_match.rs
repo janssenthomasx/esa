@@ -721,3 +721,38 @@ fn exact_value_result_does_not_hoist_a_short_circuit_rhs() {
                 "{body}");
     }
 }
+
+
+#[test]
+fn opposite_float_zero_literals_are_never_exact_in_values_or_guards() {
+    let sla = emit_fixture("exact-signed-zero", "q_exact_zero_value");
+    let body = main_body(&sla);
+    assert_eq!(body.matches("if false {").count(), 2, "{body}");
+    assert_eq!(body.matches("if true {").count(), 1, "{body}");
+    let sla = emit_fixture("exact-signed-zero", "q_exact_zero_guard");
+    let (_, equal) = sla.split_once("fn zero_equal(").unwrap();
+    assert!(equal.split_once("\n}").unwrap().0.contains("if false {"), "{sla}");
+    let (_, unequal) = sla.split_once("fn zero_unequal(").unwrap();
+    assert!(unequal.split_once("\n}").unwrap().0.contains("if true {"), "{sla}");
+}
+
+#[test]
+fn zero_sign_fix_preserves_loose_equality_and_deferred_effects() {
+    let sla = emit_fixture("exact-signed-zero", "q_exact_zero_control");
+    assert!(sla.contains("0.0 == -0.0") && sla.contains("0.0 != -0.0"), "{sla}");
+    let sla = emit_fixture("exact-signed-zero", "q_exact_zero_short_circuit");
+    let body = main_body(&sla);
+    let mut previous = 0;
+    for (condition, call) in [
+        ("if (false)", "mark(1)"),
+        ("if ((!true))", "mark(2)"),
+        ("if (true)", "mark(3)"),
+        ("if ((!false))", "mark(4)"),
+    ] {
+        assert_eq!(body.matches(call).count(), 1, "{body}");
+        let position = body[previous..].find(condition).unwrap() + previous;
+        let call = body.find(call).unwrap();
+        assert!(position < call, "{body}");
+        previous = call;
+    }
+}

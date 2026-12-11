@@ -203,10 +203,10 @@ impl Translator {
                     None,
                 ));
             }
-            if let Some(exact) = self.exact_mixed_numeric_comparison(op, l_node, &l, r_node, &r) {
-                // Both operands are literals or already-stored scalar
-                // values. Their source kind decides the exact result;
-                // any preceding lowering stays in its original writer.
+            if let Some(exact) = self.exact_settled_numeric_comparison(op, l_node, &l, r_node, &r) {
+                // The settled operands have distinct source numeric
+                // kinds or distinct literal zero signs. Any preceding
+                // lowering stays in its original writer.
                 return Ok(Val::new(Code::Str(exact.to_string()), Ty::Bool, None));
             }
             if matches!(lt, Ty::I64 | Ty::F64) && matches!(rt, Ty::I64 | Ty::F64) {

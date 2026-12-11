@@ -1,0 +1,15 @@
+-module(q_exact_zero_value).
+-export([main/0]).
+main() ->
+    case 0.0 =:= -0.0 of
+        true -> io:format("unexpected exact~n", []);
+        _ -> io:format("different signs~n", [])
+    end,
+    case -0.0 =/= 0.0 of
+        true -> io:format("not exact~n", []);
+        _ -> io:format("unexpected equivalent~n", [])
+    end,
+    case -0.0 =:= 0.0 of
+        true -> io:format("unexpected reverse exact~n", []);
+        _ -> io:format("reverse different signs~n", [])
+    end.

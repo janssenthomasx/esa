@@ -1,4 +1,4 @@
-//! Exact comparisons of settled operands of different native numeric kinds.
+//! Exact comparisons of settled operands with proven distinct numeric values.
 use crate::Translator;
 use esa_ast::{Code, Node, Ty, Val, Value};
 
@@ -29,8 +29,25 @@ fn settled_number_kind(node: &Node, value: &Val) -> Option<NumericKind> {
     }
 }
 
+fn literal_zero_is_negative(node: &Node, value: &Val) -> Option<bool> {
+    // Do not use a variable's trace value to decide its runtime sign.
+    // Require the source float literal, its canonical spelling, and the
+    // lowered value to agree before omitting the numeric comparison.
+    let (Node::Float(source), Ty::F64, Some(Value::Float(known)), Code::Str(code)) =
+        (node, &value.ty, &value.statik, &value.code)
+    else {
+        return None;
+    };
+    if *source != 0.0 || *known != 0.0 {
+        return None;
+    }
+    let negative = source.is_sign_negative();
+    let spelling = if negative { "-0.0" } else { "0.0" };
+    (known.is_sign_negative() == negative && code == spelling).then_some(negative)
+}
+
 impl Translator {
-    pub(crate) fn exact_mixed_numeric_comparison(
+    pub(crate) fn exact_settled_numeric_comparison(
         &self,
         op: &str,
         left_node: &Node,
@@ -51,15 +68,33 @@ impl Translator {
         if !matches!(info.kind.as_str(), "main" | "scalar") {
             return None;
         }
-        let left = settled_number_kind(left_node, left)?;
-        let right = settled_number_kind(right_node, right)?;
-        (left != right).then_some(answer)
+        let left_kind = settled_number_kind(left_node, left)?;
+        let right_kind = settled_number_kind(right_node, right)?;
+        // OTP exact comparison distinguishes the two float zeros even
+        // though the native numeric equality used for loose == does not.
+        let differs = left_kind != right_kind
+            || (left_kind == NumericKind::Float
+                && literal_zero_is_negative(left_node, left)
+                    .zip(literal_zero_is_negative(right_node, right))
+                    .is_some_and(|(a, b)| a != b));
+        differs.then_some(answer)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn signed_zero_needs_consistent_literal_evidence() {
+        let lowered = |code: &str, f| Val::new(Code::Str(code.into()), Ty::F64, Some(Value::Float(f)));
+        assert_eq!(literal_zero_is_negative(&Node::Float(0.0), &lowered("0.0", 0.0)), Some(false));
+        assert_eq!(literal_zero_is_negative(&Node::Float(-0.0), &lowered("-0.0", -0.0)), Some(true));
+        assert_eq!(literal_zero_is_negative(&Node::Float(-0.0), &lowered("-0.0", 0.0)), None);
+        assert_eq!(literal_zero_is_negative(&Node::Float(-0.0), &lowered("0.0", -0.0)), None);
+        assert_eq!(literal_zero_is_negative(&Node::Float(-0.5), &lowered("-0.5", -0.5)), None);
+        assert_eq!(literal_zero_is_negative(&Node::Var("Z".into()), &lowered("t1", -0.0)), None);
+    }
 
     #[test]
     fn settled_numeric_proof_does_not_elide_evaluation_or_infer_a_source_kind_from_storage() {

@@ -1,0 +1,16 @@
+-module(q_exact_zero_control).
+-export([main/0]).
+same_sign() when 0.0 =:= 0.0 andalso -0.0 =:= -0.0 -> 1;
+same_sign() -> 0.
+loose_equal() when 0.0 == -0.0 andalso -0.0 =< 0.0 -> 1;
+loose_equal() -> 0.
+main() ->
+    io:format("same=~p loose=~p~n", [same_sign(), loose_equal()]),
+    case 0.0 /= -0.0 of
+        true -> io:format("unexpected loose difference~n", []);
+        _ -> io:format("loose equal~n", [])
+    end,
+    case 1.25 =:= 1.25 andalso 1.25 =/= -1.25 of
+        true -> io:format("nonzero controls~n", []);
+        _ -> io:format("unexpected nonzero~n", [])
+    end.
