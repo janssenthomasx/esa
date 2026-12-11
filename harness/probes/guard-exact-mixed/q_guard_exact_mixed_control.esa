@@ -1,0 +1,12 @@
+-module(q_guard_exact_mixed_control).
+-export([main/0]).
+integer_same() when 2 =:= 2 -> 1;
+integer_same() -> 0.
+float_same() when 2.0 =:= 2.0 -> 1;
+float_same() -> 0.
+loose_same() when 2 == 2.0 -> 1;
+loose_same() -> 0.
+loose_different() when -2 /= -2.0 -> 1;
+loose_different() -> 0.
+main() ->
+    io:format("control ~p ~p ~p ~p~n", [integer_same(), float_same(), loose_same(), loose_different()]).

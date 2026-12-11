@@ -1,0 +1,11 @@
+-module(q_guard_exact_mixed_case).
+-export([main/0]).
+seen(N) ->
+    io:format("seen(~p)~n", [N]),
+    N.
+main() ->
+    case seen(1) of
+        V when V =:= 1.0 -> io:format("exact~n", []);
+        V when V == 1.0 -> io:format("numeric=~p~n", [V]);
+        _ -> io:format("other~n", [])
+    end.

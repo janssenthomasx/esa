@@ -38,6 +38,7 @@ pub mod expr_binop;
 pub mod fnlower;
 pub mod forms;
 pub mod fwd;
+mod guard_numeric_exact;
 pub mod guard_str;
 pub mod hetero_ord;
 pub mod infer;

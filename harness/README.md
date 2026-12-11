@@ -412,3 +412,19 @@ still evaluated once using the existing scrutinee path.
 This is not a general runtime type comparison or a change to compound
 patterns. Other or unknown scalar classes, actor lowering, and exception
 behavior are outside this change.
+
+### Exact guards distinguish settled integer and float operands
+
+Run the portable raw gate with `--corpus harness/probes/guard-exact-mixed`
+(and `--sla-bin` for the standalone toolchain). All five programs must
+exit successfully with identical runtime bytes. In ordinary scalar
+guards, resolved integer and float literals or already stored variables
+of these different source kinds give false for `=:=` and true for
+`=/=`, without first coercing one kind to the other. The controls
+exercise both orders, arithmetic comparison's loose equality, and
+existing guard and scrutinee sequencing.
+
+The guard rule requires matching scalar type and source-number
+evidence. It does not skip computation or handle unknown or projected
+operands, same-kind signed-zero identity, non-guard comparisons, actor
+code, or a new exception path.

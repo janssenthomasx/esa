@@ -1,0 +1,16 @@
+-module(q_guard_exact_mixed_bound).
+-export([main/0]).
+integer_value(N) ->
+    io:format("integer(~p)~n", [N]),
+    N.
+float_value(N) ->
+    io:format("float(~p)~n", [N]),
+    N.
+main() ->
+    I = integer_value(6),
+    F = float_value(6.0),
+    case integer_value(0) of
+        _ when F =:= I orelse F /= I -> io:format("early~n", []);
+        _ when F =/= I andalso F == I -> io:format("different kinds~n", []);
+        _ -> io:format("fallback~n", [])
+    end.

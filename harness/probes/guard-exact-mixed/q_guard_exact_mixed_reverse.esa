@@ -1,0 +1,8 @@
+-module(q_guard_exact_mixed_reverse).
+-export([main/0]).
+same() when -2.0 =:= -2 -> 1;
+same() -> 0.
+different() when -2.0 =/= -2 -> 1;
+different() -> 0.
+main() ->
+    io:format("reverse exact=~p different=~p~n", [same(), different()]).

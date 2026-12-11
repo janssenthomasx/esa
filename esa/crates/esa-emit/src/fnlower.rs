@@ -419,6 +419,7 @@ impl Translator {
                 let rs = self.lower_guard(r, env, dual)?;
                 return Ok(format!("({} || {})", ls, rs));
             }
+            let (left_node, right_node) = (&**l, &**r);
             let mut w2 = Writer::new();
             let mut l = self.lower_expr(l, env, &mut w2, None, None)?;
             // G11: an operand that emits statements (a runtime cons,
@@ -464,6 +465,9 @@ impl Translator {
                     "4012",
                     "comparison on lists not supported in guard".to_string(),
                 ));
+            }
+            if let Some(exact) = self.exact_mixed_numeric_guard(op, left_node, &l, right_node, &r) {
+                return Ok(exact.to_string());
             }
             if matches!(l.ty, Ty::I64 | Ty::F64) && matches!(r.ty, Ty::I64 | Ty::F64) {
                 let t = if l.ty == Ty::F64 || r.ty == Ty::F64 {

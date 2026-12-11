@@ -1,0 +1,8 @@
+-module(q_guard_exact_mixed_literals).
+-export([main/0]).
+same() when 1 =:= 1.0 -> 1;
+same() -> 0.
+different() when 1 =/= 1.0 -> 1;
+different() -> 0.
+main() ->
+    io:format("exact=~p different=~p~n", [same(), different()]).

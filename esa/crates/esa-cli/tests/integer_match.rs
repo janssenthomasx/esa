@@ -640,3 +640,40 @@ fn equal_prebound_case_can_fall_through_a_false_guard_without_rebinding() {
     assert!(body.contains(&format!("if {} && ({} > 0)", cond, names[0])), "{body}");
     assert!(body.contains(&format!("else if {} && ({} < 0)", cond, names[0])), "{body}");
 }
+
+#[test]
+fn exact_guards_never_coerce_proven_unlike_numeric_classes() {
+    for case in ["q_guard_exact_mixed_literals", "q_guard_exact_mixed_reverse"] {
+        let sla = emit_fixture("guard-exact-mixed", case);
+        let (_, same) = sla.split_once("fn same(").unwrap();
+        let same = same.split_once("\n}").unwrap().0;
+        let (_, different) = sla.split_once("fn different(").unwrap();
+        let different = different.split_once("\n}").unwrap().0;
+        assert!(same.contains("if false {"), "{case}: {same}");
+        assert!(different.contains("if true {"), "{case}: {different}");
+        assert!(!same.contains("as f64") && !different.contains("as f64"), "{sla}");
+    }
+}
+
+#[test]
+fn mixed_guard_distinguishes_exact_from_loose_in_the_same_case() {
+    let sla = emit_fixture("guard-exact-mixed", "q_guard_exact_mixed_case");
+    let body = main_body(&sla);
+    assert_eq!(body.matches("seen(1)").count(), 1, "{body}");
+    assert!(body.find("seen(1)").unwrap() < body.find("if false").unwrap(), "{body}");
+    let later = body.find("else if").unwrap();
+    assert!(body[later..].contains("as f64") && body[later..].contains("== 1.0"), "{body}");
+}
+
+#[test]
+fn differently_typed_bound_guard_values_keep_evaluation_and_short_circuit_structure() {
+    let sla = emit_fixture("guard-exact-mixed", "q_guard_exact_mixed_bound");
+    let body = main_body(&sla);
+    let mut last = 0;
+    for marker in ["integer_value(6)", "float_value(6.0)", "integer_value(0)", "if (false ||", "else if (true &&"] {
+        assert_eq!(body.matches(marker).count(), 1, "{body}");
+        let index = body.find(marker).unwrap();
+        assert!(last <= index, "{body}");
+        last = index;
+    }
+}
