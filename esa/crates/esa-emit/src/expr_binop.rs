@@ -1,5 +1,5 @@
 //! Binary-op lowering (split out of expr.rs, G51): lower_binop —
-//! andalso/orelse/and/or, arithmetic, comparisons, and the Dual/Tri
+//! andalso/orelse/and/or/xor, arithmetic, comparisons, and the Dual/Tri
 //! struct arms. lower_expr stays in expr.rs.
 
 use crate::expr::{ VEnv, py_str_value };
@@ -17,8 +17,13 @@ impl Translator {
         w: &mut Writer,
         atoms: Option<&[(String, i64)]>,
     ) -> Result<Val, Refusal> {
-        if matches!(op, "and" | "or") && self.ordinary_strict_boolean_scope() {
+        if matches!(op, "and" | "or" | "xor") && self.ordinary_strict_boolean_scope() {
             return self.lower_strict_boolean(op, l_node, r_node, env, w, atoms);
+        }
+        if op == "xor" {
+            return Err(Refusal::new(
+                "4012", "xor requires an ordinary Boolean value position".to_string(),
+            ));
         }
         if matches!(op, "andalso" | "orelse" | "and" | "or") {
             let l = self.lower_expr(l_node, env, w, atoms, None)?;

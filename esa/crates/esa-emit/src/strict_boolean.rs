@@ -1,4 +1,4 @@
-//! Eager value-position and/or for ordinary, typed scalar Booleans.
+//! Eager value-position and/or/xor for ordinary, typed scalar Booleans.
 use crate::expr::VEnv;
 use crate::{Translator, Writer};
 use esa_ast::{Code, Node, Refusal, Ty, Val, Value};
@@ -30,7 +30,7 @@ impl Translator {
             Node::Var(name) => env.get(name).and_then(scalar_boolean_code).is_some(),
             Node::BinOp { op, l, r } => match op.as_str() {
                 "==" | "/=" | "=:= " | "=:=" | "=/=" | "=<" | "<" | ">" | ">="
-                | "and" | "or" => true,
+                | "and" | "or" | "xor" => true,
                 "andalso" | "orelse" => self.source_boolean(l, env) && self.source_boolean(r, env),
                 _ => false,
             },
@@ -68,7 +68,12 @@ impl Translator {
         // result; only their later, effect-free reads may short-circuit.
         let left = self.store_strict_boolean_operand(left, env, w, atoms)?;
         let right = self.store_strict_boolean_operand(right, env, w, atoms)?;
-        let target = if op == "and" { "&&" } else { "||" };
+        let target = match op {
+            "and" => "&&",
+            "or" => "||",
+            "xor" => "!=",
+            _ => unreachable!("not a strict Boolean operator"),
+        };
         Ok(Val::new(Code::Str(format!("({left} {target} {right})")), Ty::Bool, None))
     }
 }

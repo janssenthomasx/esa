@@ -1,0 +1,6 @@
+-module(q_strict_xor_unparenthesized_mixed).
+-export([main/0]).
+main() ->
+    A = true or true xor true,
+    B = true xor true and false,
+    io:format("mixed=~p,~p~n", [A, B]).

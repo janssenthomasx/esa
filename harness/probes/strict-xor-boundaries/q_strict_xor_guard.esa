@@ -1,0 +1,6 @@
+-module(q_strict_xor_guard).
+-export([main/0]).
+pick(N) when ((N =:= 1) xor (N =:= 2)) =:= true -> 11;
+pick(_) -> 22.
+main() ->
+    io:format("guard=~p,~p~n", [pick(1), pick(3)]).

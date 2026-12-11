@@ -1,0 +1,11 @@
+-module(q_strict_xor_precedence).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+main() ->
+    A = true xor false =:= true,
+    B = false andalso (observe(1) > 0) xor (observe(2) > 0),
+    C = true orelse (observe(3) > 0) xor (observe(4) > 0),
+    D = false orelse (observe(5) > 0) xor (observe(6) < 0),
+    io:format("precedence=~p,~p,~p,~p~n", [A, B, C, D]).

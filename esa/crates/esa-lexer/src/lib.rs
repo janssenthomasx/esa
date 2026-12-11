@@ -183,7 +183,9 @@ pub fn lex(src: &str) -> Result<Vec<Tok>, Refusal> {
                 j += 1;
             }
             let s: String = chars[i..j].iter().collect();
-            toks.push(Tok { kind: TokKind::Atom, val: TokVal::Text(s), line });
+            // Bare xor is reserved. A quoted 'xor' stays an ordinary atom.
+            let kind = if s == "xor" { TokKind::Op } else { TokKind::Atom };
+            toks.push(Tok { kind, val: TokVal::Text(s), line });
             i = j;
             continue;
         }

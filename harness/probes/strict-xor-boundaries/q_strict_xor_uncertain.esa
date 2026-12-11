@@ -1,0 +1,5 @@
+-module(q_strict_xor_uncertain).
+-export([main/0]).
+main() ->
+    A = false xor (true andalso 7),
+    io:format("excluded=~p~n", [A]).

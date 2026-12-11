@@ -1,0 +1,11 @@
+-module(q_strict_xor_helper).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+pick(A, B) -> (observe(A) > 2) xor (observe(B) > 2).
+main() ->
+    A = pick(1, 4),
+    B = pick(5, 6),
+    C = A xor B,
+    io:format("helper=~p,~p,~p~n", [A, B, C]).

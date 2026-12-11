@@ -1,0 +1,6 @@
+-module(q_strict_xor_quoted_kind).
+-export([main/0]).
+main() ->
+    A = is_atom('xor'),
+    B = 'xor' =:= 'xor',
+    io:format("quoted-kind=~p,~p~n", [A, B]).

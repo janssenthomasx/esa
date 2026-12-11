@@ -1,0 +1,14 @@
+-module(q_strict_xor_effects).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+main() ->
+    case (observe(1) =:= 1) xor (observe(2) =:= 2) of
+        true -> io:format("same=unexpected~n", []);
+        _ -> io:format("same=false~n", [])
+    end,
+    case (observe(3) =:= 0) xor (begin X = observe(4), X =:= 4 end) of
+        true -> io:format("different=true~n", []);
+        _ -> io:format("different=unexpected~n", [])
+    end.

@@ -1,0 +1,15 @@
+-module(q_strict_xor_helper_branch).
+-export([main/0]).
+flag(N) ->
+    io:format("observe(~p)~n", [N]),
+    case N > 2 of
+        true -> true;
+        _ -> false
+    end.
+pick(A, B) ->
+    case flag(A) xor flag(B) of
+        true -> 11;
+        _ -> 22
+    end.
+main() ->
+    io:format("helper=~p,~p~n", [pick(1, 4), pick(5, 6)]).

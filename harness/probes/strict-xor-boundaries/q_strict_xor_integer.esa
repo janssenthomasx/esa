@@ -1,0 +1,5 @@
+-module(q_strict_xor_integer).
+-export([main/0]).
+main() ->
+    A = false xor 7,
+    io:format("excluded=~p~n", [A]).

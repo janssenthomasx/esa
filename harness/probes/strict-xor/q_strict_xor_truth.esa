@@ -1,0 +1,10 @@
+-module(q_strict_xor_truth).
+-export([main/0]).
+main() ->
+    A = false xor false,
+    B = false xor true,
+    C = true xor false,
+    D = true xor true,
+    E = (true or true) xor (true and not false),
+    F = true xor true xor true,
+    io:format("truth=~p,~p,~p,~p grouped=~p chain=~p~n", [A, B, C, D, E, F]).

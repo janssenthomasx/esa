@@ -1,0 +1,4 @@
+-module(q_strict_xor_quoted_control).
+-export([main/0]).
+main() ->
+    io:format("quoted=~p~n", ['xor']).

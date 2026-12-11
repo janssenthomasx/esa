@@ -413,7 +413,7 @@ impl Evaluator {
                 let r = self.ev(&rnode, env)?;
                 Ok(atom(if is_true(&r) { "true" } else { "false" }))
             }
-            "and" | "or" => {
+            "and" | "or" | "xor" => {
                 let l = self.ev(&lnode, env)?;
                 let r = self.ev(&rnode, env)?;
                 let boolean = |v: &Value| match v {
@@ -423,7 +423,12 @@ impl Evaluator {
                 };
                 let l = boolean(&l)?;
                 let r = boolean(&r)?;
-                let result = if op == "and" { l && r } else { l || r };
+                let result = match op.as_str() {
+                    "and" => l && r,
+                    "or" => l || r,
+                    "xor" => l != r,
+                    _ => unreachable!("not a strict Boolean operator"),
+                };
                 Ok(atom(if result { "true" } else { "false" }))
             }
             "==" | "/=" | "=:= " | "=:=" | "=/=" | "=<" | "<" | ">" | ">=" => {
@@ -647,7 +652,7 @@ mod strict_boolean_eval_tests {
         let mut ev = Evaluator::new(Module {
             name: None, exports: vec![], has_opaque_attributes: false, funcs: vec![], records: vec![],
         });
-        for (op, boolean) in [("and", "false"), ("or", "true")] {
+        for (op, boolean) in [("and", "false"), ("or", "true"), ("xor", "false")] {
             let expression = Node::BinOp {
                 op: op.into(),
                 l: Box::new(Node::Atom(boolean.into())),

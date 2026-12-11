@@ -19,7 +19,7 @@ fn binprec(op: &str) -> Option<i64> {
         "and" => 5,
         "==" | "/=" | "=<" | "<" | ">" | ">=" | "=/=" | "=:=" => 6,
         "++" | "--" => 7,
-        "+" | "-" => 8,
+        "+" | "-" | "xor" => 8,
         "*" | "/" | "div" | "rem" => 9,
         "=:= " => 6,
         _ => return None,
@@ -90,34 +90,48 @@ fn subtract_closed_integer_lists(left: &Node, right: &Node) -> Option<Node> {
     Some(Node::List { items: remainder.into_iter().map(Node::Int).collect(), tail: None })
 }
 
+#[derive(Default)]
+struct InfixChain {
+    xor: bool,
+    legacy_strict: bool,
+}
+
 impl Parser {
     pub fn parse_expr(&mut self, minprec: i64) -> Result<Node, Refusal> {
+        let mut chain = InfixChain::default();
+        let expr = self.parse_infix(minprec, &mut chain)?;
+        // Erlang puts "xor", "or", and "+" in the same band, and
+        // "and" in the "*" band. Our older and/or ranks differ. Do not
+        // silently mix those ranks; explicit subexpressions are separate.
+        if chain.xor && chain.legacy_strict {
+            return Err(Refusal::new(
+                "4012", "parenthesize xor when mixing it with and/or".to_string(),
+            ));
+        }
+        Ok(expr)
+    }
+
+    fn parse_infix(&mut self, minprec: i64, chain: &mut InfixChain) -> Result<Node, Refusal> {
         let mut lhs = self.parse_unary()?;
         loop {
             let t = self.peek(0);
-            let mut op: Option<String> = None;
-            if t.kind == TokKind::Op {
-                if binprec(t.as_str()).is_some() {
-                    op = Some(t.as_str().to_string());
-                }
-            } else if t.kind == TokKind::Atom {
-                if binprec(t.as_str()).is_some() {
-                    op = Some(t.as_str().to_string());
-                }
+            if !matches!(t.kind, TokKind::Op | TokKind::Atom)
+                || (t.kind == TokKind::Atom && t.as_str() == "xor")
+            {
+                break;
             }
-            let op = match op {
-                None => break,
-                Some(o) => o,
-            };
-            let prec = binprec(&op).unwrap();
+            let Some(prec) = binprec(t.as_str()) else { break; };
             if prec < minprec {
                 break;
             }
+            let op = t.as_str().to_string();
+            chain.xor |= op == "xor";
+            chain.legacy_strict |= matches!(op.as_str(), "and" | "or");
             self.next();
             // ++ and -- share a right-associative precedence band.
             // In particular, A -- B -- C is A -- (B -- C).
             let rhs_min = if matches!(op.as_str(), "++" | "--") { prec } else { prec + 1 };
-            let rhs = self.parse_expr(rhs_min)?;
+            let rhs = self.parse_infix(rhs_min, chain)?;
             if op == "--" {
                 if let Some(reduced) = subtract_closed_integer_lists(&lhs, &rhs) {
                     lhs = reduced;
@@ -868,6 +882,37 @@ mod list_subtract_tests {
         ] {
             assert_eq!(subtract_closed_integer_lists(&valid, &unsupported), None);
             assert_eq!(subtract_closed_integer_lists(&unsupported, &valid), None);
+        }
+    }
+}
+
+#[cfg(test)]
+mod xor_tests {
+    use super::*;
+    use esa_lexer::lex;
+
+    fn expression(source: &str) -> Node {
+        let mut parser = Parser::new(lex(source).unwrap());
+        let node = parser.parse_expr(0).unwrap();
+        assert!(parser.at_eof());
+        node
+    }
+
+    #[test]
+    fn xor_is_additive_left_associative_but_a_quoted_xor_is_an_atom() {
+        let tokens = lex("xor 'xor'").unwrap();
+        assert_eq!(tokens[0].kind, TokKind::Op);
+        assert_eq!(tokens[1].kind, TokKind::Atom);
+        assert!(matches!(expression("'xor'"), Node::Atom(name) if name == "xor"));
+
+        for (text, parent) in [
+            ("true xor false =:= true", "=:="),
+            ("true xor false xor true", "xor"),
+        ] {
+            let Node::BinOp { op, l, r } = expression(text) else { panic!("{text}"); };
+            assert_eq!(op, parent);
+            assert!(matches!(*l, Node::BinOp { ref op, .. } if op == "xor"), "{text}");
+            assert!(matches!(*r, Node::Atom(ref name) if name == "true"), "{text}");
         }
     }
 }

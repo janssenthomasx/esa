@@ -137,7 +137,7 @@ impl Translator {
                 }
                 match op.as_str() {
                     "==" | "/=" | "=:= " | "=:=" | "=/=" | "=<" | "<" | ">" | ">="
-                    | "and" | "or" | "andalso" | "orelse" => Ty::Bool,
+                    | "and" | "or" | "xor" | "andalso" | "orelse" => Ty::Bool,
                     _ => {
                         // arithmetic: a float operand makes a float;
                         // an unknown or atom operand makes it

@@ -1020,3 +1020,49 @@ fn strict_boolean_value_lowering_does_not_emit_statements_into_guards() {
     assert!(body.contains("&&") && body.contains("== true"), "{body}");
     assert!(!body.contains(": bool ="), "{body}");
 }
+
+#[test]
+fn xor_stores_each_proven_boolean_once_before_its_inequality() {
+    let sla = emit_fixture("strict-xor", "q_strict_xor_effects");
+    let body = main_body(&sla);
+    let calls: Vec<_> = (1..=4).map(|n| {
+        let call = format!("observe({n})");
+        assert_eq!(body.matches(&call).count(), 1, "{body}");
+        body.find(&call).unwrap()
+    }).collect();
+    let compares: Vec<_> = body.match_indices(" != ").map(|(index, _)| index).collect();
+    assert_eq!(compares.len(), 2, "{body}");
+    assert!(calls[0] < calls[1] && calls[1] < compares[0], "{body}");
+    assert!(compares[0] < calls[2] && calls[2] < calls[3] && calls[3] < compares[1], "{body}");
+    assert_eq!(body.matches(": bool =").count(), 4, "{body}");
+
+    let helper = emit_fixture("strict-xor", "q_strict_xor_helper_branch");
+    let (_, pick) = helper.split_once("fn pick(").unwrap();
+    let pick = pick.split_once("\n}").unwrap().0;
+    assert_eq!(pick.matches(": bool =").count(), 2, "{pick}");
+    assert_eq!(pick.matches("flag(a)").count(), 1, "{pick}");
+    assert_eq!(pick.matches("flag(b)").count(), 1, "{pick}");
+    assert!(pick.find("flag(a)").unwrap() < pick.find("flag(b)").unwrap());
+    assert!(pick.find("flag(b)").unwrap() < pick.find(" != ").unwrap());
+}
+
+#[test]
+fn xor_refuses_unproved_truthiness_and_unsupported_syntax() {
+    for (case, expected) in [
+        ("q_strict_xor_integer", "strict Boolean operator requires proven Boolean operands"),
+        ("q_strict_xor_helper", "strict Boolean operator requires proven Boolean operands"),
+        ("q_strict_xor_uncertain", "strict Boolean operator requires proven Boolean operands"),
+        ("q_strict_xor_unparenthesized_mixed", "parenthesize xor when mixing it with and/or"),
+        ("q_strict_xor_guard", "xor requires an ordinary Boolean value position"),
+    ] {
+        let input = fixture_path("strict-xor-boundaries", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        assert!(stderr.contains(expected), "{case}: {stderr}");
+        assert!(!out.exists(), "{case}: emitted SLA for unsupported xor");
+    }
+}
