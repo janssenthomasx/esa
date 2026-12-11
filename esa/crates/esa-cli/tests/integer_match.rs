@@ -1305,7 +1305,6 @@ fn closed_list_tail_does_not_expand_ownership_runtime_sources_or_results() {
     for case in [
         "q_closed_list_tail_alias",
         "q_closed_list_tail_prebound",
-        "q_closed_list_tail_same_head",
         "q_closed_list_tail_rhs_call",
         "q_closed_list_tail_value_result",
         "q_closed_list_tail_prior_case",
@@ -1563,4 +1562,63 @@ fn static_tuple_mismatch_is_refused_instead_of_emitting_a_badmatch_envelope() {
         assert_eq!(result.status.code(), Some(2), "{stderr}");
         assert!(stderr.contains("proven integer tuple mismatch") && !out.exists(), "{stderr}");
     }
+}
+
+#[test]
+fn static_closed_list_can_check_equal_fresh_heads_and_keep_existing_suffix() {
+    let sla = emit_fixture("ordinary-closed-list-tail-boundaries", "q_closed_list_tail_same_head");
+    let body = main_body(&sla);
+    assert!(body.contains("repeated=") && !body.contains("panic("), "{body}");
+
+    let sla = emit_fixture("ordinary-list-head-equality", "q_list_head_equal_nested");
+    let body = main_body(&sla);
+    assert!(body.contains("sum_tail([3, 4], 2, 2)"), "{body}");
+    assert!(!body.contains("panic("), "{body}");
+
+    let sla = emit_fixture("ordinary-list-head-equality", "q_list_head_equal_discard");
+    assert_eq!(main_body(&sla).matches("same()").count(), 1);
+    let (_, same) = sla.split_once("fn same(").unwrap();
+    let same = same.split_once("\n}").unwrap().0;
+    assert!(same.find("before").unwrap() < same.find("matched").unwrap(), "{same}");
+}
+
+#[test]
+fn static_list_head_equality_does_not_admit_existing_owners_or_mixed_data() {
+    for (case, needle) in [
+        ("q_list_head_equal_alias_boundary", "list tail binding not supported here"),
+        ("q_list_head_equal_atom_boundary", "list pattern on non-list value"),
+        ("q_list_head_equal_call_boundary", "list tail binding not supported here"),
+        ("q_list_head_equal_float_boundary", "list tail binding not supported here"),
+        ("q_list_head_equal_hetero_tail_boundary", "list pattern on non-list value"),
+        ("q_list_head_equal_prebound_boundary", "list tail binding not supported here"),
+    ] {
+        let input = fixture_path("ordinary-list-head-equality", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
+    }
+}
+
+#[test]
+fn static_list_head_equality_refuses_a_known_mismatch_before_generating_target() {
+    // Compile-only; no source or target exception is executed.
+    let scratch = Scratch::new();
+    let input = scratch.0.join("q_c07_frontend_only.esa");
+    fs::write(&input, r#"
+-module(q_c07_frontend_only).
+-export([main/0]).
+main() ->
+    [A,A|T] = [9007199254740992,9007199254740993,5],
+    io:format("after=~p,~w~n", [A,T]).
+"#).unwrap();
+    let out = scratch.0.join("case.sla");
+    let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(&input).arg("-o").arg(&out)
+        .current_dir(&scratch.0).output().expect("run ESA");
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert_eq!(result.status.code(), Some(2), "{stderr}");
+    assert!(stderr.contains("proven integer list-head mismatch") && !out.exists(), "{stderr}");
 }

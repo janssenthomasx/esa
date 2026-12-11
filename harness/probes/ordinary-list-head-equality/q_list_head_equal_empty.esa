@@ -1,0 +1,5 @@
+-module(q_list_head_equal_empty).
+-export([main/0]).
+main() ->
+    [Head, Head | Tail] = [7,7],
+    io:format("empty=~p,~w,len=~p~n", [Head,Tail,length(Tail)]).

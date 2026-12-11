@@ -1,0 +1,5 @@
+-module(q_list_head_equal_atom_boundary).
+-export([main/0]).
+main() ->
+    [A,A|T] = [foo,foo,7],
+    io:format("atom-head=~p,~w~n", [A,T]).

@@ -1,0 +1,10 @@
+-module(q_list_head_equal_discard).
+-export([main/0]).
+same() ->
+    io:format("before~n", []),
+    [Head, Head | _] = [-3,-3,9],
+    io:format("matched=~p~n", [Head]),
+    Head.
+main() ->
+    X = same(),
+    io:format("discard=~p,~p~n", [X,X]).

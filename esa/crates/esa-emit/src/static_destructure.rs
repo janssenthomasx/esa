@@ -125,6 +125,17 @@ fn literal_field(node: &Node, env: &VEnv, facts: &HashMap<String, i64>) -> Optio
     }
 }
 
+fn require_equal_i64(want: i64, got: i64, pattern: &str) -> Result<(), Refusal> {
+    if want == got {
+        Ok(())
+    } else {
+        Err(Refusal::new(
+            "4012",
+            format!("proven integer {pattern} mismatch: badmatch emission is outside the supported subset"),
+        ))
+    }
+}
+
 impl TuplePlan<'_> {
     fn prove_equalities(&self, clause: &FnClause, index: usize, env: &VEnv) -> Result<(), Refusal> {
         if self.checks.is_empty() { return Ok(()); }
@@ -147,11 +158,7 @@ impl TuplePlan<'_> {
             let (Some(want), Some(got)) = (want, literal_field(field, env, &facts)) else {
                 return Err(unsupported());
             };
-            if want != got {
-                return Err(Refusal::new(
-                    "4012", "proven integer tuple mismatch: badmatch emission is outside the supported subset".into(),
-                ));
-            }
+            require_equal_i64(want, got, "tuple")?;
         }
         Ok(())
     }
@@ -199,14 +206,25 @@ impl Translator {
 
     fn plan_closed_list_tail(
         &mut self, pats: &[Node], tail: &Node, rhs: &Node, env: &VEnv, plan: &mut VEnv,
+        checks: &mut Vec<(i64, i64)>,
     ) -> Option<()> {
         let Node::Var(tail_name) = tail else { return None; };
         let mut budget = MAX_CLOSED_INTEGER_LIST_NODES;
         let values = closed_integer_literal_list(rhs, &mut budget)?;
         let (heads, suffix) = values.split_at_checked(pats.len())?;
+        let mut first_heads = HashMap::new();
         for (pat, value) in pats.iter().zip(heads) {
             let Node::Var(name) = pat else { return None; };
-            plan_fresh(name, literal_integer(*value), env, plan)?;
+            if name == "_" { continue; }
+            if let Some(&first) = first_heads.get(name.as_str()) {
+                // Compare only fresh head occurrences from this one
+                // source literal. Never take an existing owner, or
+                // use the trace to read or fold a list element.
+                checks.push((first, *value));
+            } else {
+                plan_fresh(name, literal_integer(*value), env, plan)?;
+                first_heads.insert(name.as_str(), *value);
+            }
         }
         if tail_name == "_" {
             return Some(());
@@ -250,13 +268,14 @@ impl Translator {
         }
 
         let mut plan = TuplePlan::default();
+        let mut list_checks = Vec::new();
         let proved = match &**pat {
             Node::Tuple(_) => {
                 let mut shape = MAX_SHAPE_NODES;
                 self.plan_static_tuple_fields(pat, expr, env, info, &mut plan, &mut shape)
             }
             Node::List { items, tail: Some(tail) } =>
-                self.plan_closed_list_tail(items, tail, expr, env, &mut plan.bindings),
+                self.plan_closed_list_tail(items, tail, expr, env, &mut plan.bindings, &mut list_checks),
             _ => None,
         };
         if proved.is_none() || (plan.bindings.is_empty() && plan.checks.is_empty()) {
@@ -271,6 +290,9 @@ impl Translator {
         // No check is acted on until the entire RHS shape and all
         // fresh names are proved. Never overwrite an existing owner.
         plan.prove_equalities(clause, index, env)?;
+        for (want, got) in list_checks {
+            require_equal_i64(want, got, "list-head")?;
+        }
         env.extend(plan.bindings);
 
         // Keep the existing main test oracle in sync independently.

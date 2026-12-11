@@ -1,0 +1,6 @@
+-module(q_list_head_equal_split).
+-export([main/0]).
+main() ->
+    [First, Second, First, _, Second | Tail] =
+        [9007199254740993, -4, 9007199254740993, 99, -4, 7, 8],
+    io:format("split=~p,~p,~w,len=~p~n", [First,Second,Tail,length(Tail)]).

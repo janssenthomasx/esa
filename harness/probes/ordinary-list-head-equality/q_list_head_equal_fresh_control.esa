@@ -1,0 +1,5 @@
+-module(q_list_head_equal_fresh_control).
+-export([main/0]).
+main() ->
+    [Head,Other|Tail] = [1,2,3],
+    io:format("fresh=~p,~p,~w~n", [Head,Other,Tail]).

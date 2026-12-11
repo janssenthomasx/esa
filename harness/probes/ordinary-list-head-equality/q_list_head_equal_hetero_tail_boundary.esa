@@ -1,0 +1,5 @@
+-module(q_list_head_equal_hetero_tail_boundary).
+-export([main/0]).
+main() ->
+    [A,A|T] = [1,1,foo],
+    io:format("hetero-tail=~p,~w~n", [A,T]).

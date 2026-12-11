@@ -1,0 +1,5 @@
+-module(q_list_head_equal_float_boundary).
+-export([main/0]).
+main() ->
+    [A,A|T] = [2.0,2.0,5],
+    io:format("float-head=~p,~w~n", [A,T]).
