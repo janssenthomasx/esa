@@ -252,3 +252,33 @@ fn format_does_not_start_before_a_failing_argument() {
     let outer = main.find("println(\"outer:").unwrap();
     assert!(first < second && second < outer, "{main}");
 }
+
+#[test]
+fn write_format_uses_numeric_slots_for_known_charlists() {
+    let sla = emit_fixture("format-write", "q_fmt_charlist_w");
+    let main = main_body(&sla);
+    assert!(main.contains("println(\"p=\\\"ab\\\"\");"), "{main}");
+    assert!(main.contains("println(\"w=[{},{}]\""), "{main}");
+    assert!(main.contains("println(\"s=ab\");"), "{main}");
+}
+
+#[test]
+fn write_format_prepares_effectful_charlists_once_and_in_order() {
+    let sla = emit_fixture("format-write", "q_fmt_charlist_write_effects");
+    let main = main_body(&sla);
+    let mut previous = 0;
+    for marker in ["first()", "second()", "mark(69)", "mark(70)", "mark(71)", "println(\"outer"] {
+        assert_eq!(main.matches(marker).count(), 1, "{main}");
+        let position = main.find(marker).unwrap();
+        assert!(previous <= position, "{main}");
+        previous = position;
+    }
+}
+
+#[test]
+fn literal_and_bound_charlists_have_known_write_shape_in_local_functions() {
+    let sla = emit_fixture("format-write", "q_fmt_charlist_in_fn");
+    let (_, render) = sla.split_once("fn render(").unwrap();
+    let body = render.split_once("\n}").unwrap().0;
+    assert!(body.contains("println(\"inner [{},{}] [{}]\""), "{body}");
+}

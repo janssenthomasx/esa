@@ -7,6 +7,12 @@ use esa_ast::value::Env;
 use esa_ast::{Code, FnKey, Node, Refusal, Ty, Val, Value};
 use esa_ast::ty::{ sla_type };
 
+enum PrintStyle {
+    Pretty,
+    Write,
+    Text,
+}
+
 impl Translator {
     pub fn lower(&mut self) -> Result<String, Refusal> {
         self.collect_input_atoms();
@@ -246,8 +252,13 @@ impl Translator {
                             "io:format missing argument".to_string(),
                         ));
                     }
+                    let style = match d {
+                        'w' => PrintStyle::Write,
+                        's' => PrintStyle::Text,
+                        _ => PrintStyle::Pretty,
+                    };
                     let (frag, codes) = self.with_eager_value_calls(|tr| {
-                        tr.render_print_arg(&arg_nodes[ai], env, w, info, eval_env, d == 's')
+                        tr.render_print_arg(&arg_nodes[ai], env, w, info, eval_env, style)
                     })?;
                     out_fmt.push(frag);
                     out_codes.extend(codes);
@@ -293,25 +304,92 @@ impl Translator {
         Ok(())
     }
 
-    pub(crate) fn render_print_arg(
+    fn known_write_charlist_len(node: &Node, env: &VEnv, known: Option<&Value>) -> Option<usize> {
+        let from_value = |value: &Value| match value {
+            Value::List(items) if !items.is_empty()
+                && items.iter().all(|item| matches!(item, Value::Int(c) if (32..=126).contains(c))) =>
+            {
+                Some(items.len())
+            }
+            _ => None,
+        };
+        if let Some(v) = known {
+            return from_value(v);
+        }
+        // Local-function print sites have no trace environment; literal
+        // lists and bindings with known values are still known here.
+        match node {
+            Node::Var(name) => env.get(name).and_then(|v| v.statik.as_ref()).and_then(from_value),
+            Node::Str(s) if !s.is_empty() && s.bytes().all(|c| (32..=126).contains(&c)) =>
+                Some(s.len()),
+            Node::List { items, tail: None } if !items.is_empty()
+                && items.iter().all(|item| matches!(item, Node::Int(c) if (32..=126).contains(c))) =>
+            {
+                Some(items.len())
+            }
+            _ => None,
+        }
+    }
+
+    fn render_write_charlist(
+        &mut self,
+        node: &Node,
+        env: &mut VEnv,
+        w: &mut Writer,
+        info: &esa_ast::FnInfo,
+        n: usize,
+    ) -> Result<(String, Vec<String>), Refusal> {
+        // The evaluator establishes the known shape, not the emitted
+        // character values. Evaluate once before writing any format chunk,
+        // and read only the known slots of the existing typed list pair.
+        let v = self.lower_expr(node, env, w, Some(&info.atom_codes), None)?;
+        let unsupported = || Refusal::new(
+            "4013", "known charlist under ~w needs a fixed i64 list layout".to_string(),
+        );
+        let (Ty::List(elem, capacity), Code::Pair(arr, len)) = (&v.ty, &v.code) else {
+            return Err(unsupported());
+        };
+        let known_len = match len.parse::<usize>() {
+            Ok(k) => k == n,
+            Err(_) => matches!(&v.statik, Some(Value::List(items)) if items.len() == n),
+        };
+        if **elem != Ty::I64 || n > *capacity || !known_len
+            || matches!(&v.statik, Some(Value::Bytes(_)))
+        {
+            return Err(unsupported());
+        }
+        let arr = self.materialize(arr, w);
+        let codes = (0..n).map(|i| format!("{}[{}]", arr, i)).collect();
+        let frag = format!("[{}]", vec!["{}"; n].join(","));
+        Ok((frag, codes))
+    }
+
+    fn render_print_arg(
         &mut self,
         node: &Node,
         env: &mut VEnv,
         w: &mut Writer,
         info: &esa_ast::FnInfo,
         eval_env: Option<&Env>,
-        _string: bool,
+        style: PrintStyle,
     ) -> Result<(String, Vec<String>), Refusal> {
         let mut static_v: Option<Value> = None;
         if let Some(eenv) = eval_env {
             let mut eenv2 = eenv.clone();
             static_v = self.ev.ev(node, &mut eenv2).ok();
         }
+        // Write format only differs here for a known ordinary top-level
+        // printable charlist. Compound and actor formatting is unchanged.
+        if matches!(style, PrintStyle::Write) && self.eager_value_calls {
+            if let Some(n) = Self::known_write_charlist_len(node, env, static_v.as_ref()) {
+                return self.render_write_charlist(node, env, w, info, n);
+            }
+        }
         // G13 (C6): ~s honours the string flag. A static printable
         // char list (or printable binary) renders as the bare
         // string, without quotes; a static non-char-list is 4012; a
         // dynamic char list is 4013 (no runtime string rendering).
-        if _string {
+        if matches!(style, PrintStyle::Text) {
             match &static_v {
                 Some(Value::List(items)) => {
                     if items.iter().all(|x| {
@@ -371,7 +449,8 @@ impl Translator {
             let mut parts: Vec<String> = Vec::new();
             let mut codes: Vec<String> = Vec::new();
             for item in items {
-                let (f, c) = self.render_print_arg(item, env, w, info, eval_env, false)?;
+                let (f, c) =
+                    self.render_print_arg(item, env, w, info, eval_env, PrintStyle::Pretty)?;
                 parts.push(f);
                 codes.extend(c);
             }

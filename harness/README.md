@@ -216,3 +216,15 @@ none of the outer format. Its BEAM exception and native panic still have
 different exit/diagnostic records and remain red in the strict census.
 This does not change actor lowering, unsupported format directives, or
 native exception representation.
+
+### Write format for known charlists
+
+Run the portable raw gate with `--corpus harness/probes/format-write`.
+All five programs must exit successfully with byte-identical output and
+no waiver. They cover `~w` numeric spelling for known top-level printable
+ASCII charlists, literal and bound values, a helper returning a charlist,
+and left-to-right effects across mixed directives. The same input's `~p`
+and `~s` spellings are unchanged; empty, nonprintable and scalar operands
+retain their existing paths. The new lowering needs an ordinary fixed
+`i64` list pair with consistent known length and sufficient capacity. It does not add a general
+Erlang write printer for nested terms or dynamically sized charlists.
