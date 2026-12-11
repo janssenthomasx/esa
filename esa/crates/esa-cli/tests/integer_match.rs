@@ -859,7 +859,7 @@ fn checked_plus_retains_exact_comparison_and_single_evaluation() {
 
 #[test]
 fn unary_plus_refuses_nonnumeric_unproven_and_nonliteral_float_operands() {
-    for case in ["q_unary_plus_atom", "q_unary_plus_boolean", "q_unary_plus_unproved", "q_unary_plus_exact"] {
+    for case in ["q_unary_plus_atom", "q_unary_plus_boolean", "q_unary_plus_unproved_step", "q_unary_plus_exact"] {
         let input = fixture_path("unary-plus-boundaries", case);
         let scratch = Scratch::new();
         let out = scratch.0.join("case.sla");
@@ -874,5 +874,30 @@ fn unary_plus_refuses_nonnumeric_unproven_and_nonliteral_float_operands() {
         };
         assert!(stderr.contains(diagnostic), "{case}: {stderr}");
         assert!(!out.exists(), "{case}: emitted SLA for unsupported unary plus");
+    }
+}
+
+
+#[test]
+fn closed_unary_plus_keeps_the_checked_integer_kind() {
+    let sla = emit_fixture("unary-plus-checked", "q_unary_plus_unproved");
+    let body = main_body(&sla);
+    assert!(body.contains("6") && !body.contains("2 * 3"), "{body}");
+    let sla = emit_fixture("unary-plus-checked", "q_unary_plus_closed");
+    let body = main_body(&sla);
+    assert!(body.contains("13") && body.contains("-6") && body.contains("if false {"), "{body}");
+}
+
+#[test]
+fn neutral_unary_plus_keeps_the_lowered_typed_expression_and_order() {
+    let sla = emit_fixture("unary-plus-checked", "q_unary_plus_raw_identity");
+    assert!(sla.contains("return (0 + ((n - 0) * 1));") && sla.contains("if ((n + 0) > 0)"), "{sla}");
+    let body = main_body(&sla);
+    let mut prior = 0;
+    for call in ["observe(-5)", "observe(8)", "observe(4)", "observe(-4)"] {
+        assert_eq!(body.matches(call).count(), 1, "{body}");
+        let offset = body.find(call).unwrap();
+        assert!(offset >= prior, "{body}");
+        prior = offset;
     }
 }

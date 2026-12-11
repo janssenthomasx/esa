@@ -1,0 +1,11 @@
+-module(q_unary_plus_raw_identity).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+keep(N) -> +(0 + ((N - 0) * 1)).
+choose(N) when +(N + 0) > 0 -> 7;
+choose(_) -> 9.
+main() ->
+    io:format("kept=~p,~p guards=~p,~p~n",
+              [keep(observe(-5)), keep(observe(8)), choose(observe(4)), choose(observe(-4))]).

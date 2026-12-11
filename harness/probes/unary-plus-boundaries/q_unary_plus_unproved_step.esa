@@ -1,0 +1,5 @@
+-module(q_unary_plus_unproved_step).
+-export([main/0]).
+step(N) -> +(N + 1).
+main() ->
+    io:format("step=~p~n", [step(2)]).

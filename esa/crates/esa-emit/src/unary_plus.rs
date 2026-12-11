@@ -1,5 +1,6 @@
 //! Checked unary plus on ordinary integer expressions.
 use crate::Translator;
+use crate::expr::VEnv;
 use esa_ast::{Code, FnInfo, FnKey, Node, Refusal, Ty, Val, Value};
 
 /// Only use this proof helper after lowering the expression: all stripped
@@ -14,12 +15,34 @@ pub(crate) fn strip_checked_plus(mut operand: &Node) -> &Node {
     operand
 }
 
+// Every permitted operation is the identity on *all* i64 values.
+// This is a proof on an already lowered operand, not an AST rewrite:
+// the returned leaf is only used to validate the source parameter.
+fn neutral_integer_leaf(mut operand: &Node) -> Option<&Node> {
+    loop {
+        operand = strip_checked_plus(operand);
+        operand = match operand {
+            Node::Var(_) => return Some(operand),
+            Node::BinOp { op, l, r } => match (op.as_str(), &**l, &**r) {
+                ("+", Node::Int(0), right) | ("*", Node::Int(1), right) => right,
+                ("+" | "-", left, Node::Int(0)) | ("*", left, Node::Int(1)) => left,
+                _ => return None,
+            },
+            _ => return None,
+        };
+    }
+}
+
 impl Translator {
-    pub(crate) fn checked_unary_plus(&self, operand: &Node, value: Val) -> Result<Val, Refusal> {
+    pub(crate) fn checked_unary_plus(
+        &self, operand: &Node, value: Val, env: &VEnv,
+    ) -> Result<Val, Refusal> {
         let unsupported = || Refusal::new(
             "4012", "nonliteral unary plus requires a proven integer operand".to_string(),
         );
-        let Code::Str(code) = &value.code else { return Err(unsupported()); };
+        if !matches!(&value.code, Code::Str(_)) {
+            return Err(unsupported());
+        }
         if self.mb_uses || !self.spawn_pids.is_empty() || !self.spawn_map.is_empty() {
             return Err(unsupported());
         }
@@ -40,9 +63,15 @@ impl Translator {
         }
         let proven = match (&value.ty, &value.statik) {
             (Ty::I64, Some(Value::Int(_))) => true,
-            (Ty::I64, None) if info.kind == "scalar" => self.is_integer_plus_parameter(
-                key, info, strip_checked_plus(operand), code,
-            ),
+            (Ty::I64, None) if info.kind == "scalar" => neutral_integer_leaf(operand)
+                .and_then(|leaf| {
+                    let Node::Var(source) = leaf else { return None; };
+                    let base = env.get(source)?;
+                    let (Ty::I64, Code::Str(code)) = (&base.ty, &base.code) else {
+                        return None;
+                    };
+                    Some(self.is_integer_plus_parameter(key, info, leaf, code))
+                }).unwrap_or(false),
             // Some Erlang atom/layout encodings can use an i64 carrier;
             // a mismatched source fact is not a numeric operand.
             _ => false,

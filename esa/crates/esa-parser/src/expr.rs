@@ -26,6 +26,29 @@ fn binprec(op: &str) -> Option<i64> {
     })
 }
 
+/// Prove a closed, effect-free integer tree without running the general
+/// evaluator. Every intermediate must fit the supported integer carrier.
+fn checked_closed_integer(node: &Node) -> Option<Result<i64, ()>> {
+    match node {
+        Node::Int(n) => Some(Ok(*n)),
+        Node::UnOp { op, e } if op == "-" => {
+            Some(checked_closed_integer(e)?.and_then(|n| n.checked_neg().ok_or(())))
+        }
+        Node::BinOp { op, l, r } => {
+            let checked: fn(i64, i64) -> Option<i64> = match op.as_str() {
+                "+" => i64::checked_add,
+                "-" => i64::checked_sub,
+                "*" => i64::checked_mul,
+                _ => return None,
+            };
+            let l = checked_closed_integer(l)?;
+            let r = checked_closed_integer(r)?;
+            Some(l.and_then(|l| r.and_then(|r| checked(l, r).ok_or(()))))
+        }
+        _ => None,
+    }
+}
+
 impl Parser {
     pub fn parse_expr(&mut self, minprec: i64) -> Result<Node, Refusal> {
         let mut lhs = self.parse_unary()?;
@@ -69,7 +92,16 @@ impl Parser {
                 // Retain the original float, including its zero sign.
                 Node::Int(_) => operand,
                 Node::Float(f) if f.is_finite() => operand,
-                _ => Node::UnOp { op: "+".to_string(), e: Box::new(operand) },
+                _ => match checked_closed_integer(&operand) {
+                    Some(Ok(n)) if n != i64::MIN => Node::Int(n),
+                    // Do not introduce an i64::MIN literal: the older
+                    // literal negation and target spelling cannot be
+                    // assumed to handle that newly materialized literal.
+                    Some(_) => return Err(Refusal::new(
+                        "4012", "closed unary plus is outside the supported integer literal range".to_string(),
+                    )),
+                    None => Node::UnOp { op: "+".to_string(), e: Box::new(operand) },
+                },
             });
         }
         if self.at_op("-") {
@@ -700,5 +732,34 @@ impl Parser {
         let body = self.parse_body(&["end"])?;
         self.eat_atom("end")?;
         Ok(Node::Fun { params, body })
+    }
+}
+
+
+#[cfg(test)]
+mod checked_unary_plus_tests {
+    use super::*;
+
+    fn bin(op: &str, l: Node, r: Node) -> Node {
+        Node::BinOp { op: op.into(), l: Box::new(l), r: Box::new(r) }
+    }
+
+    #[test]
+    fn closed_integer_proof_checks_each_intermediate_and_excludes_other_kinds() {
+        let small = bin("-", bin("*", Node::Int(2), Node::Int(4)), Node::Int(1));
+        assert_eq!(checked_closed_integer(&small), Some(Ok(7)));
+        // The final result would fit; the intermediate still does not.
+        let wide = bin("-", bin("+", Node::Int(i64::MAX), Node::Int(1)), Node::Int(1));
+        assert_eq!(checked_closed_integer(&wide), Some(Err(())));
+        let minimum = bin("-", Node::Int(-i64::MAX), Node::Int(1));
+        let negated = Node::UnOp { op: "-".into(), e: Box::new(minimum) };
+        assert_eq!(checked_closed_integer(&negated), Some(Err(())));
+        for invalid in [
+            bin("/", Node::Int(2), Node::Int(1)),
+            bin("+", Node::Float(1.0), Node::Int(1)),
+            bin("+", Node::Var("N".into()), Node::Int(0)),
+        ] {
+            assert_eq!(checked_closed_integer(&invalid), None);
+        }
     }
 }

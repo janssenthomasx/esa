@@ -1,0 +1,5 @@
+-module(q_unary_plus_checked_control).
+-export([main/0]).
+plain(N) -> (0 + ((N - 0) * 1)).
+main() ->
+    io:format("plain=~p literal=~p~n", [plain(-4), +(5)]).

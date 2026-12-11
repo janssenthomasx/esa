@@ -1,0 +1,13 @@
+-module(q_unary_plus_closed).
+-export([main/0]).
+choose() when +(4 * 3) =:= 12 -> 20;
+choose() -> 30.
+main() ->
+    A = +(2 * (3 + 4) - 1),
+    B = +(-(2 * 3)),
+    C = +((+(1 + 2)) * 3),
+    io:format("arithmetic=~p,~p,~p guard=~p~n", [A, B, C, choose()]),
+    case +(2 * 3) =:= 6.0 of
+        true -> io:format("unexpected float kind~n", []);
+        _ -> io:format("integer kind~n", [])
+    end.
