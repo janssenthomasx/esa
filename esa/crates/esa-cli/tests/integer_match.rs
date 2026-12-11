@@ -156,3 +156,53 @@ fn bound_nonprintable_binary_uses_binary_argument_slot() {
     assert!(body.contains("classify(true,"));
     assert!(body.contains(", 255u8);"));
 }
+
+#[test]
+fn dynamic_float_match_checks_numeric_value_then_signed_zero() {
+    let sla = emit_fixture("repeated-float", "q_rebind_float_equal");
+    assert!(sla.contains(r#"@import "sa_std/core/num/math.sai""#));
+    let (_, checked) = sla.split_once("fn checked(").unwrap();
+    let body = checked.split_once("\n}").unwrap().0;
+    assert_eq!(body.matches("observe(").count(), 1, "{body}");
+    let rhs = body.find("observe(").unwrap();
+    let compare = body.find("if a !=").unwrap();
+    let zero_branch = body.find("else if a == 0.0").unwrap();
+    let sign_check = body.find("sa_math_atan2(a, -1.0)").unwrap();
+    assert!(rhs < compare && compare < zero_branch && zero_branch < sign_check);
+    assert_eq!(body.matches("sa_math_atan2(").count(), 2, "{body}");
+    assert!(sign_check < body.find("return ").unwrap());
+}
+
+#[test]
+fn float_match_with_known_nonzero_operand_needs_no_math_contract() {
+    let sla = emit_fixture("repeated-float", "q_rebind_float_nonzero_literal");
+    assert!(sla.contains("if a != 2.5 { panic("));
+    assert!(!sla.contains("sa_math_atan2"));
+    assert!(!sla.contains("core/num/math.sai"));
+}
+
+#[test]
+fn dynamic_float_match_does_not_call_a_shadowing_source_function() {
+    let scratch = Scratch::new();
+    let input = scratch.0.join("q_float_shadow.esa");
+    fs::write(&input, r#"
+-module(q_float_shadow).
+-export([main/0]).
+sa_math_atan2() -> 7.
+checked(A, B) -> A = B.
+main() -> checked(0.0, 0.0), sa_math_atan2().
+"#).unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_esa"))
+        .arg(input)
+        .arg("-o")
+        .arg(scratch.0.join("case.sla"))
+        .current_dir(&scratch.0)
+        .output()
+        .expect("run ESA");
+    assert_eq!(result.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&result.stderr)
+            .contains("[ERLSA-4012] source function sa_math_atan2 conflicts with exact float match"),
+        "{:?}", result.stderr
+    );
+}

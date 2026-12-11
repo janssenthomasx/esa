@@ -162,9 +162,29 @@ verifies the positive control, preserves the original binding, and
 requires the correct effects before and no output after a failed match.
 It covers integer versus float, exact sign of float literals on OTP 27+,
 and evaluating a dynamic RHS once. Repeated non-scalar or unstable
-prior bindings and dynamic float-to-float equality are refused rather
-than guessed. This does not implement full compound-pattern matching
-or make the native panic ABI identical to Erlang exceptions.
+prior bindings are refused rather than guessed. This does not implement
+full compound-pattern matching or make the native panic ABI identical
+to Erlang exceptions.
+
+### Repeated float-binding regression (OTP 27+)
+
+Collect raw results with the portable gate using
+`--corpus harness/probes/repeated-float`. Then run:
+
+```bash
+python3 harness/tests/check_integer_match.py --suite repeated-float /path/to/census-artifacts
+```
+
+The three positive programs must be byte-identical. The other three
+must stop at the failed match without running later effects; the raw
+gate remains red for their different exception/termination ABI.
+Ordinary repeated finite `f64` bindings compare numerically first. Only
+equal numerical zeros need an additional sign check: the existing
+typed `sa_math_atan2` maps positive and negative zero at x = -1 to
+opposite angles, which are unequal without a bit cast. A source
+function shadowing this contract name is refused if the sign check
+is needed. This does not change comparison operators, clause heads,
+compound patterns, or the native runtime.
 
 ### Constant binary kind regression
 

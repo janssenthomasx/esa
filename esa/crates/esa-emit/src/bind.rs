@@ -115,16 +115,14 @@ impl Translator {
                 "4012", "repeated match across atom/boolean layouts".to_string(),
             ));
         }
-        let float_equal = if bound.ty == Ty::F64 && rhs.ty == Ty::F64 {
-            match (float_literal(old), float_literal(new)) {
-                (Some(a), Some(b)) => Some(a.to_bits() == b.to_bits()),
-                _ => return Err(Refusal::new(
-                    "4012", "dynamic float repeated match requires exact float representation".to_string(),
-                )),
-            }
+        let float_pair = bound.ty == Ty::F64 && rhs.ty == Ty::F64;
+        let (old_float, new_float) = if float_pair {
+            (float_literal(old), float_literal(new))
         } else {
-            None
+            (None, None)
         };
+        let float_equal = old_float.zip(new_float)
+            .map(|(a, b)| a.to_bits() == b.to_bits());
         let once = if literal(new, &rhs.ty) {
             new.clone()
         } else {
@@ -133,12 +131,49 @@ impl Translator {
         if bound.ty != rhs.ty || float_equal == Some(false) {
             w.w(&format!("panic({}); // badmatch", self.panic()));
         } else if float_equal.is_none() && old != &once {
-            w.w(&format!(
-                "if {} != {} {{ panic({}); }}; // badmatch", old, once, self.panic()
-            ));
+            let can_both_be_zero = float_pair
+                && ![old_float, new_float].into_iter().flatten().any(|value| value != 0.0);
+            if can_both_be_zero {
+                self.check_float_with_signed_zero(old, &once, w)?;
+            } else {
+                w.w(&format!(
+                    "if {} != {} {{ panic({}); }}; // badmatch", old, once, self.panic()
+                ));
+            }
         }
         rhs.code = Code::Str(once);
         Ok(rhs)
+    }
+
+    fn check_float_with_signed_zero(
+        &mut self,
+        old: &str,
+        once: &str,
+        w: &mut Writer,
+    ) -> Result<(), Refusal> {
+        // The imported pure f64 contract can be shadowed by a source
+        // function in SLA. Never let a match invoke user code by mistake.
+        if self.module.funcs.iter().any(|((name, _), _)| name == "sa_math_atan2") {
+            return Err(Refusal::new(
+                "4012", "source function sa_math_atan2 conflicts with exact float match".to_string(),
+            ));
+        }
+        self.needs_float_match_math = true;
+        let panic = self.panic();
+        w.open(&format!("if {} != {}", old, once));
+        w.w(&format!("panic({}); // badmatch", panic));
+        w.else_if(&format!("{} == 0.0", old));
+        // For finite f64 terms, only equal numerical zeros can have
+        // different bits. OTP 27+ exact matching observes their signs.
+        // The existing typed atan2 contract maps ±0 at x = -1 to ±pi,
+        // where numeric inequality can distinguish them. SLA 'as' is
+        // a numerical conversion, not a bit cast.
+        w.w(&format!(
+            "if sa_math_atan2({}, -1.0) != sa_math_atan2({}, -1.0) {{ panic({}); }}; // badmatch",
+            old, once, panic,
+        ));
+        w.close();
+        Ok(())
     }
 
     pub fn bind_pattern(

@@ -38,7 +38,6 @@ impl Translator {
         if self.uses_bytes() {
             out.w("@import \"sla_std/bytes.sla\"");
         }
-        out.w("");
         // G13 (K2): struct definitions are emitted AFTER the body is
         // lowered, not before. The pair/MapOut structs for maps are
         // registered lazily while lowering (their key/value types
@@ -79,6 +78,10 @@ impl Translator {
             }
             body.w("");
         }
+        if self.needs_float_match_math {
+            out.w("@import \"sa_std/core/num/math.sai\"");
+        }
+        out.w("");
         for (name, fields) in &self.structs.clone() {
             out.open(&format!("struct {}", name));
             for (fname, ftype) in fields {

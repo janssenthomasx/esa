@@ -127,6 +127,8 @@ pub struct Translator {
     /// an unguarded Dual arithmetic refuses 4011 instead of
     /// emitting its float-form guard.
     pub guard_unsafe: usize,
+    /// An exact dynamic float match may have to distinguish the two zeros.
+    pub(crate) needs_float_match_math: bool,
     /// G44 (A): guard string-comparison helpers synthesized while
     /// lowering (one per var-vs-var guard site): the .sla text of
     /// each `__erlsa_guard_str_ord_N` helper fn, emitted into the
@@ -215,6 +217,7 @@ impl Translator {
             tri_out_structs: Vec::new(),
             hetero_out_structs: Vec::new(),
             guard_unsafe: 0,
+            needs_float_match_math: false,
             guard_str_helpers: Vec::new(),
             guard_str_helper_n: 0,
             mb_servers: std::collections::HashSet::new(),
