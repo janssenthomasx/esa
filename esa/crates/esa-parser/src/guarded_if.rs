@@ -41,12 +41,14 @@ fn join_alternatives(groups: Vec<Vec<Node>>) -> Vec<Node> {
     vec![join_tests(tests, "orelse")]
 }
 
-pub(crate) fn join_integer_function_guards(groups: Vec<Vec<Node>>) -> Result<Vec<Node>, Refusal> {
+pub(crate) fn join_integer_alternative_guards(
+    groups: Vec<Vec<Node>>, kind: &str,
+) -> Result<Vec<Node>, Refusal> {
     if groups.iter().map(Vec::len).sum::<usize>() > MAX_IF_ALTERNATIVE_TESTS {
-        return Err(Refusal::new("4008", "function guard alternatives exceed the supported test budget".into()));
+        return Err(Refusal::new("4008", format!("{kind} guard alternatives exceed the supported test budget")));
     }
     if !groups.iter().flatten().all(|node| integer_if_test(node).is_some()) {
-        return Err(Refusal::new("4008", "function guard alternatives require simple integer comparisons".into()));
+        return Err(Refusal::new("4008", format!("{kind} guard alternatives require simple integer comparisons")));
     }
     Ok(join_alternatives(groups))
 }

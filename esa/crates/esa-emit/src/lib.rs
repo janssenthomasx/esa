@@ -28,6 +28,7 @@ pub mod bytes_scan;
 pub mod call;
 pub mod call_fallback;
 pub mod case;
+mod case_guard_alternatives;
 pub mod case_value;
 pub mod coerce;
 pub mod cons;
@@ -216,6 +217,7 @@ impl Translator {
     pub fn new(module: Module, src_name: String) -> Result<Translator, Refusal> {
         function_guard_alternatives::check_function_guard_source(&module)?;
         guarded_if::check_if_print_placement(&module)?;
+        case_guard_alternatives::check_source(&module)?;
         let ev = Evaluator::new(module.clone());
         let mut tr = Translator {
             module,

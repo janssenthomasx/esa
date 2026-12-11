@@ -1,0 +1,6 @@
+-module(q_case_alt_function_boundary).
+-export([main/0]).
+choose(N) -> R = case N of X when X =:= 1; X =:= 2 -> 11; _ -> 22 end, R.
+main() ->
+    R = choose(2),
+    io:format("helper=~p~n", [R]).

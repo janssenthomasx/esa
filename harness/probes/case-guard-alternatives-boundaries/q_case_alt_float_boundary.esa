@@ -1,0 +1,6 @@
+-module(q_case_alt_float_boundary).
+-export([main/0]).
+main() ->
+    N = 2.0,
+    R = case N of X when X == 1; X == 2 -> 11; _ -> 22 end,
+    io:format("float=~p~n", [R]).

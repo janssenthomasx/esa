@@ -1,0 +1,6 @@
+-module(q_case_alt_no_wildcard_boundary).
+-export([main/0]).
+main() ->
+    N = 2,
+    R = case N of X when X =:= 1; X =:= 2 -> 11 end,
+    io:format("chosen-no-wildcard=~p~n", [R]).

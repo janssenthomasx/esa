@@ -1,0 +1,14 @@
+-module(q_case_alt_separate_scopes).
+-export([main/0]).
+main() ->
+    One = 1, Alias = One,
+    R1 = case Alias of
+        First when First =:= 1; First =:= 2 -> 11;
+        _ -> 22
+    end,
+    Two = 3,
+    R2 = case Two of
+        Second when Second =:= 1; Second =:= 2 -> 11;
+        _ -> Alias
+    end,
+    io:format("separate=~p,~p~n", [R1, R2]).

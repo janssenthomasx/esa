@@ -789,6 +789,7 @@ impl Parser {
             }
             clauses.push(CaseClause {
                 from_if: true,
+                integer_case_guards: false,
                 pat: Node::Var("_".into()),
                 guard,
                 body,
@@ -805,12 +806,27 @@ impl Parser {
     pub fn parse_case(&mut self) -> Result<Node, Refusal> {
         let e = self.parse_expr(0)?;
         self.eat_atom("of")?;
-        let mut clauses = vec![self.parse_clause_body()?];
+        let mut clauses = vec![self.parse_case_or_receive_clause(true)?];
         while self.at_op(";") {
             self.next();
-            clauses.push(self.parse_clause_body()?);
+            clauses.push(self.parse_case_or_receive_clause(true)?);
         }
         self.eat_atom("end")?;
+        if clauses.iter().any(|cl| cl.integer_case_guards) {
+            // All guarded neighbors use the same exact integer
+            // proof. An unmarked single group remains a comma
+            // sequence, not a user-written Boolean join.
+            for cl in &mut clauses {
+                if !cl.integer_case_guards && cl.guard.iter().flatten().any(|guard|
+                    esa_ast::guarded_if::integer_if_test(guard).is_none())
+                {
+                    return Err(Refusal::new(
+                        "4008", "case guard alternatives require simple neighboring comparisons".into(),
+                    ));
+                }
+                cl.integer_case_guards = true;
+            }
+        }
         Ok(Node::Case { expr: Box::new(e), clauses })
     }
 
@@ -888,7 +904,7 @@ impl Parser {
         }
         self.eat_op("->")?;
         let body = self.parse_body(&[";", "catch", "end"])?;
-        Ok(CaseClause { from_if: false, pat, guard, body })
+        Ok(CaseClause { from_if: false, integer_case_guards: false, pat, guard, body })
     }
 
     pub fn parse_fun(&mut self) -> Result<Node, Refusal> {
@@ -1147,6 +1163,37 @@ mod guarded_if_tests {
         assert_eq!(clauses[1].body, vec![Node::Int(0)]);
         assert!(parse("if N >= 2 -> io:format(\"n~n\") end").is_err());
         assert!(parse("if is_integer(N) -> io:format(\"n~n\"); true -> 0 end").is_err());
+    }
+}
+
+#[cfg(test)]
+mod case_guard_alternatives_tests {
+    use super::*;
+    use esa_lexer::lex;
+
+    #[test]
+    fn case_guard_groups_join_conjunctions_before_the_next_alternative() {
+        let source = "case N of X when X > 0, X < 4; X =:= 7 -> 1; Y when Y =:= 0 -> 2; _ -> 3 end";
+        let Node::Case { clauses, .. } = Parser::new(lex(source).unwrap()).parse_expr(0).unwrap()
+        else { panic!("not a case"); };
+        assert_eq!(clauses.len(), 3);
+        assert!(clauses.iter().all(|cl| cl.integer_case_guards && !cl.from_if));
+        let Node::BinOp { op, l, r } = &clauses[0].guard.as_ref().unwrap()[0]
+        else { panic!("not a group"); };
+        assert_eq!(op, "orelse");
+        assert!(matches!(&**l, Node::BinOp { op, .. } if op == "andalso"));
+        assert!(matches!(&**r, Node::BinOp { op, .. } if op == "=:="));
+        assert!(clauses[2].guard.is_none());
+    }
+
+    #[test]
+    fn ordinary_unguarded_cases_and_other_guard_parser_do_not_pick_up_the_marker() {
+        let source = "case N of X when X =:= 1 -> 1; _ -> 2 end";
+        let Node::Case { clauses, .. } = Parser::new(lex(source).unwrap()).parse_expr(0).unwrap()
+        else { panic!("not a case"); };
+        assert!(clauses.iter().all(|cl| !cl.integer_case_guards));
+        let err = Parser::new(lex("X =:= 1; X =:= 2").unwrap()).parse_guard().unwrap_err();
+        assert_eq!(err.code, "4003");
     }
 }
 

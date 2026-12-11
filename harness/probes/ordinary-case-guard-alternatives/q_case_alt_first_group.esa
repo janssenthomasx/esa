@@ -1,0 +1,8 @@
+-module(q_case_alt_first_group).
+-export([main/0]).
+main() ->
+    Value = case 1 of
+        X when X =:= 1, X < 9; X =:= 3, X > 5 -> X;
+        _ -> 22
+    end,
+    io:format("first-group=~p~n", [Value]).

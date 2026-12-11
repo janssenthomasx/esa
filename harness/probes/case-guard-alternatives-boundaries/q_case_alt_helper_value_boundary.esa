@@ -1,0 +1,7 @@
+-module(q_case_alt_helper_value_boundary).
+-export([main/0]).
+observe(X) -> io:format("source=~p~n", [X]), X.
+main() ->
+    N = observe(2),
+    R = case N of X when X =:= 1; X =:= 2 -> 11; _ -> 22 end,
+    io:format("traced-value=~p~n", [R]).

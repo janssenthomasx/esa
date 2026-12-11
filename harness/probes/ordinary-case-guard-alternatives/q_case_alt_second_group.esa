@@ -1,0 +1,10 @@
+-module(q_case_alt_second_group).
+-export([main/0]).
+main() ->
+    N = 2, Fence = 9,
+    Value = case N of
+        X when X =:= 0, Fence =:= 0; X =:= 2, Fence =:= 9 -> 31;
+        Y when Y > 0 -> 12;
+        _ -> 22
+    end,
+    io:format("second-first=~p~n", [Value]).

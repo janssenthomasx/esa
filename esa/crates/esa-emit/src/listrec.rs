@@ -361,6 +361,7 @@ impl Translator {
                     .map(|c| {
                         Ok(CaseClause {
                             from_if: c.from_if,
+                            integer_case_guards: c.integer_case_guards,
                             pat: sub(&c.pat)?,
                             guard: match &c.guard {
                                 Some(g) => Some(sub_many(g)?),
@@ -400,6 +401,7 @@ impl Translator {
                     .map(|c| {
                         Ok(CaseClause {
                             from_if: c.from_if,
+                            integer_case_guards: c.integer_case_guards,
                             pat: sub(&c.pat)?,
                             guard: match &c.guard {
                                 Some(g) => Some(sub_many(g)?),
@@ -428,6 +430,7 @@ impl Translator {
                     .map(|c| {
                         Ok(CaseClause {
                             from_if: c.from_if,
+                            integer_case_guards: c.integer_case_guards,
                             pat: sub(&c.pat)?,
                             guard: match &c.guard {
                                 Some(g) => Some(sub_many(g)?),

@@ -1,0 +1,5 @@
+-module(q_case_alt_tuple_boundary).
+-export([main/0]).
+main() ->
+    R = case {1, 2} of {A, B} when A =:= 1; B =:= 2 -> 11; _ -> 22 end,
+    io:format("tuple=~p~n", [R]).

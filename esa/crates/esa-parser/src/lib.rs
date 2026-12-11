@@ -302,7 +302,7 @@ impl Parser {
             self.eat_op(")")?;
             let (guard, integer_guard_alternatives) = if self.at_atom("when") {
                 self.next();
-                let (tests, alternatives) = self.parse_function_guard()?;
+                let (tests, alternatives) = self.parse_alternative_guard("function")?;
                 (Some(tests), alternatives)
             } else {
                 (None, false)
@@ -326,7 +326,7 @@ impl Parser {
         Ok(clauses)
     }
 
-    fn parse_function_guard(&mut self) -> Result<(Vec<Node>, bool), Refusal> {
+    fn parse_alternative_guard(&mut self, kind: &str) -> Result<(Vec<Node>, bool), Refusal> {
         let saved = std::mem::replace(&mut self.in_guard, true);
         let result = (|| {
             let first = self.parse_guard_conjunction()?;
@@ -336,12 +336,12 @@ impl Parser {
             let mut groups = vec![first];
             while self.at_op(";") {
                 if groups.len() == guarded_if::MAX_IF_GUARD_ALTERNATIVES {
-                    return Err(Refusal::new("4008", "function guard alternatives exceed the supported test budget".into()));
+                    return Err(Refusal::new("4008", format!("{kind} guard alternatives exceed the supported test budget")));
                 }
                 self.next();
                 groups.push(self.parse_guard_conjunction()?);
             }
-            let tests = guarded_if::join_integer_function_guards(groups)?;
+            let tests = guarded_if::join_integer_alternative_guards(groups, kind)?;
             Ok((tests, true))
         })();
         self.in_guard = saved;
@@ -505,15 +505,25 @@ impl Parser {
     }
 
     pub fn parse_clause_body(&mut self) -> Result<CaseClause, Refusal> {
+        self.parse_case_or_receive_clause(false)
+    }
+
+    fn parse_case_or_receive_clause(&mut self, ordinary_case: bool) -> Result<CaseClause, Refusal> {
         let pat = self.parse_pattern()?;
-        let mut guard = None;
-        if self.at_atom("when") {
+        let (guard, integer_case_guards) = if self.at_atom("when") {
             self.next();
-            guard = Some(self.parse_guard()?);
-        }
+            if ordinary_case {
+                let (tests, alternatives) = self.parse_alternative_guard("case")?;
+                (Some(tests), alternatives)
+            } else {
+                (Some(self.parse_guard()?), false)
+            }
+        } else {
+            (None, false)
+        };
         self.eat_op("->")?;
         let body = self.parse_body(&[";", "end"])?;
-        Ok(CaseClause { from_if: false, pat, guard, body })
+        Ok(CaseClause { from_if: false, integer_case_guards, pat, guard, body })
     }
 }
 

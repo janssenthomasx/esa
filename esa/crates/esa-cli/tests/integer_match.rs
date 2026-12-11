@@ -1411,7 +1411,6 @@ fn function_guard_alternatives_promote_the_archived_case_and_keep_group_order() 
 #[test]
 fn function_guard_alternatives_require_private_simple_total_functions() {
     for (case, needle) in [
-        ("q_fn_guard_case_boundary", "guard or (;) not supported"),
         ("q_fn_guard_float_test", "require simple integer comparisons"),
         ("q_fn_guard_mixed", "literal arguments at every direct call site"),
         ("q_fn_guard_no_fallback", "final unguarded catch-all"),
@@ -1419,6 +1418,43 @@ fn function_guard_alternatives_require_private_simple_total_functions() {
         ("q_fn_guard_recursive", "nonrecursive scalar bodies"),
     ] {
         let input = fixture_path("ordinary-function-guard-alternatives", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
+    }
+}
+
+#[test]
+fn ordinary_case_guard_alternatives_keep_first_match_and_final_wildcard() {
+    let sla = emit_fixture("ordinary-function-guard-alternatives", "q_fn_guard_case_boundary");
+    let body = main_body(&sla);
+    assert!(body.contains(" || ") && body.contains("else"), "{body}");
+    assert!(body.contains("= 11;") && body.contains("= 22;"), "{body}");
+    assert!(!body.contains("panic("), "{body}");
+
+    let sla = emit_fixture("ordinary-case-guard-alternatives", "q_case_alt_second_group");
+    let body = main_body(&sla);
+    assert!(body.contains(" && ") && body.contains(" || "), "{body}");
+    assert!(body.find("= 31;").unwrap() < body.find("= 12;").unwrap(), "{body}");
+}
+
+#[test]
+fn ordinary_case_guard_alternatives_keep_scope_scalar_and_fallback_boundaries() {
+    for (case, needle) in [
+        ("q_case_alt_atom_result_boundary", "one direct integer result"),
+        ("q_case_alt_float_boundary", "literal-backed scrutinee"),
+        ("q_case_alt_function_boundary", "direct main/0 result binding"),
+        ("q_case_alt_helper_value_boundary", "literal-backed scrutinee"),
+        ("q_case_alt_nested_boundary", "direct main/0 result binding"),
+        ("q_case_alt_no_wildcard_boundary", "final unguarded wildcard"),
+        ("q_case_alt_prebound_boundary", "fresh simple variable"),
+        ("q_case_alt_tuple_boundary", "literal-backed scrutinee"),
+    ] {
+        let input = fixture_path("case-guard-alternatives-boundaries", case);
         let scratch = Scratch::new();
         let out = scratch.0.join("case.sla");
         let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)

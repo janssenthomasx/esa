@@ -1,0 +1,10 @@
+-module(q_case_alt_wide_pattern).
+-export([main/0]).
+main() ->
+    N = 9007199254740993,
+    Value = case N of
+        X when X =:= 9007199254740992; X < 9007199254740992 -> 10;
+        9007199254740993 when N == 9007199254740993 -> N;
+        _ -> 22
+    end,
+    io:format("wide=~p~n", [Value]).

@@ -1,0 +1,9 @@
+-module(q_case_alt_fallback).
+-export([main/0]).
+main() ->
+    N = 2,
+    Value = case N of
+        X when X =:= 1, X =:= 2; X =:= 2, X =:= 3 -> 99;
+        _ -> 77
+    end,
+    io:format("fallback=~p~n", [Value]).

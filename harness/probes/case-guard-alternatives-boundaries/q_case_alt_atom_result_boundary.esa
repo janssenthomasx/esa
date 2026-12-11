@@ -1,0 +1,6 @@
+-module(q_case_alt_atom_result_boundary).
+-export([main/0]).
+main() ->
+    N = 2,
+    R = case N of X when X =:= 1; X =:= 2 -> ok; _ -> no end,
+    io:format("atom-result=~p~n", [R]).

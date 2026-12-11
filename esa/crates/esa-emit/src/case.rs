@@ -290,7 +290,7 @@ impl Translator {
         }
         if let Some(guard) = &cl.guard {
             for t in guard {
-                let code = if cl.from_if {
+                let code = if cl.from_if || cl.integer_case_guards {
                     self.lower_integer_if_test(t, &mut env2, info, dual)?
                 } else {
                     self.lower_guard(t, &mut env2, dual)?

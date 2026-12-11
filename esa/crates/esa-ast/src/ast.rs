@@ -130,6 +130,8 @@ impl Node {
 pub struct CaseClause {
     /// An ordinary integer if lowered through the existing case chain.
     pub from_if: bool,
+    /// The enclosing ordinary case contains checked integer guard alternatives.
+    pub integer_case_guards: bool,
     pub pat: Node,
     pub guard: Option<Vec<Node>>,
     pub body: Vec<Node>,

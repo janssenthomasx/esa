@@ -1,0 +1,8 @@
+-module(q_c04_fixed_countdown).
+-export([main/0]).
+count(0, Acc) -> Acc;
+count(N, Acc) when N > 0 -> count(N - 1, Acc + 1).
+main() ->
+    Zero = count(0, 0),
+    Three = count(3, 0),
+    io:format("countdown=~p,~p~n", [Zero, Three]).

@@ -39,6 +39,13 @@ impl Translator {
             _ => unreachable!(),
         };
 
+        let integer_groups = clauses.iter().any(|cl| cl.integer_case_guards);
+        if integer_groups && (info.kind != "main" || self.mb_uses || !self.spawn_map.is_empty()
+            || !self.spawn_pids.is_empty() || !self.proven_settled_integer(expr, env, info))
+        {
+            return Err(Refusal::new("4008", "case guard alternatives need a settled ordinary integer".into()));
+        }
+
         // G30: decide the result mode before emitting anything. If
         // every clause body statically evaluates to a non-empty list
         // with a joinable scalar element type, the case value is a
@@ -125,6 +132,11 @@ impl Translator {
                 }
             } else {
                 w.else_if(&cond);
+            }
+            if integer_groups && !cl.body.first().is_some_and(|value|
+                self.proven_settled_integer(value, &env2, info))
+            {
+                return Err(Refusal::new("4008", "case guard alternatives need a settled integer result".into()));
             }
             let vcode = if has_if_local_result(cl) {
                 self.lower_if_local_result(cl, &mut env2, w, info, dual)?

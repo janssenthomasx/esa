@@ -1,0 +1,11 @@
+-module(q_c04_case_order_default).
+-export([main/0]).
+choose(N) ->
+    case N of
+        X when X > 1 -> 11;
+        X when X > 0 -> 22;
+        _ -> 33
+    end.
+main() ->
+    A = choose(2), B = choose(1), C = choose(0),
+    io:format("case=~p,~p,~p~n", [A, B, C]).
