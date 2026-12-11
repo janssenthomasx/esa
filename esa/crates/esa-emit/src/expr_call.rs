@@ -5,7 +5,7 @@
 
 use crate::expr::VEnv;
 use crate::{ Translator, Writer };
-use esa_ast::{ Code, FnKey, Node, Refusal, Ty, Val, Value };
+use esa_ast::{ BinSize, Code, FnKey, Node, Refusal, Ty, Val, Value };
 use std::collections::HashMap;
 
 /// Literal terms (including the parser's desugared map literal) can
@@ -14,9 +14,12 @@ use std::collections::HashMap;
 fn is_literal_term(node: &Node) -> bool {
     match node {
         Node::Int(_) | Node::Float(_) | Node::Atom(_) | Node::Str(_) | Node::BinStr(_) => true,
-        Node::Tuple(items) | Node::List { items, tail: None } => {
+        Node::Tuple(items) | Node::List { items, tail: None } | Node::Bin { segs: items } => {
             items.iter().all(is_literal_term)
         }
+        Node::BinSeg { e, size: BinSize::None | BinSize::Lit(_), .. } => is_literal_term(e),
+        // A fun body is not evaluated by constructing the function term.
+        Node::Fun { .. } | Node::FunRef { .. } => true,
         Node::Call { module, name, args } if module.as_deref() == Some("maps")
             && name == "from_list" && args.len() == 1 => is_literal_term(&args[0]),
         _ => false,

@@ -7,4 +7,5 @@ main() ->
     io:format("~p~n", [is_map([])]),
     M = #{a=>1},
     L = maps:to_list(M),
-    io:format("~p ~p~n", [is_map(L), is_list(M)]).
+    io:format("~p ~p~n", [is_map(L), is_list(M)]),
+    io:format("~p ~p~n", [is_map(<<>>), is_map(fun() -> 1 end)]).
