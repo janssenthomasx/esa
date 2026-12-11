@@ -1197,3 +1197,36 @@ fn if_local_results_never_guess_an_unsupported_carrier() {
         assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
     }
 }
+
+#[test]
+fn ordinary_if_guard_uses_only_settled_integer_slots_or_checked_constants() {
+    let sla = emit_fixture("if-safe-arithmetic", "q_if_arith_neutral");
+    let (_, choose) = sla.split_once("fn choose(").unwrap();
+    let choose = choose.split_once("\n}").unwrap().0;
+    assert!(choose.contains("(n == m)") && choose.contains("(n > m)"), "{choose}");
+    assert!(!choose.contains(" + ") && !choose.contains(" * ") && !choose.contains(" - "), "{choose}");
+
+    let sla = emit_fixture("if-safe-arithmetic", "q_if_arith_adjacent");
+    let (_, choose) = sla.split_once("fn choose(").unwrap();
+    let choose = choose.split_once("\n}").unwrap().0;
+    assert!(choose.contains("(n > 9007199254740992)"), "{choose}");
+}
+
+#[test]
+fn ordinary_if_arithmetic_does_not_widen_unknown_range_or_value_type() {
+    for (case, needle) in [
+        ("q_if_arith_unproved_range", "proved integer arithmetic"),
+        ("q_if_arith_intermediate_wide", "proved integer arithmetic"),
+        ("q_if_arith_float_neutral", "proven integer operands"),
+        ("q_if_arith_noninteger_neutral", "proven integer operands"),
+    ] {
+        let input = fixture_path("if-safe-arithmetic-boundaries", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
+    }
+}

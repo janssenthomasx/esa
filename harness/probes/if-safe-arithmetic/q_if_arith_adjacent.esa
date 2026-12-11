@@ -1,0 +1,9 @@
+-module(q_if_arith_adjacent).
+-export([main/0]).
+choose(N) ->
+    if
+        (N - 0) * 1 > 4503599627370496 * 2 -> 61;
+        true -> 62
+    end.
+main() ->
+    io:format("adjacent=~p,~p~n", [choose(9007199254740993), choose(9007199254740992)]).

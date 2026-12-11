@@ -3,6 +3,7 @@ use esa_ast::{CaseClause, FnClause, Module, Node, RecordDef, RecordField, Refusa
 use esa_lexer::{lex, Tok, TokKind, TokVal};
 
 pub mod expr;
+mod guarded_if;
 pub mod pattern;
 
 /// Python repr of a token value, for error messages.

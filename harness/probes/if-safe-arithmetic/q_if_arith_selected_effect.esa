@@ -1,0 +1,13 @@
+-module(q_if_arith_selected_effect).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+main() ->
+    N = observe(10),
+    A = if
+            ((1 - 1) + N) > 3 * 3 -> R = observe(11), R;
+            N =:= 2 * 3 + 4 -> S = observe(22), S;
+            true -> 33
+        end,
+    io:format("selected=~p~n", [A]).

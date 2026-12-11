@@ -1,0 +1,11 @@
+-module(q_if_arith_neutral).
+-export([main/0]).
+choose(N, M) ->
+    if
+        ((N + 0) * 1) =:= (1 * M) -> 11;
+        (0 + N) > (M - 0) -> 22;
+        true -> 33
+    end.
+main() ->
+    io:format("neutral=~p,~p,~p~n",
+              [choose(9223372036854775807, 9223372036854775807), choose(-2, -3), choose(-3, -2)]).

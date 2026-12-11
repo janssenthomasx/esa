@@ -1,0 +1,9 @@
+-module(q_if_arith_closed).
+-export([main/0]).
+main() ->
+    if
+        7 * 6 - 2 >= 40, (17 - 20) * 3 < -8, -(10 - 7) * 2 =:= -6 ->
+            io:format("closed=true~n", []), 11;
+        true ->
+            io:format("closed=unexpected~n", []), 22
+    end.

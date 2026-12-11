@@ -1,0 +1,8 @@
+-module(q_if_arith_intermediate_wide).
+-export([main/0]).
+main() ->
+    A = if
+            (9223372036854775807 + 1) - 1 =:= 9223372036854775807 -> 11;
+            true -> 22
+        end,
+    io:format("wide-intermediate=~p~n", [A]).

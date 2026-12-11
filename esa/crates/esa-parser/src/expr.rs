@@ -4,7 +4,7 @@ use esa_ast::closed_list::{
     closed_integer_literal_list, MAX_CLOSED_INTEGER_LIST_ITEMS as MAX_SUBTRACTION_LIST_ITEMS,
     MAX_CLOSED_INTEGER_LIST_NODES as MAX_SUBTRACTION_PROOF_NODES,
 };
-use esa_ast::guarded_if::integer_if_test;
+use crate::guarded_if::normalize_integer_if_test;
 use esa_ast::{CaseClause, Node, Refusal};
 use esa_lexer::TokKind;
 
@@ -681,11 +681,14 @@ impl Parser {
         loop {
             let guard = self.parse_guard()?;
             let fallback = matches!(guard.as_slice(), [Node::Atom(atom)] if atom == "true");
-            if !fallback && !guard.iter().all(|test| integer_if_test(test).is_some()) {
-                return Err(Refusal::new(
-                    "4008", "if guards require simple integer comparisons".into(),
-                ));
-            }
+            let guard = if fallback {
+                guard
+            } else {
+                guard.into_iter().map(normalize_integer_if_test).collect::<Option<Vec<_>>>()
+                    .ok_or_else(|| Refusal::new(
+                        "4008", "if guards require simple integer comparisons or proved integer arithmetic".into(),
+                    ))?
+            };
             self.eat_op("->")?;
             let body = self.parse_body(&[";", "end"])?;
             // A variable result is only a candidate here. Lowering

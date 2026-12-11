@@ -1,0 +1,6 @@
+-module(q_if_arith_float_neutral).
+-export([main/0]).
+choose(N) ->
+    if N * 1 > 0 -> 11; true -> 22 end.
+main() ->
+    io:format("float-neutral=~p,~p~n", [choose(1.5), choose(-0.5)]).
