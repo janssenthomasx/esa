@@ -331,26 +331,36 @@ impl Evaluator {
 
     fn ev_integer_if_guard(&mut self, tests: &[Node], env: &mut Env) -> EvalResult<bool> {
         for t in tests {
-            let Some((op, l, r)) = integer_if_test(t) else {
-                return refusal("4008", "if guards require simple integer comparisons".into());
-            };
-            let (Value::Int(l), Value::Int(r)) = (self.ev(l, env)?, self.ev(r, env)?) else {
-                return refusal("4008", "if comparison requires proven integer operands".into());
-            };
-            let pass = match op {
-                "==" | "=:=" => l == r,
-                "/=" | "=/=" => l != r,
-                "<" => l < r,
-                "=<" => l <= r,
-                ">" => l > r,
-                ">=" => l >= r,
-                _ => unreachable!("not an integer if operator"),
-            };
-            if !pass {
+            if !self.ev_integer_if_test(t, env)? {
                 return Ok(false);
             }
         }
         Ok(true)
+    }
+
+    fn ev_integer_if_test(&mut self, test: &Node, env: &mut Env) -> EvalResult<bool> {
+        if let Node::BinOp { op, l, r } = test {
+            match op.as_str() {
+                "andalso" => return Ok(self.ev_integer_if_test(l, env)? && self.ev_integer_if_test(r, env)?),
+                "orelse" => return Ok(self.ev_integer_if_test(l, env)? || self.ev_integer_if_test(r, env)?),
+                _ => {}
+            }
+        }
+        let Some((op, l, r)) = integer_if_test(test) else {
+            return refusal("4008", "if guards require simple integer comparisons".into());
+        };
+        let (Value::Int(l), Value::Int(r)) = (self.ev(l, env)?, self.ev(r, env)?) else {
+            return refusal("4008", "if comparison requires proven integer operands".into());
+        };
+        Ok(match op {
+            "==" | "=:=" => l == r,
+            "/=" | "=/=" => l != r,
+            "<" => l < r,
+            "=<" => l <= r,
+            ">" => l > r,
+            ">=" => l >= r,
+            _ => unreachable!("not an integer if operator"),
+        })
     }
 
     fn bits_of(bytes: &[u8]) -> Vec<u8> {
@@ -718,5 +728,27 @@ mod guarded_if_eval_tests {
         assert!(ev.ev_integer_if_guard(&[guard.clone()], &mut env).unwrap());
         env.insert("N".into(), Value::Int(9_007_199_254_740_992));
         assert!(!ev.ev_integer_if_guard(&[guard], &mut env).unwrap());
+    }
+
+    #[test]
+    fn ordinary_if_guard_alternatives_only_trace_the_selected_tests() {
+        let mut ev = Evaluator::new(Module {
+            name: None, exports: vec![], has_opaque_attributes: false, funcs: vec![], records: vec![],
+        });
+        let eq = |left, right| Node::BinOp {
+            op: "=:=".into(), l: Box::new(left), r: Box::new(right),
+        };
+        let yes = eq(Node::Int(1), Node::Int(1));
+        let no = eq(Node::Int(1), Node::Int(0));
+        let unproved = eq(Node::Var("Other".into()), Node::Int(0));
+        let mut env = Env::new();
+        env.insert("Other".into(), Value::Atom("other".into()));
+        let join = |op: &str, l| Node::BinOp {
+            op: op.into(), l: Box::new(l), r: Box::new(unproved.clone()),
+        };
+        assert!(!ev.ev_integer_if_guard(&[join("andalso", no.clone())], &mut env).unwrap());
+        assert!(ev.ev_integer_if_guard(&[join("orelse", yes.clone())], &mut env).unwrap());
+        assert!(ev.ev_integer_if_guard(&[join("andalso", yes)], &mut env).is_err());
+        assert!(ev.ev_integer_if_guard(&[join("orelse", no)], &mut env).is_err());
     }
 }

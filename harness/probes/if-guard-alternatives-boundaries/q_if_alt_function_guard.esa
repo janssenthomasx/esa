@@ -1,0 +1,6 @@
+-module(q_if_alt_function_guard).
+-export([main/0]).
+choose(N) when N =:= 1; N =:= 2 -> 11;
+choose(_) -> 22.
+main() ->
+    io:format("function-guard=~p,~p~n", [choose(2), choose(0)]).

@@ -1230,3 +1230,32 @@ fn ordinary_if_arithmetic_does_not_widen_unknown_range_or_value_type() {
         assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
     }
 }
+
+#[test]
+fn ordinary_if_alternatives_emit_ordered_conjunctions_in_one_clause() {
+    let sla = emit_fixture("if-guard-alternatives", "q_if_alt_precedence");
+    let (_, choose) = sla.split_once("fn choose(").unwrap();
+    let choose = choose.split_once("\n}").unwrap().0;
+    assert!(choose.contains("((n >= 2) && (m >= 2)) || ((n < 0) && (m == 0))"), "{choose}");
+    assert_eq!(choose.matches("return 11;").count(), 1, "{choose}");
+    assert!(!choose.contains("panic("), "{choose}");
+}
+
+#[test]
+fn if_alternatives_do_not_widen_guards_types_or_absent_defaults() {
+    for (case, needle) in [
+        ("q_if_alt_function_guard", "guard or (;) not supported"),
+        ("q_if_alt_missing_default", "final true fallback"),
+        ("q_if_alt_unchosen_float", "proven integer operands"),
+        ("q_if_alt_unproved_arithmetic", "proved integer arithmetic"),
+    ] {
+        let input = fixture_path("if-guard-alternatives-boundaries", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
+    }
+}

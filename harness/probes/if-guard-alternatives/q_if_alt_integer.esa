@@ -1,0 +1,10 @@
+-module(q_if_alt_integer).
+-export([main/0]).
+choose(N) ->
+    if
+        N =:= 1; N =:= 2 -> 11;
+        N =:= 3 -> 22;
+        true -> 33
+    end.
+main() ->
+    io:format("alternatives=~p,~p,~p,~p~n", [choose(1), choose(2), choose(3), choose(-1)]).

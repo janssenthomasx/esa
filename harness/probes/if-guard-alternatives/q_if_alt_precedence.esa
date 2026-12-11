@@ -1,0 +1,10 @@
+-module(q_if_alt_precedence).
+-export([main/0]).
+choose(N, M) ->
+    if
+        N >= 2, M >= 2; N < 0, M =:= 0 -> 11;
+        N > 0 -> 22;
+        true -> 33
+    end.
+main() ->
+    io:format("groups=~p,~p,~p,~p~n", [choose(3, 3), choose(3, 0), choose(-1, 0), choose(-1, 1)]).

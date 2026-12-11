@@ -30,6 +30,20 @@ impl Translator {
     pub(crate) fn lower_integer_if_test(
         &mut self, node: &Node, env: &mut VEnv, info: &FnInfo, dual: &HashMap<String, String>,
     ) -> Result<String, Refusal> {
+        if let Node::BinOp { op, l, r } = node {
+            let join = match op.as_str() {
+                "andalso" => Some("&&"),
+                "orelse" => Some("||"),
+                _ => None,
+            };
+            if let Some(join) = join {
+                // The if parser builds these only from semicolon
+                // groups. Prove every leaf before emitting a target.
+                let left = self.lower_integer_if_test(l, env, info, dual)?;
+                let right = self.lower_integer_if_test(r, env, info, dual)?;
+                return Ok(format!("({left} {join} {right})"));
+            }
+        }
         let invalid = || Refusal::new("4008", "if comparison requires proven integer operands".into());
         let (_, l, r) = integer_if_test(node).ok_or_else(invalid)?;
         if ![l, r].iter().all(|e| self.proven_if_integer(e, env, info)) {

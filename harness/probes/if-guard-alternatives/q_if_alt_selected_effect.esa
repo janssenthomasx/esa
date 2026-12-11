@@ -1,0 +1,13 @@
+-module(q_if_alt_selected_effect).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+main() ->
+    N = observe(3),
+    A = if
+            N >= 3; N =:= 3 -> R = observe(12), R;
+            N > 0 -> S = observe(13), S;
+            true -> 14
+        end,
+    io:format("chosen=~p~n", [A]).

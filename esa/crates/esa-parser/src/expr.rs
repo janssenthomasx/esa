@@ -4,7 +4,9 @@ use esa_ast::closed_list::{
     closed_integer_literal_list, MAX_CLOSED_INTEGER_LIST_ITEMS as MAX_SUBTRACTION_LIST_ITEMS,
     MAX_CLOSED_INTEGER_LIST_NODES as MAX_SUBTRACTION_PROOF_NODES,
 };
-use crate::guarded_if::normalize_integer_if_test;
+use crate::guarded_if::{
+    normalize_integer_if_guards, too_many_if_alternative_tests, MAX_IF_GUARD_ALTERNATIVES,
+};
 use esa_ast::{CaseClause, Node, Refusal};
 use esa_lexer::TokKind;
 
@@ -673,22 +675,36 @@ impl Parser {
         Ok(Node::Bin { segs })
     }
 
+    fn parse_if_guard_groups(&mut self) -> Result<Vec<Vec<Node>>, Refusal> {
+        let saved = std::mem::replace(&mut self.in_guard, true);
+        let result = (|| {
+            let mut groups = vec![self.parse_guard_conjunction()?];
+            // Semicolons *here* are before the arrow and separate
+            // alternative guards. Semicolons after a body are still
+            // consumed by parse_integer_if as clause separators.
+            while self.at_op(";") {
+                if groups.len() == MAX_IF_GUARD_ALTERNATIVES {
+                    return Err(too_many_if_alternative_tests());
+                }
+                self.next();
+                groups.push(self.parse_guard_conjunction()?);
+            }
+            Ok(groups)
+        })();
+        self.in_guard = saved;
+        result
+    }
+
     fn parse_integer_if(&mut self) -> Result<Node, Refusal> {
         if self.in_guard {
             return Err(Refusal::new("4008", "if is not a guard expression".into()));
         }
         let mut clauses = Vec::new();
         loop {
-            let guard = self.parse_guard()?;
-            let fallback = matches!(guard.as_slice(), [Node::Atom(atom)] if atom == "true");
-            let guard = if fallback {
-                guard
-            } else {
-                guard.into_iter().map(normalize_integer_if_test).collect::<Option<Vec<_>>>()
-                    .ok_or_else(|| Refusal::new(
-                        "4008", "if guards require simple integer comparisons or proved integer arithmetic".into(),
-                    ))?
-            };
+            let groups = self.parse_if_guard_groups()?;
+            let fallback = matches!(groups.as_slice(), [group]
+                if matches!(group.as_slice(), [Node::Atom(atom)] if atom == "true"));
+            let guard = if fallback { None } else { Some(normalize_integer_if_guards(groups)?) };
             self.eat_op("->")?;
             let body = self.parse_body(&[";", "end"])?;
             // A variable result is only a candidate here. Lowering
@@ -703,7 +719,7 @@ impl Parser {
             clauses.push(CaseClause {
                 from_if: true,
                 pat: Node::Var("_".into()),
-                guard: (!fallback).then_some(guard),
+                guard,
                 body,
             });
             if !has_next {

@@ -1,0 +1,10 @@
+-module(q_if_alt_checked_arithmetic).
+-export([main/0]).
+choose(N) ->
+    if
+        N + 0 > 4503599627370496 * 2; N * 1 =:= -1 -> 71;
+        true -> 72
+    end.
+main() ->
+    io:format("wide=~p,~p,~p,~p~n",
+              [choose(9007199254740993), choose(9007199254740992), choose(-1), choose(8)]).

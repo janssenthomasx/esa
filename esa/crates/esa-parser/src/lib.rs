@@ -331,11 +331,7 @@ impl Parser {
     }
 
     fn parse_guard_tests(&mut self) -> Result<Vec<Node>, Refusal> {
-        let mut tests = vec![self.parse_expr(0)?];
-        while self.at_op(",") {
-            self.next();
-            tests.push(self.parse_expr(0)?);
-        }
+        let tests = self.parse_guard_conjunction()?;
         if self.at_op(";") {
             return Err(Refusal::new(
                 "4003",
@@ -344,6 +340,15 @@ impl Parser {
                     self.peek(0).line
                 ),
             ));
+        }
+        Ok(tests)
+    }
+
+    fn parse_guard_conjunction(&mut self) -> Result<Vec<Node>, Refusal> {
+        let mut tests = vec![self.parse_expr(0)?];
+        while self.at_op(",") {
+            self.next();
+            tests.push(self.parse_expr(0)?);
         }
         Ok(tests)
     }

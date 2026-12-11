@@ -1,8 +1,41 @@
 //! A small syntax proof for arithmetic in the ordinary integer if.
 use esa_ast::guarded_if::integer_if_test;
-use esa_ast::Node;
+use esa_ast::{Node, Refusal};
 
 const MAX_IF_ARITHMETIC_NODES: usize = 64;
+pub(crate) const MAX_IF_GUARD_ALTERNATIVES: usize = 16;
+const MAX_IF_ALTERNATIVE_TESTS: usize = 64;
+
+pub(crate) fn too_many_if_alternative_tests() -> Refusal {
+    Refusal::new("4008", "if guard alternatives exceed the supported test budget".into())
+}
+
+fn join_tests(mut tests: impl Iterator<Item = Node>, op: &str) -> Node {
+    let first = tests.next().expect("if guard group cannot be empty");
+    tests.fold(first, |l, r| Node::BinOp {
+        op: op.to_string(), l: Box::new(l), r: Box::new(r),
+    })
+}
+
+pub(crate) fn normalize_integer_if_guards(groups: Vec<Vec<Node>>) -> Result<Vec<Node>, Refusal> {
+    if groups.len() > 1 && groups.iter().map(Vec::len).sum::<usize>() > MAX_IF_ALTERNATIVE_TESTS {
+        return Err(too_many_if_alternative_tests());
+    }
+    let normalize = |group: Vec<Node>| {
+        group.into_iter().map(normalize_integer_if_test).collect::<Option<Vec<_>>>()
+            .ok_or_else(|| Refusal::new(
+                "4008", "if guards require simple integer comparisons or proved integer arithmetic".into(),
+            ))
+    };
+    let mut normalized = groups.into_iter().map(normalize).collect::<Result<Vec<_>, _>>()?;
+    if normalized.len() == 1 {
+        // Keep the previous form (and emitted text) for a single
+        // conjunction. Only semicolon alternatives need a tree.
+        return Ok(normalized.pop().unwrap());
+    }
+    let tests = normalized.into_iter().map(|group| join_tests(group.into_iter(), "andalso"));
+    Ok(vec![join_tests(tests, "orelse")])
+}
 
 /// Reduce pure checked constants and no-overflow integer identities.
 /// A remaining variable is only syntactic here: the existing if
@@ -99,5 +132,29 @@ mod tests {
         assert_eq!(normalize_integer_if_test(expression(&edge)), Some(expression("N > 0")));
         let too_many = format!("N{} > 0", " + 0".repeat(32));
         assert_eq!(normalize_integer_if_test(expression(&too_many)), None);
+    }
+
+    #[test]
+    fn alternatives_join_each_conjunction_before_the_next_group() {
+        let guards = vec![
+            vec![expression("N >= 2"), expression("M >= 2")],
+            vec![expression("N < 0"), expression("M =:= 0")],
+        ];
+        let expected = expression("(N >= 2 andalso M >= 2) orelse (N < 0 andalso M =:= 0)");
+        assert_eq!(normalize_integer_if_guards(guards).unwrap(), vec![expected]);
+    }
+
+    #[test]
+    fn alternatives_bound_count_and_total_tests_without_changing_one_group() {
+        let one = expression("N > 0");
+        let exact = vec![vec![one.clone(); 32], vec![one.clone(); 32]];
+        assert!(normalize_integer_if_guards(exact).is_ok());
+        let too_many = vec![vec![one.clone(); 33], vec![one.clone(); 32]];
+        assert!(normalize_integer_if_guards(too_many).is_err());
+        assert_eq!(normalize_integer_if_guards(vec![vec![one.clone(); 65]]).unwrap().len(), 65);
+        let many = vec!["N > 0"; MAX_IF_GUARD_ALTERNATIVES + 1].join("; ");
+        let source = format!("if {many} -> 1; true -> 2 end");
+        let err = Parser::new(lex(&source).unwrap()).parse_expr(0).unwrap_err();
+        assert!(err.msg.contains("alternative") && err.msg.contains("budget"));
     }
 }
