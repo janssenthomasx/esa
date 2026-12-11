@@ -49,6 +49,33 @@ fn checked_closed_integer(node: &Node) -> Option<Result<i64, ()>> {
     }
 }
 
+// Fold only flat, proper source integer lists. The operands cannot
+// refer to variables, evaluate calls, or depend on a carrier layout.
+const MAX_SUBTRACTION_LIST_ITEMS: usize = 16;
+
+fn literal_integer_list(node: &Node) -> Option<Vec<i64>> {
+    let Node::List { items, tail: None } = node else { return None; };
+    if items.len() > MAX_SUBTRACTION_LIST_ITEMS {
+        return None;
+    }
+    items.iter().map(|item| match item {
+        Node::Int(n) => Some(*n),
+        _ => None,
+    }).collect()
+}
+
+fn subtract_integer_literals(left: &Node, right: &Node) -> Option<Node> {
+    let mut remainder = literal_integer_list(left)?;
+    for item in literal_integer_list(right)? {
+        if let Some(index) = remainder.iter().position(|n| *n == item) {
+            // Remove at most one occurrence and keep every survivor in
+            // its original position relative to the other survivors.
+            remainder.remove(index);
+        }
+    }
+    Some(Node::List { items: remainder.into_iter().map(Node::Int).collect(), tail: None })
+}
+
 impl Parser {
     pub fn parse_expr(&mut self, minprec: i64) -> Result<Node, Refusal> {
         let mut lhs = self.parse_unary()?;
@@ -73,7 +100,16 @@ impl Parser {
                 break;
             }
             self.next();
-            let rhs = self.parse_expr(prec + 1)?;
+            // ++ and -- share a right-associative precedence band.
+            // In particular, A -- B -- C is A -- (B -- C).
+            let rhs_min = if matches!(op.as_str(), "++" | "--") { prec } else { prec + 1 };
+            let rhs = self.parse_expr(rhs_min)?;
+            if op == "--" {
+                if let Some(reduced) = subtract_integer_literals(&lhs, &rhs) {
+                    lhs = reduced;
+                    continue;
+                }
+            }
             if op == "!" {
                 lhs = Node::Send { to: Box::new(lhs), msg: Box::new(rhs) };
             } else {
@@ -760,6 +796,40 @@ mod checked_unary_plus_tests {
             bin("+", Node::Var("N".into()), Node::Int(0)),
         ] {
             assert_eq!(checked_closed_integer(&invalid), None);
+        }
+    }
+}
+
+
+#[cfg(test)]
+mod list_subtract_tests {
+    use super::*;
+
+    fn list(values: &[i64]) -> Node {
+        Node::List { items: values.iter().copied().map(Node::Int).collect(), tail: None }
+    }
+
+    #[test]
+    fn bounded_integer_subtraction_removes_first_only_and_preserves_order() {
+        assert_eq!(subtract_integer_literals(&list(&[2, 1, 2, 3, 1]), &list(&[2, 1, 8])),
+                   Some(list(&[2, 3, 1])));
+        assert_eq!(subtract_integer_literals(&list(&[1, 1]), &list(&[1, 1, 1])), Some(list(&[])));
+        assert_eq!(subtract_integer_literals(&list(&[]), &list(&[1])), Some(list(&[])));
+        assert_eq!(subtract_integer_literals(&list(&[-3, 0]), &list(&[])), Some(list(&[-3, 0])));
+    }
+
+    #[test]
+    fn list_subtraction_does_not_prove_aliases_mixed_tails_calls_or_larger_lists() {
+        let valid = list(&[1, 2]);
+        for unsupported in [
+            Node::Var("L".into()),
+            Node::List { items: vec![Node::Float(1.0)], tail: None },
+            Node::List { items: vec![Node::Int(2)], tail: Some(Box::new(list(&[1]))) },
+            Node::List { items: vec![Node::Call { module: None, name: "side".into(), args: vec![] }], tail: None },
+            list(&[0; MAX_SUBTRACTION_LIST_ITEMS + 1]),
+        ] {
+            assert_eq!(subtract_integer_literals(&valid, &unsupported), None);
+            assert_eq!(subtract_integer_literals(&unsupported, &valid), None);
         }
     }
 }

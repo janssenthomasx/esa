@@ -498,22 +498,10 @@ impl Evaluator {
                     _ => refusal("4012", "++ on non-list".to_string()),
                 }
             }
-            "--" => {
-                let l = self.ev(&lnode, env)?;
-                let r = self.ev(&rnode, env)?;
-                match (l, r) {
-                    (Value::List(a), Value::List(b)) => {
-                        let mut out = a;
-                        for x in b {
-                            if let Some(pos) = out.iter().position(|y| ev_eq(y, &x)) {
-                                out.remove(pos);
-                            }
-                        }
-                        Ok(Value::List(out))
-                    }
-                    _ => refusal("4012", "-- on non-list".to_string()),
-                }
-            }
+            // The parser folds proved integer literal subtraction.
+            // Reaching this node means the proof did not hold; do not
+            // let trace values or loose equality silently pick a result.
+            "--" => refusal("4012", "-- requires bounded proper integer literal lists".to_string()),
             _ => {
                 let l = self.ev(&lnode, env)?;
                 let r = self.ev(&rnode, env)?;
@@ -616,4 +604,32 @@ fn num_mul(a: &Value, b: &Value) -> EvalResult<Value> {
         (Value::Int(x), Value::Int(y)) => Value::Int(x * y),
         (x, y) => Value::Float(as_f64(&x) * as_f64(&y)),
     })
+}
+
+#[cfg(test)]
+mod list_subtract_eval_tests {
+    use super::*;
+
+    #[test]
+    fn nonfolded_subtraction_cannot_use_trace_values_or_loose_equality() {
+        let mut ev = Evaluator::new(Module {
+            name: None, exports: vec![], has_opaque_attributes: false, funcs: vec![], records: vec![],
+        });
+        let mut bindings = Env::from([("L".into(), Value::List(vec![Value::Int(65), Value::Int(66)]))]);
+        for right in [
+            Node::List { items: vec![Node::Float(65.0)], tail: None },
+            Node::List { items: vec![Node::Int(65)], tail: None },
+        ] {
+            let operation = Node::BinOp {
+                op: "--".into(),
+                l: Box::new(Node::Var("L".into())),
+                r: Box::new(right),
+            };
+            let result = ev.ev(&operation, &mut bindings);
+            assert!(matches!(result, Err(EvalErr::Ref(ref r))
+                if r.code == "4012" && r.msg.contains("bounded proper integer literal lists")),
+                "{result:?}");
+        }
+        assert_eq!(bindings["L"], Value::List(vec![Value::Int(65), Value::Int(66)]));
+    }
 }

@@ -269,7 +269,7 @@ impl Translator {
         if op == "--" {
             return Err(Refusal::new(
                 "4012",
-                "-- not supported in this subset".to_string(),
+                "-- requires bounded proper integer literal lists".to_string(),
             ));
         }
         if matches!(op, "+" | "-" | "*" | "/" | "div" | "rem") {

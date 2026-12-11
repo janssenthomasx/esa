@@ -1,0 +1,8 @@
+-module(q_list_subtract_empty).
+-export([main/0]).
+main() ->
+    Empty = [1, 1] -- [1, 1, 1],
+    NoLeft = [] -- [3],
+    Keep = [5, 2] -- [],
+    io:format("empty=~p no_left=~p keep=~p len=~p~n", [Empty, NoLeft, Keep, length(Empty)]),
+    io:format("write=~w text=~s~n", [[65, 66, 65] -- [65], [65, 66, 65] -- [65]]).

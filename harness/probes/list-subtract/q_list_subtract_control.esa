@@ -1,0 +1,5 @@
+-module(q_list_subtract_control).
+-export([main/0]).
+main() ->
+    Result = [1] ++ [2, 3] ++ [4],
+    io:format("append=~p count=~p~n", [Result, length(Result)]).

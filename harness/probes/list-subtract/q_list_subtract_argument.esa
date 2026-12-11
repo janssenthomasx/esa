@@ -1,0 +1,6 @@
+-module(q_list_subtract_argument).
+-export([main/0]).
+consume(L) -> lists:sum(L).
+main() ->
+    io:format("long=~p short=~p empty=~p~n",
+              [consume([1, 2, 3] -- [2]), consume([1, 2] -- [2]), consume([4] -- [4])]).

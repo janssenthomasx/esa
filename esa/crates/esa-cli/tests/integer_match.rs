@@ -901,3 +901,45 @@ fn neutral_unary_plus_keeps_the_lowered_typed_expression_and_order() {
         prior = offset;
     }
 }
+
+
+#[test]
+fn closed_list_subtraction_uses_the_literal_layout_and_right_grouping() {
+    let sla = emit_fixture("list-subtract", "q_list_subtract_occurrences");
+    let body = main_body(&sla);
+    assert!(body.contains("[2, 3, 1]") && body.contains("[3, -2, 0]"), "{body}");
+    let sla = emit_fixture("list-subtract", "q_list_subtract_grouping");
+    let body = main_body(&sla);
+    for surviving in ["[1, 2, 1]", "[2]", "[1, 2]"] {
+        assert!(body.contains(surviving), "{body}");
+    }
+}
+
+#[test]
+fn folded_list_subtraction_preserves_zero_length_and_existing_argument_padding() {
+    let sla = emit_fixture("list-subtract", "q_list_subtract_empty");
+    assert!(main_body(&sla).contains("[0; 0]"), "{sla}");
+    let sla = emit_fixture("list-subtract", "q_list_subtract_argument");
+    let body = main_body(&sla);
+    for call in ["consume([1, 3], 2)", "consume([1, 0], 1)", "consume([0, 0], 0)"] {
+        assert!(body.contains(call), "{body}");
+    }
+}
+
+#[test]
+fn unproved_list_subtraction_never_reaches_target_or_static_formatting() {
+    for case in [
+        "q_list_subtract_mixed_text", "q_list_subtract_variable",
+        "q_list_subtract_effectful", "q_list_subtract_cons", "q_list_subtract_wide",
+    ] {
+        let input = fixture_path("list-subtract-boundaries", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        assert!(stderr.contains("-- requires bounded proper integer literal lists"), "{case}: {stderr}");
+        assert!(!out.exists(), "{case}: emitted SLA for unsupported subtraction");
+    }
+}
