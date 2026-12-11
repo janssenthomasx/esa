@@ -1,0 +1,8 @@
+-module(q_tuple_equal_call_boundary).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+main() ->
+    {A,A} = {observe(2),observe(2)},
+    io:format("call-fields=~p~n", [A]).

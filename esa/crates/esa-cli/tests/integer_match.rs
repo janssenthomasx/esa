@@ -1276,10 +1276,8 @@ fn direct_tuple_statement_reuses_settled_integer_values_without_projections() {
 }
 
 #[test]
-fn direct_tuple_does_not_bind_earlier_names_discard_calls_or_replace_a_tuple_result() {
+fn direct_tuple_does_not_bind_unproved_names_discard_calls_or_replace_a_tuple_result() {
     for (case, needle) in [
-        ("q_static_tuple_prebound", "tuple literal without a target struct"),
-        ("q_static_tuple_repeat", "tuple literal without a target struct"),
         ("q_static_tuple_prior_case", "tuple literal without a target struct"),
         ("q_static_tuple_rhs_calls", "tuple literal without a target struct"),
         ("q_static_tuple_value_result", "cannot render type TupleVal"),
@@ -1504,5 +1502,65 @@ fn function_guard_calls_never_infer_aliases_from_repeated_patterns_formals_or_a_
         let stderr = String::from_utf8_lossy(&result.stderr);
         assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
         assert!(stderr.contains("dominating fresh i64 local") && !out.exists(), "{case}: {stderr}");
+    }
+}
+
+#[test]
+fn static_integer_tuple_proves_prebound_and_repeated_owners_without_tuple_storage() {
+    for (case, expected) in [
+        ("q_static_tuple_prebound", "println(\"prebound={},{}\", 1, 2)"),
+        ("q_static_tuple_repeat", "println(\"repeat={}\", 7)"),
+    ] {
+        let sla = emit_fixture("ordinary-tuple-destructure-boundaries", case);
+        let body = main_body(&sla);
+        assert!(body.contains(expected), "{body}");
+        assert!(!body.contains(".f0") && !body.contains("panic("), "{body}");
+    }
+    let sla = emit_fixture("ordinary-tuple-equality", "q_tuple_equal_settled");
+    let (_, check) = sla.split_once("fn check(").unwrap();
+    let check = check.split_once("\n}").unwrap().0;
+    assert!(check.contains("return (n + 4);") && !check.contains(".f0") && !check.contains("panic("), "{check}");
+    assert_eq!(main_body(&sla).matches("observe(9)").count(), 1);
+}
+
+#[test]
+fn static_integer_tuple_equality_never_uses_runtime_values_or_widens_layout() {
+    for (case, needle) in [
+        ("q_tuple_equal_call_boundary", "tuple literal without a target struct"),
+        ("q_tuple_equal_owner_boundary", "requires proven equal i64 operands"),
+        ("q_tuple_equal_parameter_boundary", "requires proven equal i64 operands"),
+        ("q_tuple_equal_two_slots_boundary", "requires proven equal i64 operands"),
+        ("q_tuple_equal_type_boundary", "tuple literal without a target struct"),
+        ("q_tuple_equal_value_boundary", "cannot render type TupleVal"),
+    ] {
+        let input = fixture_path("ordinary-tuple-equality", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
+    }
+}
+
+#[test]
+fn static_tuple_mismatch_is_refused_instead_of_emitting_a_badmatch_envelope() {
+    // Compile-only: no target or source exception is executed.
+    for statement in [
+        "{A,A} = {9007199254740992,9007199254740993}",
+        "A = 9007199254740992, {A,B} = {9007199254740993,1}",
+    ] {
+        let scratch = Scratch::new();
+        let input = scratch.0.join("q_c03_frontend_only.esa");
+        fs::write(&input, format!(
+            "-module(q_c03_frontend_only).\n-export([main/0]).\nmain() -> {statement}, io:format(\"after=~p~n\", [A]).\n"
+        )).unwrap();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(&input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{stderr}");
+        assert!(stderr.contains("proven integer tuple mismatch") && !out.exists(), "{stderr}");
     }
 }

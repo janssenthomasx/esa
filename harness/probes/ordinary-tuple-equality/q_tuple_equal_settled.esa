@@ -1,0 +1,13 @@
+-module(q_tuple_equal_settled).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+check(N) ->
+    {A,A,Other} = {N,N,4},
+    io:format("match(~p)~n", [A]),
+    A + Other.
+main() ->
+    Input = observe(9),
+    Result = check(Input),
+    io:format("settled=~p~n", [Result]).

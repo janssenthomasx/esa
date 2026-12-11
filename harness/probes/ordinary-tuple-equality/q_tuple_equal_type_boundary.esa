@@ -1,0 +1,6 @@
+-module(q_tuple_equal_type_boundary).
+-export([main/0]).
+main() ->
+    X = 2.0,
+    {X,X} = {2.0,2.0},
+    io:format("type=~p~n", [X]).

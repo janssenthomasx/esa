@@ -1,0 +1,7 @@
+-module(q_tuple_equal_fresh_control).
+-export([main/0]).
+main() ->
+    Left = 2,
+    Right = 7,
+    {A,B,C} = {Left,Right,3},
+    io:format("fresh=~p,~p,~p~n", [A,B,C]).

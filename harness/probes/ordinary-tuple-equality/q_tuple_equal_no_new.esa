@@ -1,0 +1,9 @@
+-module(q_tuple_equal_no_new).
+-export([main/0]).
+main() ->
+    N = 7,
+    First = N,
+    Second = 7,
+    io:format("before(~p)~n", [N]),
+    {N,N} = {First,Second},
+    io:format("preserved=~p,~p,~p~n", [N,First,Second]).

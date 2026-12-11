@@ -1,0 +1,9 @@
+-module(q_tuple_equal_owner_boundary).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+main() ->
+    A = observe(7),
+    {A,B} = {A,3},
+    io:format("owner=~p,~p~n", [A,B]).

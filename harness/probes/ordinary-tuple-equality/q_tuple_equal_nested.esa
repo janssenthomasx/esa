@@ -1,0 +1,7 @@
+-module(q_tuple_equal_nested).
+-export([main/0]).
+main() ->
+    Fixed = -9007199254740993,
+    Alias = Fixed,
+    {Fixed, {Twice, Twice}, Last} = {Alias, {9007199254740993, 9007199254740993}, 8},
+    io:format("nested=~p,~p,~p,original=~p~n", [Fixed,Twice,Last,Alias]).

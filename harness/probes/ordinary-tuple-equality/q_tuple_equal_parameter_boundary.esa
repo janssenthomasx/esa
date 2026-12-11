@@ -1,0 +1,7 @@
+-module(q_tuple_equal_parameter_boundary).
+-export([main/0]).
+keep(N) ->
+    {N,Other} = {7,4},
+    Other.
+main() ->
+    io:format("parameter=~p~n", [keep(7)]).

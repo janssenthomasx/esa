@@ -38,7 +38,7 @@ impl Translator {
         } else {
             let ordinary_main = main.len() == 1 && main[0].guard.is_none();
             for (i, stmt) in main[0].body.iter().enumerate() {
-                if self.try_static_destructure_stmt(&main[0], i, &mut env, &info, Some(&mut eval_env)) {
+                if self.try_static_destructure_stmt(&main[0], i, &mut env, &info, Some(&mut eval_env))? {
                     continue;
                 }
                 // G14 (C1): a statement-form receive leaks exactly the
@@ -307,7 +307,7 @@ impl Translator {
                     }
                 }
                 if formats.is_none()
-                    && self.try_static_destructure_stmt(&main[0], index, &mut env, &info, Some(&mut eval_env))
+                    && self.try_static_destructure_stmt(&main[0], index, &mut env, &info, Some(&mut eval_env))?
                 {
                     continue;
                 }

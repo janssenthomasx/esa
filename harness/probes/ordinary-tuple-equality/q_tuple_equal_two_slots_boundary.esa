@@ -1,0 +1,7 @@
+-module(q_tuple_equal_two_slots_boundary).
+-export([main/0]).
+keep(N,M) ->
+    {A,A} = {N,M},
+    A.
+main() ->
+    io:format("two-slots=~p~n", [keep(7,7)]).
