@@ -275,7 +275,12 @@ impl Translator {
         }
         if let Some(guard) = &cl.guard {
             for t in guard {
-                conds.push(self.lower_guard(t, &mut env2, dual)?);
+                let code = if cl.from_if {
+                    self.lower_integer_if_test(t, &mut env2, info, dual)?
+                } else {
+                    self.lower_guard(t, &mut env2, dual)?
+                };
+                conds.push(code);
             }
         }
         Ok((conds, env2))

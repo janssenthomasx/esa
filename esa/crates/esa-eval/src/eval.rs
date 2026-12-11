@@ -1,6 +1,7 @@
 //! The constant evaluator (mirrors Python Evaluator).
 use crate::ev_match;
 use crate::maps::term_cmp;
+use esa_ast::guarded_if::integer_if_test;
 use esa_ast::value::{as_f64, as_i64, atom, ev_eq, ev_exact, ev_num, is_true, Env};
 use std::cmp::Ordering;
 use esa_ast::{BinSize, FnKey, Module, Node, Refusal, Ty, Value};
@@ -210,7 +211,12 @@ impl Evaluator {
                     let mut env2 = env.clone();
                     env2.extend(b);
                     if let Some(guard) = &cl.guard {
-                        if !self.ev_guard(guard, &mut env2)? {
+                        let pass = if cl.from_if {
+                            self.ev_integer_if_guard(guard, &mut env2)?
+                        } else {
+                            self.ev_guard(guard, &mut env2)?
+                        };
+                        if !pass {
                             continue;
                         }
                     }
@@ -313,6 +319,30 @@ impl Evaluator {
         for t in tests {
             let v = self.ev(t, env)?;
             if !is_true(&v) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn ev_integer_if_guard(&mut self, tests: &[Node], env: &mut Env) -> EvalResult<bool> {
+        for t in tests {
+            let Some((op, l, r)) = integer_if_test(t) else {
+                return refusal("4008", "if guards require simple integer comparisons".into());
+            };
+            let (Value::Int(l), Value::Int(r)) = (self.ev(l, env)?, self.ev(r, env)?) else {
+                return refusal("4008", "if comparison requires proven integer operands".into());
+            };
+            let pass = match op {
+                "==" | "=:=" => l == r,
+                "/=" | "=/=" => l != r,
+                "<" => l < r,
+                "=<" => l <= r,
+                ">" => l > r,
+                ">=" => l >= r,
+                _ => unreachable!("not an integer if operator"),
+            };
+            if !pass {
                 return Ok(false);
             }
         }
@@ -662,5 +692,27 @@ mod strict_boolean_eval_tests {
             assert!(matches!(result, Err(EvalErr::Ref(ref r))
                 if r.code == "4012" && r.msg.contains("requires proven Boolean operands")), "{result:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod guarded_if_eval_tests {
+    use super::*;
+
+    #[test]
+    fn if_integer_guards_do_not_round_adjacent_large_values() {
+        let mut ev = Evaluator::new(Module {
+            name: None, exports: vec![], has_opaque_attributes: false, funcs: vec![], records: vec![],
+        });
+        let guard = Node::BinOp {
+            op: ">".into(),
+            l: Box::new(Node::Var("N".into())),
+            r: Box::new(Node::Int(9_007_199_254_740_992)),
+        };
+        let mut env = Env::new();
+        env.insert("N".into(), Value::Int(9_007_199_254_740_993));
+        assert!(ev.ev_integer_if_guard(&[guard.clone()], &mut env).unwrap());
+        env.insert("N".into(), Value::Int(9_007_199_254_740_992));
+        assert!(!ev.ev_integer_if_guard(&[guard], &mut env).unwrap());
     }
 }

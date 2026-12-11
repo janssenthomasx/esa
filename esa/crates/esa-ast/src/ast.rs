@@ -128,6 +128,8 @@ impl Node {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CaseClause {
+    /// An ordinary integer if lowered through the existing case chain.
+    pub from_if: bool,
     pub pat: Node,
     pub guard: Option<Vec<Node>>,
     pub body: Vec<Node>,

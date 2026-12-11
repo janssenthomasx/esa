@@ -70,7 +70,7 @@ impl Translator {
                     let (Ty::I64, Code::Str(code)) = (&base.ty, &base.code) else {
                         return None;
                     };
-                    Some(self.is_integer_plus_parameter(key, info, leaf, code))
+                    Some(self.proven_integer_parameter_slot(key, info, leaf, code))
                 }).unwrap_or(false),
             // Some Erlang atom/layout encodings can use an i64 carrier;
             // a mismatched source fact is not a numeric operand.
@@ -81,7 +81,7 @@ impl Translator {
         if proven { Ok(value) } else { Err(unsupported()) }
     }
 
-    fn is_integer_plus_parameter(
+    pub(crate) fn proven_integer_parameter_slot(
         &self, key: &FnKey, info: &FnInfo, operand: &Node, code: &str,
     ) -> bool {
         let (Node::Var(source), Some(trace), Some(clauses)) = (

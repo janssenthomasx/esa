@@ -1,0 +1,9 @@
+-module(q_guarded_if_float_input).
+-export([main/0]).
+choose(N) ->
+    if
+        N > 0 -> 11;
+        true -> 22
+    end.
+main() ->
+    io:format("float-guard=~p,~p~n", [choose(1.5), choose(-1.5)]).

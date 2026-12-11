@@ -1,0 +1,6 @@
+-module(q_guarded_if_missing_default).
+-export([main/0]).
+choose(N) ->
+    if N > 0 -> 11 end.
+main() ->
+    io:format("no-default-positive=~p~n", [choose(1)]).

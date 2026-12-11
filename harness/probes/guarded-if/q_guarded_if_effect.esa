@@ -1,0 +1,19 @@
+-module(q_guarded_if_effect).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+main() ->
+    N = observe(2),
+    A = if
+            N =:= 1 -> io:format("wrong~n", []), 11;
+            N =:= 2 -> io:format("first~n", []), 22;
+            N >= 0 -> io:format("overlap~n", []), 33;
+            true -> io:format("fallback~n", []), 44
+        end,
+    M = observe(-1),
+    if
+        M > 0 -> io:format("unselected~n", []), 51;
+        true -> io:format("selected~n", []), 52
+    end,
+    io:format("stored=~p~n", [A]).

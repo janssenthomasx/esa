@@ -1131,3 +1131,33 @@ fn explicit_cons_does_not_widen_unknown_tails_or_literal_proof_limits() {
         assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
     }
 }
+
+#[test]
+fn ordinary_if_keeps_ordered_guard_clauses_without_an_implicit_panic() {
+    let sla = emit_fixture("guarded-if", "q_guarded_if_return");
+    let (_, rest) = sla.split_once("fn choose(").unwrap();
+    let function = rest.split_once("\n}").unwrap().0;
+    let first = function.find("(n >= 2) && (n < 5)").unwrap();
+    let second = function.find("(n >= 0)").unwrap();
+    assert!(first < second && function.contains("else"), "{function}");
+    assert!(!function.contains("panic("), "{function}");
+}
+
+#[test]
+fn ordinary_if_refuses_nonproven_guards_or_value_carriers() {
+    for (case, needle) in [
+        ("q_guarded_if_missing_default", "final true fallback"),
+        ("q_guarded_if_arithmetic_guard", "simple integer comparisons"),
+        ("q_guarded_if_atom_result", "integer literal result"),
+        ("q_guarded_if_float_input", "proven integer operands"),
+    ] {
+        let input = fixture_path("guarded-if-boundaries", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
+    }
+}

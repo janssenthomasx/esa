@@ -2,6 +2,7 @@
 pub mod ast;
 pub mod closed_list;
 pub mod diag;
+pub mod guarded_if;
 pub mod ty;
 pub mod val;
 pub mod value;

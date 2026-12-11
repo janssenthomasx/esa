@@ -482,7 +482,7 @@ impl Parser {
         }
         self.eat_op("->")?;
         let body = self.parse_body(&[";", "end"])?;
-        Ok(CaseClause { pat, guard, body })
+        Ok(CaseClause { from_if: false, pat, guard, body })
     }
 }
 

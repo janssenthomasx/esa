@@ -1,0 +1,9 @@
+-module(q_guarded_if_exact_large).
+-export([main/0]).
+choose(N) ->
+    if
+        N > 9007199254740992 -> 7;
+        true -> 8
+    end.
+main() ->
+    io:format("wide-exact=~p,~p~n", [choose(9007199254740993), choose(9007199254740992)]).

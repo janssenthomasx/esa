@@ -1,0 +1,8 @@
+-module(q_guarded_if_constant_control).
+-export([main/0]).
+main() ->
+    if
+        3 =:= 4 -> io:format("unselected~n", []), 1;
+        1 < 2, 4 =/= 3 -> io:format("constant-guard~n", []), 2;
+        true -> io:format("fallback~n", []), 3
+    end.

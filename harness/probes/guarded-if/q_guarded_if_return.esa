@@ -1,0 +1,10 @@
+-module(q_guarded_if_return).
+-export([main/0]).
+choose(N) ->
+    if
+        N >= 2, N < 5 -> 11;
+        N >= 0 -> 22;
+        true -> 33
+    end.
+main() ->
+    io:format("return=~p,~p,~p,~p~n", [choose(3), choose(5), choose(0), choose(-1)]).

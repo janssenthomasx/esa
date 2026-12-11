@@ -1,0 +1,9 @@
+-module(q_guarded_if_atom_result).
+-export([main/0]).
+choose(N) ->
+    if
+        N =:= 1 -> yes;
+        true -> no
+    end.
+main() ->
+    io:format("atom-result=~p,~p~n", [choose(1), choose(2)]).

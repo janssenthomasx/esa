@@ -32,6 +32,7 @@ pub mod case_value;
 pub mod coerce;
 pub mod cons;
 mod display_tuple;
+mod guarded_if;
 pub mod expr;
 pub mod expr_call;
 pub mod expr_binop;

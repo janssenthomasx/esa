@@ -4,7 +4,8 @@ use esa_ast::closed_list::{
     closed_integer_literal_list, MAX_CLOSED_INTEGER_LIST_ITEMS as MAX_SUBTRACTION_LIST_ITEMS,
     MAX_CLOSED_INTEGER_LIST_NODES as MAX_SUBTRACTION_PROOF_NODES,
 };
-use esa_ast::{Node, Refusal};
+use esa_ast::guarded_if::integer_if_test;
+use esa_ast::{CaseClause, Node, Refusal};
 use esa_lexer::TokKind;
 
 fn binprec(op: &str) -> Option<i64> {
@@ -456,6 +457,10 @@ impl Parser {
     }
 
     pub fn parse_primary(&mut self) -> Result<Node, Refusal> {
+        if self.at_op("if") {
+            self.next();
+            return self.parse_integer_if();
+        }
         let t = self.peek(0);
         if t.kind == TokKind::Int {
             self.next();
@@ -668,6 +673,46 @@ impl Parser {
         Ok(Node::Bin { segs })
     }
 
+    fn parse_integer_if(&mut self) -> Result<Node, Refusal> {
+        if self.in_guard {
+            return Err(Refusal::new("4008", "if is not a guard expression".into()));
+        }
+        let mut clauses = Vec::new();
+        loop {
+            let guard = self.parse_guard()?;
+            let fallback = matches!(guard.as_slice(), [Node::Atom(atom)] if atom == "true");
+            if !fallback && !guard.iter().all(|test| integer_if_test(test).is_some()) {
+                return Err(Refusal::new(
+                    "4008", "if guards require simple integer comparisons".into(),
+                ));
+            }
+            self.eat_op("->")?;
+            let body = self.parse_body(&[";", "end"])?;
+            // The existing case value carrier is exact for integer
+            // results. Do not coerce a float, atom or unknown result
+            // into its I64 slot just to accept the surface syntax.
+            if !matches!(body.last(), Some(Node::Int(_))) {
+                return Err(Refusal::new("4008", "if branches require an integer literal result".into()));
+            }
+            let has_next = self.at_op(";");
+            if fallback != !has_next || (fallback && clauses.is_empty()) {
+                return Err(Refusal::new("4008", "if requires comparison clauses and a final true fallback".into()));
+            }
+            clauses.push(CaseClause {
+                from_if: true,
+                pat: Node::Var("_".into()),
+                guard: (!fallback).then_some(guard),
+                body,
+            });
+            if !has_next {
+                self.eat_atom("end")?;
+                break;
+            }
+            self.next();
+        }
+        Ok(Node::Case { expr: Box::new(Node::Atom("true".into())), clauses })
+    }
+
     pub fn parse_case(&mut self) -> Result<Node, Refusal> {
         let e = self.parse_expr(0)?;
         self.eat_atom("of")?;
@@ -754,7 +799,7 @@ impl Parser {
         }
         self.eat_op("->")?;
         let body = self.parse_body(&[";", "catch", "end"])?;
-        Ok(esa_ast::CaseClause { pat, guard, body })
+        Ok(CaseClause { from_if: false, pat, guard, body })
     }
 
     pub fn parse_fun(&mut self) -> Result<Node, Refusal> {
@@ -983,5 +1028,23 @@ mod xor_tests {
             let err = Parser::new(tokens).parse_expr(0).unwrap_err();
             assert!(err.msg.contains("parenthesize xor"));
         }
+    }
+}
+
+#[cfg(test)]
+mod guarded_if_tests {
+    use super::*;
+    use esa_lexer::lex;
+
+    #[test]
+    fn if_translation_has_pure_integer_tests_and_a_real_default() {
+        let mut parser = Parser::new(lex("if N >= 2, N < 5 -> 11; true -> 22 end").unwrap());
+        let Node::Case { expr, clauses } = parser.parse_expr(0).unwrap() else { panic!("not a case"); };
+        assert!(matches!(*expr, Node::Atom(name) if name == "true"));
+        assert_eq!(clauses.len(), 2);
+        assert!(clauses.iter().all(|cl| cl.from_if && matches!(&cl.pat, Node::Var(name) if name == "_")));
+        assert_eq!(clauses[0].guard.as_ref().unwrap().len(), 2);
+        assert!(clauses[1].guard.is_none());
+        assert!(parser.at_eof());
     }
 }
