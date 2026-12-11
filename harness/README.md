@@ -258,3 +258,25 @@ The two legal programs in `harness/probes/format-write-bound-tuple-boundaries`
 intentionally still refuse with ERLSA-4012 at ESA emission: an effectful
 tuple initializer or a use outside direct formatting needs a real tuple
 layout. They are not expected passes and have no native output.
+
+### Type-changing maps of closed literals
+
+Run the portable raw gate with `--corpus harness/probes/lists-map-literal`.
+All seven must match the BEAM oracle byte for byte. In ordinary
+`main/0`, a nonempty literal input of at most eight plain integers or
+eight plain atoms (not mixed inputs or booleans) can use an exact,
+type-changing map specialization. The mapper may be inline or a
+single, unguarded local-function capture; its one expression must be
+a literal, the element itself, or a guardless case on that element with
+literal/wildcard patterns and the same simple result expressions.
+The resulting literal is lowered through the existing uniform list
+or per-position heterogeneous list path, never by treating atom codes
+as Erlang integers. Controls use actual type/value branches, not just
+the statically rendered list, and keep old numeric map/filter behavior.
+
+Programs in `harness/probes/lists-map-literal-boundaries` still refuse
+at ESA emission. They cover a local callback with an effect, non-literal
+input, the original value-dependent int/float case, a guard-dispatched
+atom/int result, and flat heterogeneous exact-list comparison. These
+are deliberate limits, not expected native-runtime successes. The
+specialization adds no boxed or dynamic list layout.

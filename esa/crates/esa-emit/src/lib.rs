@@ -47,6 +47,7 @@ pub mod link_params;
 pub mod list_eq;
 pub mod list_exact;
 pub mod list_hetero;
+mod list_map_literal;
 pub mod listlit;
 pub mod listrec;
 pub mod lists;

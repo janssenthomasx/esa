@@ -98,7 +98,7 @@ fn closed_literal(node: &Node) -> bool {
 
 // The existing inline formatter prints simple atoms as bare text. Do
 // not admit quoted/special atom spellings that need a different writer.
-fn ordinary_atom(name: &str) -> bool {
+pub(crate) fn ordinary_atom(name: &str) -> bool {
     let mut bytes = name.bytes();
     bytes.next().is_some_and(|c| c.is_ascii_lowercase())
         && bytes.all(|c| c.is_ascii_alphanumeric() || c == b'_')

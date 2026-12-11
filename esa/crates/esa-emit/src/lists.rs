@@ -446,6 +446,9 @@ impl Translator {
         w: &mut Writer,
         atoms: Option<&[(String, i64)]>,
     ) -> Result<Val, Refusal> {
+        if let Some(literal) = self.exact_literal_list_map(node) {
+            return self.lower_list(&literal, env, w, atoms, None);
+        }
         self.lower_lists_higher_order(node, env, w, atoms, "lists:map/2", true)
     }
 

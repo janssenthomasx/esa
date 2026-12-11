@@ -361,3 +361,47 @@ fn a_tuple_with_effectful_initialization_or_an_escape_still_needs_a_layout() {
         assert!(!out.exists(), "{case}: emitted a partial tuple lowering");
     }
 }
+
+#[test]
+fn a_literal_map_atom_result_keeps_its_tag_for_runtime_consumers() {
+    let sla = emit_fixture("lists-map-literal", "q_lists_map_int_atom_branch");
+    let main = main_body(&sla);
+    assert!(main.contains("if true {\n        println(\"atom\");"), "{main}");
+    assert!(main.contains("[1, 1, 1][0] == 1"), "{main}");
+}
+
+#[test]
+fn literal_map_uses_each_result_type_in_the_existing_list_layout() {
+    let uniform = emit_fixture("lists-map-literal", "q_lists_map_atom_int_capture");
+    assert!(main_body(&uniform).contains("= [7, 7, 7];"), "{uniform}");
+    let mixed = emit_fixture("lists-map-literal", "q_lists_map_atom_int_case_literal");
+    let main = main_body(&mixed);
+    assert!(main.contains("println(\"[{},two,{}]\""), "{main}");
+    assert!(main.contains("println(\"atom-higher\");"), "{main}");
+}
+
+#[test]
+fn unproven_map_shapes_and_flat_heterogeneous_equality_are_still_refused() {
+    for (case, reason) in [
+        ("q_lists_map_value_mix_original", "fun body return type depends on element value"),
+        ("q_lists_map_atom_int_mix", "mixed result shapes for describe/1"),
+        ("q_lists_map_atom_int_local", "lists:map/2 result type not supported"),
+        ("q_lists_map_nonliteral_source", "case in expression position is only supported"),
+        ("q_lists_map_hetero_exact_boundary", "equality comparison on lists not supported"),
+    ] {
+        let input = fixture_path("lists-map-literal-boundaries", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa"))
+            .arg(input)
+            .arg("-o")
+            .arg(&out)
+            .current_dir(&scratch.0)
+            .output()
+            .expect("run ESA");
+        assert_eq!(result.status.code(), Some(2), "{case}");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(stderr.starts_with("[ERLSA-4012] ") && stderr.contains(reason), "{case}: {stderr}");
+        assert!(!out.exists(), "{case}: emitted a partial map lowering");
+    }
+}
