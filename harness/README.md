@@ -241,3 +241,20 @@ one-time source order of effectful fields. This uses the existing checked
 charlist paths without reading any tuple layout. Returning or binding a
 tuple as a single term, nested lists, and dynamic charlist values do not
 gain new formatting support.
+
+### Bound literal tuple used only for display
+
+Run the portable raw gate with `--corpus harness/probes/format-write-bound-tuple`.
+All six programs must match the BEAM oracle byte for byte, including the
+no-newline `io:format("~w", [T])` case and the one-time in-order effects
+from neighboring arguments. A closed first tuple binding in a plain
+`main/0` followed only by literal `io:format` calls may stand for an
+immutable display description. Each use must be a direct `~p` or
+`~w` operand; other operands are closed literals or independent normal
+local calls with closed literal arguments. The description never becomes
+a runtime tuple, and the ordinary formatting path is unchanged.
+
+The two legal programs in `harness/probes/format-write-bound-tuple-boundaries`
+intentionally still refuse with ERLSA-4012 at ESA emission: an effectful
+tuple initializer or a use outside direct formatting needs a real tuple
+layout. They are not expected passes and have no native output.

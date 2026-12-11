@@ -198,6 +198,29 @@ impl Translator {
         info: &esa_ast::FnInfo,
         eval_env: Option<&Env>,
     ) -> Result<(), Refusal> {
+        self.lower_print_stmt_impl(stmt, env, w, info, eval_env, false)
+    }
+
+    pub(crate) fn lower_print_stmt_exact_line_end(
+        &mut self,
+        stmt: &Node,
+        env: &mut VEnv,
+        w: &mut Writer,
+        info: &esa_ast::FnInfo,
+        eval_env: Option<&Env>,
+    ) -> Result<(), Refusal> {
+        self.lower_print_stmt_impl(stmt, env, w, info, eval_env, true)
+    }
+
+    fn lower_print_stmt_impl(
+        &mut self,
+        stmt: &Node,
+        env: &mut VEnv,
+        w: &mut Writer,
+        info: &esa_ast::FnInfo,
+        eval_env: Option<&Env>,
+        exact_line_end: bool,
+    ) -> Result<(), Refusal> {
         let args = match stmt {
             Node::Call { args, .. } => args,
             _ => unreachable!(),
@@ -226,6 +249,7 @@ impl Translator {
         let fmt_chars: Vec<char> = fmt.chars().collect();
         let mut out_fmt: Vec<String> = Vec::new();
         let mut out_codes: Vec<String> = Vec::new();
+        let mut trailing_newline = false;
         let mut ai = 0usize;
         let mut i = 0usize;
         while i < fmt_chars.len() {
@@ -235,6 +259,7 @@ impl Translator {
                 if d == 'n' {
                     if i + 2 >= fmt_chars.len() {
                         // trailing ~n: println adds the newline
+                        trailing_newline = true;
                     } else {
                         out_fmt.push("\\n".to_string());
                     }
@@ -293,14 +318,20 @@ impl Translator {
             i += 1;
         }
         let fmt_sla = out_fmt.join("");
-        if out_codes.is_empty() {
-            w.w(&format!("println(\"{}\");", fmt_sla));
+        let mut args = format!("\"{}\"", fmt_sla);
+        if !out_codes.is_empty() {
+            args.push_str(", ");
+            args.push_str(&out_codes.join(", "));
+        }
+        if exact_line_end && !trailing_newline {
+            // The proven display-only body must also support a format
+            // with no ~n. Use the typed format result and its ordinary
+            // pointer/length accessors, not a layout or caller buffer.
+            let text = self.tmp();
+            w.w(&format!("let {} = format({});", text, args));
+            w.w(&format!("sa_print_bytes({}.as_ptr(), {}.len() as u64);", text, text));
         } else {
-            w.w(&format!(
-                "println(\"{}\", {});",
-                fmt_sla,
-                out_codes.join(", ")
-            ));
+            w.w(&format!("println({});", args));
         }
         Ok(())
     }

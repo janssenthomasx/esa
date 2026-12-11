@@ -34,11 +34,15 @@ fn emit(case: &str) -> String {
     emit_fixture("integer-match", case)
 }
 
-fn emit_fixture(suite: &str, case: &str) -> String {
-    let input = Path::new(env!("CARGO_MANIFEST_DIR"))
+fn fixture_path(suite: &str, case: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../harness/probes")
         .join(suite)
-        .join(format!("{case}.esa"));
+        .join(format!("{case}.esa"))
+}
+
+fn emit_fixture(suite: &str, case: &str) -> String {
+    let input = fixture_path(suite, case);
     let scratch = Scratch::new();
     let out = scratch.0.join("case.sla");
     let result = Command::new(env!("CARGO_BIN_EXE_esa"))
@@ -302,5 +306,58 @@ fn write_format_keeps_effect_order_inside_literal_tuples() {
         let position = main.find(marker).unwrap();
         assert!(previous <= position, "{main}");
         previous = position;
+    }
+}
+
+#[test]
+fn a_closed_display_only_tuple_binding_preserves_each_print_style() {
+    let sla = emit_fixture("format-write-bound-tuple", "q_fmt_write_bound_tuple");
+    let main = main_body(&sla);
+    assert!(main.contains("println(\"p={wrap,\\\"ab\\\"}\");"), "{main}");
+    assert!(main.contains("println(\"w={wrap,[{},{}]}\""), "{main}");
+}
+
+#[test]
+fn the_bound_tuple_display_does_not_add_an_unrequested_newline() {
+    let sla = emit_fixture("format-write-bound-tuple", "q_fmt_exact_bound_no_newline");
+    let main = main_body(&sla);
+    assert!(main.contains("= format(\"{wrap,[{},{}]}\""), "{main}");
+    assert!(main.contains("sa_print_bytes("), "{main}");
+    assert!(!main.contains("println("), "{main}");
+}
+
+#[test]
+fn a_display_only_tuple_does_not_repeat_effectful_format_operands() {
+    let sla = emit_fixture("format-write-bound-tuple", "q_fmt_write_bound_tuple_no_nl_effects");
+    let main = main_body(&sla);
+    let mut previous = 0;
+    for marker in ["mark(5)", "mark(6)", "format(\"outer:", "sa_print_bytes(", "println(\"|p="] {
+        assert_eq!(main.matches(marker).count(), 1, "{main}");
+        let position = main.find(marker).unwrap();
+        assert!(previous <= position, "{main}");
+        previous = position;
+    }
+}
+
+#[test]
+fn a_tuple_with_effectful_initialization_or_an_escape_still_needs_a_layout() {
+    for case in ["q_fmt_write_bound_tuple_effect_rhs", "q_fmt_write_bound_tuple_escape"] {
+        let input = fixture_path("format-write-bound-tuple-boundaries", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa"))
+            .arg(input)
+            .arg("-o")
+            .arg(&out)
+            .current_dir(&scratch.0)
+            .output()
+            .expect("run ESA");
+        assert_eq!(result.status.code(), Some(2), "{case}");
+        assert_eq!(
+            String::from_utf8_lossy(&result.stderr),
+            "[ERLSA-4012] tuple literal without a target struct\n",
+            "{case}"
+        );
+        assert!(!out.exists(), "{case}: emitted a partial tuple lowering");
     }
 }

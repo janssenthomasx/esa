@@ -31,18 +31,24 @@ impl Translator {
         }
         let mut env: VEnv = HashMap::new();
         let mut eval_env: Env = HashMap::new();
-        for (i, stmt) in main[0].body.iter().enumerate() {
-            // G14 (C1): a statement-form receive leaks exactly the
-            // clause bindings its later statements use (see
-            // recv_leak_for); the set is cleared after the statement
-            // so no later receive inherits it.
-            if let Node::Receive { clauses, .. } = stmt {
-                let later = &main[0].body[i + 1..];
-                let leak = self.recv_leak_for(clauses, &env, later);
-                self.recv_leak_names = leak;
+        if let Some(formats) = self.literal_tuple_display_body(&main) {
+            for stmt in &formats {
+                self.lower_print_stmt_exact_line_end(stmt, &mut env, out, &info, Some(&eval_env))?;
             }
-            self.lower_main_stmt(stmt, &mut env, out, &info, &mut eval_env)?;
-            self.recv_leak_names.clear();
+        } else {
+            for (i, stmt) in main[0].body.iter().enumerate() {
+                // G14 (C1): a statement-form receive leaks exactly the
+                // clause bindings its later statements use (see
+                // recv_leak_for); the set is cleared after the statement
+                // so no later receive inherits it.
+                if let Node::Receive { clauses, .. } = stmt {
+                    let later = &main[0].body[i + 1..];
+                    let leak = self.recv_leak_for(clauses, &env, later);
+                    self.recv_leak_names = leak;
+                }
+                self.lower_main_stmt(stmt, &mut env, out, &info, &mut eval_env)?;
+                self.recv_leak_names.clear();
+            }
         }
         self.mb_in_main = false;
         self.mb_caller_var = None;
@@ -230,7 +236,9 @@ impl Translator {
         // mb-client functions are skipped (see below); mb_caller_var
         // stays None here.
         self.mb_caller_var = None;
-        for stmt in &main[0].body {
+        let formats = self.literal_tuple_display_body(&main);
+        let source = formats.as_deref().unwrap_or(&main[0].body);
+        for stmt in source {
             if let Node::Match { pat, expr } = stmt {
                 if let Node::Call { module, name, .. } = &**expr {
                     // G13 (C9): a spawn_link match is skipped in the
