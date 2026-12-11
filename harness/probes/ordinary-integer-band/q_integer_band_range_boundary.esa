@@ -1,0 +1,5 @@
+-module(q_integer_band_range_boundary).
+-export([main/0]).
+mask(N, M) -> (N + 1) band M.
+main() ->
+    io:format("range=~p~n", [mask(2, 1)]).

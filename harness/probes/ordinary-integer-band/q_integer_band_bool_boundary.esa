@@ -1,0 +1,5 @@
+-module(q_integer_band_bool_boundary).
+-export([main/0]).
+main() ->
+    R = 5 band 3 =/= true and false,
+    io:format("flat=~p~n", [R]).

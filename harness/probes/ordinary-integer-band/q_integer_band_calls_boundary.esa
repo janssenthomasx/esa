@@ -1,0 +1,8 @@
+-module(q_integer_band_calls_boundary).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+main() ->
+    R = observe(0) band observe(7),
+    io:format("calls=~p~n", [R]).

@@ -562,6 +562,10 @@ impl Evaluator {
                 let l = self.ev(&lnode, env)?;
                 let r = self.ev(&rnode, env)?;
                 match op.as_str() {
+                    "band" => match (l, r) {
+                        (Value::Int(l), Value::Int(r)) => Ok(Value::Int(l & r)),
+                        _ => refusal("4012", "band requires two integer operands".to_string()),
+                    },
                     "+" => Ok(num_add(&l, &r)?),
                     "-" => Ok(num_sub(&l, &r)?),
                     "*" => Ok(num_mul(&l, &r)?),

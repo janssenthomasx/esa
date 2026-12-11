@@ -1,0 +1,8 @@
+-module(q_integer_band_groups).
+-export([main/0]).
+mask(N, M) -> N band M.
+main() ->
+    io:format("band=~p,~p,~p; precedence=~p,~p,~p~n", [
+        mask(12, 10), mask(-5, -3), mask(9007199254740993, 3),
+        7 + 5 band 3, (7 + 5) band 3, 5 band 3 * 2
+    ]).

@@ -1,0 +1,6 @@
+-module(q_integer_band_quoted).
+-export([main/0]).
+classify('band') -> 19;
+classify(_) -> 23.
+main() ->
+    io:format("quoted-band=~p,~p~n", [classify('band'), classify(other)]).

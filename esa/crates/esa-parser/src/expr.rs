@@ -11,6 +11,7 @@ use esa_ast::{CaseClause, Node, Refusal};
 use esa_lexer::TokKind;
 
 const MAX_BNOT_ARITHMETIC_NODES: usize = 64;
+const MAX_BAND_ARITHMETIC_NODES: usize = 64;
 
 fn binprec(op: &str) -> Option<i64> {
     // NOTE (G4): Python's map has the key '=:= ' (trailing space),
@@ -29,7 +30,7 @@ fn binprec(op: &str) -> Option<i64> {
         "==" | "/=" | "=<" | "<" | ">" | ">=" | "=/=" | "=:=" => 6,
         "++" | "--" => 7,
         "+" | "-" | "xor" => 8,
-        "*" | "/" | "div" | "rem" => 9,
+        "*" | "/" | "div" | "rem" | "band" => 9,
         "=:= " => 6,
         _ => return None,
     })
@@ -61,6 +62,23 @@ fn checked_closed_integer_with_budget(node: &Node, remaining: &mut usize) -> Opt
             Some(l.and_then(|l| r.and_then(|r| checked(l, r).ok_or(()))))
         }
         _ => None,
+    }
+}
+
+// Band itself admits only settled scalar nodes, recursively admitted
+// band nodes, or a checked closed arithmetic operand. A variable's
+// source integer class will still be proved by the lowerer.
+fn normalize_band_operand(node: Node, remaining: &mut usize) -> Result<Node, Refusal> {
+    match &node {
+        Node::Int(_) | Node::Var(_) => return Ok(node),
+        Node::BinOp { op, .. } if op == "band" => return Ok(node),
+        _ => {}
+    }
+    match checked_closed_integer_with_budget(&node, remaining) {
+        Some(Ok(n)) if n != i64::MIN => Ok(Node::Int(n)),
+        _ => Err(Refusal::new(
+            "4012", "band operands must be settled integers or bounded closed integer arithmetic".to_string(),
+        )),
     }
 }
 
@@ -103,7 +121,9 @@ fn subtract_closed_integer_lists(left: &Node, right: &Node) -> Option<Node> {
 /// have already been parsed separately and are never flattened here.
 type InfixTail = std::iter::Peekable<std::vec::IntoIter<(String, i64, Node)>>;
 
-fn bind_infix(mut lhs: Node, tail: &mut InfixTail, minprec: i64, mixed_boolean: bool) -> Node {
+fn bind_infix(
+    mut lhs: Node, tail: &mut InfixTail, minprec: i64, mixed_boolean: bool,
+) -> Result<Node, Refusal> {
     while let Some((op, legacy, _)) = tail.peek() {
         let prec = if mixed_boolean {
             match op.as_str() {
@@ -121,7 +141,12 @@ fn bind_infix(mut lhs: Node, tail: &mut InfixTail, minprec: i64, mixed_boolean: 
         // ++ and -- share a right-associative precedence band.
         // Strict Boolean operators use the usual left-associative rule.
         let rhs_min = if matches!(op.as_str(), "++" | "--") { prec } else { prec + 1 };
-        let rhs = bind_infix(rhs, tail, rhs_min, mixed_boolean);
+        let mut rhs = bind_infix(rhs, tail, rhs_min, mixed_boolean)?;
+        if op == "band" {
+            let mut remaining = MAX_BAND_ARITHMETIC_NODES;
+            lhs = normalize_band_operand(lhs, &mut remaining)?;
+            rhs = normalize_band_operand(rhs, &mut remaining)?;
+        }
         if op == "--" {
             if let Some(reduced) = subtract_closed_integer_lists(&lhs, &rhs) {
                 lhs = reduced;
@@ -134,7 +159,7 @@ fn bind_infix(mut lhs: Node, tail: &mut InfixTail, minprec: i64, mixed_boolean: 
             Node::BinOp { op, l: Box::new(lhs), r: Box::new(rhs) }
         };
     }
-    lhs
+    Ok(lhs)
 }
 
 impl Parser {
@@ -144,7 +169,7 @@ impl Parser {
         loop {
             let t = self.peek(0);
             if !matches!(t.kind, TokKind::Op | TokKind::Atom)
-                || (t.kind == TokKind::Atom && t.as_str() == "xor")
+                || (t.kind == TokKind::Atom && matches!(t.as_str(), "xor" | "band"))
             {
                 break;
             }
@@ -152,8 +177,22 @@ impl Parser {
             if prec < minprec {
                 break;
             }
+            if t.as_str() == "band" && self.in_guard {
+                return Err(Refusal::new(
+                    "4012", "integer band in guards is outside the proven subset".to_string(),
+                ));
+            }
             self.next();
             chain.push((t.as_str().to_string(), prec, self.parse_unary()?));
+        }
+        if chain.iter().any(|(op, _, _)| op == "band")
+            && chain.iter().any(|(op, _, _)| matches!(op.as_str(), "and" | "or" | "xor"))
+        {
+            // Do not infer the grouping of the older strict Boolean
+            // precedence table across this new integer operator.
+            return Err(Refusal::new(
+                "4012", "parenthesize band when mixing it with strict Boolean operators".to_string(),
+            ));
         }
         let mixed_boolean = chain.iter().any(|(op, _, _)| op == "xor")
             && chain.iter().any(|(op, _, _)| matches!(op.as_str(), "and" | "or"));
@@ -168,7 +207,7 @@ impl Parser {
         }
         // Group only after seeing the whole chain. Every operand is parsed
         // once; the old precedence table is used for all other chains.
-        Ok(bind_infix(first, &mut chain.into_iter().peekable(), minprec, mixed_boolean))
+        bind_infix(first, &mut chain.into_iter().peekable(), minprec, mixed_boolean)
     }
 
     pub fn parse_unary(&mut self) -> Result<Node, Refusal> {
@@ -1128,5 +1167,47 @@ mod integer_complement_tests {
         assert!(err.msg.contains("bnot in guards"));
         let Node::UnOp { e, .. } = expression("bnot (N + 1)") else { panic!("not unary"); };
         assert!(matches!(*e, Node::BinOp { .. }));
+    }
+}
+
+#[cfg(test)]
+mod integer_band_tests {
+    use super::*;
+    use esa_lexer::lex;
+
+    fn expression(source: &str) -> Node {
+        let mut parser = Parser::new(lex(source).unwrap());
+        let node = parser.parse_expr(0).unwrap();
+        assert!(parser.at_eof());
+        node
+    }
+
+    #[test]
+    fn band_is_left_associative_multiplicative_and_only_bare_spelling_is_an_operator() {
+        let tokens = lex("band 'band'").unwrap();
+        assert_eq!(tokens[0].kind, TokKind::Op);
+        assert_eq!(tokens[1].kind, TokKind::Atom);
+        assert_eq!(expression("'band'"), Node::Atom("band".into()));
+        let bin = |op: &str, l, r| Node::BinOp { op: op.into(), l: Box::new(l), r: Box::new(r) };
+        let i = Node::Int;
+        assert_eq!(expression("7 + 5 band 3"), bin("+", i(7), bin("band", i(5), i(3))));
+        assert_eq!(expression("(7 + 5) band 3"), bin("band", i(12), i(3)));
+        assert_eq!(expression("5 band 3 * 2"), bin("*", bin("band", i(5), i(3)), i(2)));
+        assert_eq!(expression("5 * 3 band 2"), bin("band", i(15), i(2)));
+        assert_eq!(expression("7 band 5 band 3"), bin("band", bin("band", i(7), i(5)), i(3)));
+    }
+
+    #[test]
+    fn band_preserves_old_guard_and_unproved_operand_boundaries() {
+        let mut parser = Parser::new(lex("N band 1 =:= 1").unwrap());
+        assert!(parser.parse_guard().unwrap_err().msg.contains("band in guards"));
+        for (text, needle) in [
+            ("(N + 1) band 1", "bounded closed integer arithmetic"),
+            ("observe(0) band 1", "settled integers"),
+            ("5 band 3 =/= true and false", "parenthesize band"),
+        ] {
+            let mut parser = Parser::new(lex(text).unwrap());
+            assert!(parser.parse_expr(0).unwrap_err().msg.contains(needle), "{text}");
+        }
     }
 }

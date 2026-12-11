@@ -1,0 +1,7 @@
+-module(q_integer_band_comparison).
+-export([main/0]).
+main() ->
+    N = 9007199254740993,
+    Wide = N band -1 =:= 9007199254740993,
+    Low = N band 1 =:= 1,
+    io:format("compare=~p,~p~n", [Wide,Low]).

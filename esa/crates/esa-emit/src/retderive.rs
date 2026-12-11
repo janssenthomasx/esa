@@ -129,6 +129,9 @@ impl Translator {
             Node::BinOp { op, l, r } => {
                 let lt = self.derive_expr_type(l, key, cl, tr_args);
                 let rt = self.derive_expr_type(r, key, cl, tr_args);
+                if op == "band" {
+                    return if lt == Ty::I64 && rt == Ty::I64 { Ty::I64 } else { Ty::Unknown };
+                }
                 if is_non_scalar(&lt) {
                     return lt;
                 }

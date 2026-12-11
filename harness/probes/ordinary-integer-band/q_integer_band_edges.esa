@@ -1,0 +1,8 @@
+-module(q_integer_band_edges).
+-export([main/0]).
+mask(L, R) -> L band R.
+main() ->
+    Max = 9223372036854775807,
+    Min = bnot Max,
+    Negative = -1,
+    io:format("edges=~p,~p,~p,~p~n", [mask(Min, Negative), mask(Max, Negative), mask(Min, Max), mask(-3, 5)]).

@@ -1358,3 +1358,40 @@ fn integer_bnot_refuses_unproved_calls_and_guards_without_writing_target() {
         assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
     }
 }
+
+#[test]
+fn integer_band_uses_native_bits_and_reads_two_settled_values_in_source_order() {
+    let sla = emit_fixture("ordinary-integer-band", "q_integer_band_groups");
+    let (_, mask) = sla.split_once("fn mask(").unwrap();
+    let mask = mask.split_once("\n}").unwrap().0;
+    assert!(mask.contains("return ((n) & (m));"), "{mask}");
+
+    let sla = emit_fixture("ordinary-integer-band", "q_integer_band_settled");
+    let body = main_body(&sla);
+    for call in ["observe(1, 0)", "observe(2, -7)"] {
+        assert_eq!(body.matches(call).count(), 1, "{body}");
+    }
+    assert!(body.find("observe(1, 0)").unwrap() < body.find("observe(2, -7)").unwrap(), "{body}");
+    assert!(body.find("observe(2, -7)").unwrap() < body.find(" & ").unwrap(), "{body}");
+}
+
+#[test]
+fn integer_band_refuses_every_unproved_or_out_of_scope_shape_before_writing_target() {
+    for (case, needle) in [
+        ("q_integer_band_bool_boundary", "parenthesize band"),
+        ("q_integer_band_calls_boundary", "settled integers"),
+        ("q_integer_band_guard_boundary", "band in guards"),
+        ("q_integer_band_mixed_boundary", "two proven settled integer operands"),
+        ("q_integer_band_range_boundary", "bounded closed integer arithmetic"),
+        ("q_integer_band_shift_boundary", "bsl"),
+    ] {
+        let input = fixture_path("ordinary-integer-band", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
+    }
+}

@@ -184,7 +184,7 @@ pub fn lex(src: &str) -> Result<Vec<Tok>, Refusal> {
             }
             let s: String = chars[i..j].iter().collect();
             // These bare words are reserved; quoted spellings stay atoms.
-            let kind = if matches!(s.as_str(), "xor" | "if" | "bnot") { TokKind::Op } else { TokKind::Atom };
+            let kind = if matches!(s.as_str(), "xor" | "if" | "bnot" | "band") { TokKind::Op } else { TokKind::Atom };
             toks.push(Tok { kind, val: TokVal::Text(s), line });
             i = j;
             continue;

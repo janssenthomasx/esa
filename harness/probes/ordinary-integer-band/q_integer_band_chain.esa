@@ -1,0 +1,5 @@
+-module(q_integer_band_chain).
+-export([main/0]).
+mask3(L, M, R) -> L band M band R.
+main() ->
+    io:format("chain=~p,~p,~p~n", [mask3(-1, 51, 15), 5 * 3 band 2, (7 band 6) + 1]).

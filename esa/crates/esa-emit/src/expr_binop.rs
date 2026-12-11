@@ -17,6 +17,9 @@ impl Translator {
         w: &mut Writer,
         atoms: Option<&[(String, i64)]>,
     ) -> Result<Val, Refusal> {
+        if op == "band" {
+            return self.lower_integer_band(l_node, r_node, env);
+        }
         if matches!(op, "and" | "or" | "xor") && self.ordinary_strict_boolean_scope() {
             return self.lower_strict_boolean(op, l_node, r_node, env, w, atoms);
         }

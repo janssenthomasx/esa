@@ -1,0 +1,5 @@
+-module(q_integer_band_shift_boundary).
+-export([main/0]).
+main() ->
+    R = (6 band 3) bsl 1,
+    io:format("shift=~p~n", [R]).

@@ -1,0 +1,10 @@
+-module(q_integer_band_settled).
+-export([main/0]).
+observe(Tag, N) ->
+    io:format("observe(~p,~p)~n", [Tag,N]),
+    N.
+main() ->
+    Left = observe(1, 0),
+    Right = observe(2, -7),
+    Result = Left band Right,
+    io:format("settled=~p, original=~p,~p~n", [Result,Left,Right]).
