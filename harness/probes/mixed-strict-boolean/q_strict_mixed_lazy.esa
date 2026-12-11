@@ -1,0 +1,18 @@
+-module(q_strict_mixed_lazy).
+-export([main/0]).
+flag(N) ->
+    io:format("flag(~p)~n", [N]),
+    case N > 2 of true -> true; _ -> false end.
+main() ->
+    case false andalso (flag(3) or flag(4) xor flag(5)) of
+        true -> io:format("andalso=unexpected~n", []);
+        _ -> io:format("andalso=false~n", [])
+    end,
+    case true orelse (flag(6) xor flag(7) and flag(1)) of
+        true -> io:format("orelse=true~n", []);
+        _ -> io:format("orelse=unexpected~n", [])
+    end,
+    case false orelse (flag(8) or flag(9) xor flag(10)) of
+        true -> io:format("selected=unexpected~n", []);
+        _ -> io:format("selected=false~n", [])
+    end.

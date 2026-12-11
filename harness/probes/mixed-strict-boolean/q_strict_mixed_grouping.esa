@@ -1,0 +1,10 @@
+-module(q_strict_mixed_grouping).
+-export([main/0]).
+main() ->
+    A = true xor true or true,
+    B = true or true xor true,
+    C = true xor true and false,
+    D = false and true xor true,
+    E = (true xor true) and false,
+    F = true or (true xor true),
+    io:format("flat=~p,~p,~p,~p grouped=~p,~p~n", [A, B, C, D, E, F]).

@@ -1,0 +1,5 @@
+-module(q_strict_mixed_nonbool_short).
+-export([main/0]).
+main() ->
+    X = false or false xor false orelse 7,
+    io:format("short-value=~p~n", [X]).

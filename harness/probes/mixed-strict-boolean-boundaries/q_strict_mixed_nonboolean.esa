@@ -1,0 +1,5 @@
+-module(q_strict_mixed_nonboolean).
+-export([main/0]).
+main() ->
+    A = false or true xor (true andalso 7),
+    io:format("outside=~p~n", [A]).

@@ -1,0 +1,5 @@
+-module(q_strict_mixed_comparison).
+-export([main/0]).
+main() ->
+    A = true or true xor false =:= true,
+    io:format("unparenthesized-comparison=~p~n", [A]).

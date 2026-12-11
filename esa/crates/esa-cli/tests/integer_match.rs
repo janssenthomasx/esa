@@ -1052,7 +1052,6 @@ fn xor_refuses_unproved_truthiness_and_unsupported_syntax() {
         ("q_strict_xor_integer", "strict Boolean operator requires proven Boolean operands"),
         ("q_strict_xor_helper", "strict Boolean operator requires proven Boolean operands"),
         ("q_strict_xor_uncertain", "strict Boolean operator requires proven Boolean operands"),
-        ("q_strict_xor_unparenthesized_mixed", "parenthesize xor when mixing it with and/or"),
         ("q_strict_xor_guard", "xor requires an ordinary Boolean value position"),
     ] {
         let input = fixture_path("strict-xor-boundaries", case);
@@ -1064,5 +1063,40 @@ fn xor_refuses_unproved_truthiness_and_unsupported_syntax() {
         assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
         assert!(stderr.contains(expected), "{case}: {stderr}");
         assert!(!out.exists(), "{case}: emitted SLA for unsupported xor");
+    }
+}
+
+#[test]
+fn mixed_strict_boolean_does_not_skip_or_repeat_native_calls() {
+    let sla = emit_fixture("mixed-strict-boolean", "q_strict_mixed_effects");
+    let body = main_body(&sla);
+    let locations: Vec<_> = [3, 4, 5, 6, 7, 1].into_iter().map(|n| {
+        let call = format!("flag({n})");
+        assert_eq!(body.matches(&call).count(), 1, "{body}");
+        body.find(&call).unwrap()
+    }).collect();
+    assert!(locations.windows(2).all(|pair| pair[0] < pair[1]), "{body}");
+    assert_eq!(body.matches(" || ").count(), 1, "{body}");
+    assert_eq!(body.matches(" && ").count(), 1, "{body}");
+    assert_eq!(body.matches(" != ").count(), 2, "{body}");
+    assert!(body.contains("additive=false") && body.contains("strong-and=true"), "{body}");
+}
+
+#[test]
+fn mixed_boolean_keeps_guard_comparison_and_type_proof_boundaries() {
+    for (case, needle) in [
+        ("q_strict_mixed_guard", "parenthesize xor when mixing it with and/or"),
+        ("q_strict_mixed_comparison", "parenthesize xor when mixing it with and/or"),
+        ("q_strict_mixed_nonbool_short", "parenthesize xor when mixing it with and/or"),
+        ("q_strict_mixed_nonboolean", "strict Boolean operator requires proven Boolean operands"),
+    ] {
+        let input = fixture_path("mixed-strict-boolean-boundaries", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
     }
 }

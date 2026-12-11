@@ -1,0 +1,14 @@
+-module(q_strict_mixed_effects).
+-export([main/0]).
+flag(N) ->
+    io:format("flag(~p)~n", [N]),
+    case N > 2 of true -> true; _ -> false end.
+main() ->
+    case flag(3) or flag(4) xor flag(5) of
+        true -> io:format("additive=unexpected~n", []);
+        _ -> io:format("additive=false~n", [])
+    end,
+    case flag(6) xor flag(7) and (begin B = flag(1), B =:= true end) of
+        true -> io:format("strong-and=true~n", []);
+        _ -> io:format("strong-and=unexpected~n", [])
+    end.

@@ -35,6 +35,8 @@ pub struct Parser {
     /// G13 (K2): fresh-temp counter for parser desugars (map
     /// patterns); per source file.
     pub tmp_n: usize,
+    /// The limited mixed Boolean grammar must not alter guard parsing.
+    in_guard: bool,
     /// G14 (C3): record definitions seen so far in this file
     /// (`-record` must precede use, Erlang convention). The
     /// expression/pattern parsers desugar record forms against
@@ -44,7 +46,7 @@ pub struct Parser {
 
 impl Parser {
     pub fn new(toks: Vec<Tok>) -> Parser {
-        Parser { toks, i: 0, tmp_n: 0, records: Vec::new() }
+        Parser { toks, i: 0, tmp_n: 0, in_guard: false, records: Vec::new() }
     }
 
     /// G14 (C3): the definition of record `name` seen so far, if any.
@@ -321,6 +323,13 @@ impl Parser {
     }
 
     pub fn parse_guard(&mut self) -> Result<Vec<Node>, Refusal> {
+        let saved = std::mem::replace(&mut self.in_guard, true);
+        let result = self.parse_guard_tests();
+        self.in_guard = saved;
+        result
+    }
+
+    fn parse_guard_tests(&mut self) -> Result<Vec<Node>, Refusal> {
         let mut tests = vec![self.parse_expr(0)?];
         while self.at_op(",") {
             self.next();

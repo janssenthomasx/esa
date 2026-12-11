@@ -90,29 +90,49 @@ fn subtract_closed_integer_lists(left: &Node, right: &Node) -> Option<Node> {
     Some(Node::List { items: remainder.into_iter().map(Node::Int).collect(), tail: None })
 }
 
-#[derive(Default)]
-struct InfixChain {
-    xor: bool,
-    legacy_strict: bool,
+/// Each piece starts at an operator of this chain, followed by its next
+/// unary operand. An operand's parenthesized or delimited subexpressions
+/// have already been parsed separately and are never flattened here.
+type InfixTail = std::iter::Peekable<std::vec::IntoIter<(String, i64, Node)>>;
+
+fn bind_infix(mut lhs: Node, tail: &mut InfixTail, minprec: i64, mixed_boolean: bool) -> Node {
+    while let Some((op, legacy, _)) = tail.peek() {
+        let prec = if mixed_boolean {
+            match op.as_str() {
+                "and" => 9,
+                "or" | "xor" => 8,
+                _ => *legacy,
+            }
+        } else {
+            *legacy
+        };
+        if prec < minprec {
+            break;
+        }
+        let (op, _, rhs) = tail.next().unwrap();
+        // ++ and -- share a right-associative precedence band.
+        // Strict Boolean operators use the usual left-associative rule.
+        let rhs_min = if matches!(op.as_str(), "++" | "--") { prec } else { prec + 1 };
+        let rhs = bind_infix(rhs, tail, rhs_min, mixed_boolean);
+        if op == "--" {
+            if let Some(reduced) = subtract_closed_integer_lists(&lhs, &rhs) {
+                lhs = reduced;
+                continue;
+            }
+        }
+        lhs = if op == "!" {
+            Node::Send { to: Box::new(lhs), msg: Box::new(rhs) }
+        } else {
+            Node::BinOp { op, l: Box::new(lhs), r: Box::new(rhs) }
+        };
+    }
+    lhs
 }
 
 impl Parser {
     pub fn parse_expr(&mut self, minprec: i64) -> Result<Node, Refusal> {
-        let mut chain = InfixChain::default();
-        let expr = self.parse_infix(minprec, &mut chain)?;
-        // Erlang puts "xor", "or", and "+" in the same band, and
-        // "and" in the "*" band. Our older and/or ranks differ. Do not
-        // silently mix those ranks; explicit subexpressions are separate.
-        if chain.xor && chain.legacy_strict {
-            return Err(Refusal::new(
-                "4012", "parenthesize xor when mixing it with and/or".to_string(),
-            ));
-        }
-        Ok(expr)
-    }
-
-    fn parse_infix(&mut self, minprec: i64, chain: &mut InfixChain) -> Result<Node, Refusal> {
-        let mut lhs = self.parse_unary()?;
+        let first = self.parse_unary()?;
+        let mut chain = Vec::new();
         loop {
             let t = self.peek(0);
             if !matches!(t.kind, TokKind::Op | TokKind::Atom)
@@ -124,27 +144,23 @@ impl Parser {
             if prec < minprec {
                 break;
             }
-            let op = t.as_str().to_string();
-            chain.xor |= op == "xor";
-            chain.legacy_strict |= matches!(op.as_str(), "and" | "or");
             self.next();
-            // ++ and -- share a right-associative precedence band.
-            // In particular, A -- B -- C is A -- (B -- C).
-            let rhs_min = if matches!(op.as_str(), "++" | "--") { prec } else { prec + 1 };
-            let rhs = self.parse_infix(rhs_min, chain)?;
-            if op == "--" {
-                if let Some(reduced) = subtract_closed_integer_lists(&lhs, &rhs) {
-                    lhs = reduced;
-                    continue;
-                }
-            }
-            if op == "!" {
-                lhs = Node::Send { to: Box::new(lhs), msg: Box::new(rhs) };
-            } else {
-                lhs = Node::BinOp { op, l: Box::new(lhs), r: Box::new(rhs) };
-            }
+            chain.push((t.as_str().to_string(), prec, self.parse_unary()?));
         }
-        Ok(lhs)
+        let mixed_boolean = chain.iter().any(|(op, _, _)| op == "xor")
+            && chain.iter().any(|(op, _, _)| matches!(op.as_str(), "and" | "or"));
+        if mixed_boolean && (self.in_guard || !chain.iter().all(|(op, _, _)|
+            matches!(op.as_str(), "and" | "or" | "xor")))
+        {
+            // Do not fold short-circuit (whose RHS may be non-Boolean),
+            // other precedence bands, or guards into the value-only change.
+            return Err(Refusal::new(
+                "4012", "parenthesize xor when mixing it with and/or".to_string(),
+            ));
+        }
+        // Group only after seeing the whole chain. Every operand is parsed
+        // once; the old precedence table is used for all other chains.
+        Ok(bind_infix(first, &mut chain.into_iter().peekable(), minprec, mixed_boolean))
     }
 
     pub fn parse_unary(&mut self) -> Result<Node, Refusal> {
@@ -913,6 +929,43 @@ mod xor_tests {
             assert_eq!(op, parent);
             assert!(matches!(*l, Node::BinOp { ref op, .. } if op == "xor"), "{text}");
             assert!(matches!(*r, Node::Atom(ref name) if name == "true"), "{text}");
+        }
+    }
+
+    fn shape(node: &Node) -> String {
+        match node {
+            Node::BinOp { op, l, r } => format!("({} {op} {})", shape(l), shape(r)),
+            Node::Atom(atom) => atom.clone(),
+            _ => panic!("unexpected test operand"),
+        }
+    }
+
+    #[test]
+    fn mixed_boolean_value_bands_are_exact_and_delimiters_are_opaque() {
+        for (source, expected) in [
+            ("true or false xor true and false", "((true or false) xor (true and false))"),
+            ("true xor false or true xor false", "(((true xor false) or true) xor false)"),
+            ("true or (false xor true) and false", "(true or ((false xor true) and false))"),
+            ("false andalso (true or false xor true)", "(false andalso ((true or false) xor true))"),
+            ("(true xor false and true) orelse false", "((true xor (false and true)) orelse false)"),
+        ] {
+            assert_eq!(shape(&expression(source)), expected, "{source}");
+        }
+    }
+
+    #[test]
+    fn mixed_boolean_grouping_does_not_expand_guards_or_non_boolean_bands() {
+        let tokens = lex("true or false xor true").unwrap();
+        let mut parser = Parser::new(tokens);
+        let err = parser.parse_guard().unwrap_err();
+        assert!(err.msg.contains("parenthesize xor"));
+        parser.i = 0;
+        assert!(parser.parse_expr(0).is_ok());
+
+        for source in ["true or false xor true =:= true", "true or false xor true orelse 7"] {
+            let tokens = lex(source).unwrap();
+            let err = Parser::new(tokens).parse_expr(0).unwrap_err();
+            assert!(err.msg.contains("parenthesize xor"));
         }
     }
 }
