@@ -1,0 +1,16 @@
+-module(q_guard_mix_order).
+-export([main/0]).
+classify(N,M) when N =:= 2, M =:= 4 ->
+    io:format("plain(~p,~p)~n", [N,M]),
+    14;
+classify(N,M) when N =:= 2; M =:= 5 ->
+    io:format("alt(~p,~p)~n", [N,M]),
+    20;
+classify(N,M) when N >= 6, M =:= 3 ->
+    io:format("later(~p,~p)~n", [N,M]),
+    62;
+classify(_,_) ->
+    io:format("fallback~n", []),
+    99.
+main() ->
+    io:format("order=~p,~p,~p,~p~n", [classify(2,4),classify(2,5),classify(6,3),classify(6,0)]).

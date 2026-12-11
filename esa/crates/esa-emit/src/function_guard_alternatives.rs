@@ -6,6 +6,7 @@ use std::collections::HashSet;
 
 const MAX_ARITY: usize = 4;
 const MAX_CLAUSES: usize = 8;
+const MAX_SINGLE_GUARD_TESTS: usize = 64;
 const MAX_SOURCE_NODES: usize = 2048;
 const MAX_SOURCE_DEPTH: usize = 64;
 
@@ -25,13 +26,17 @@ fn source_int(node: &Node, names: &HashSet<&str>) -> bool {
     }
 }
 
+fn check_integer_leaf(node: &Node, names: &HashSet<&str>) -> bool {
+    integer_if_test(node).is_some_and(|(_, l, r)| source_int(l, names) && source_int(r, names))
+}
+
 fn check_test(node: &Node, names: &HashSet<&str>) -> bool {
     if let Node::BinOp { op, l, r } = node {
         if matches!(op.as_str(), "andalso" | "orelse") {
             return check_test(l, names) && check_test(r, names);
         }
     }
-    integer_if_test(node).is_some_and(|(_, l, r)| source_int(l, names) && source_int(r, names))
+    check_integer_leaf(node, names)
 }
 
 fn ordinary_print(node: &Node, names: &HashSet<&str>) -> bool {
@@ -57,11 +62,17 @@ fn check_clause(key: &FnKey, clause: &FnClause) -> Result<(), Refusal> {
         }
     }
     if let Some(tests) = &clause.guard {
-        if !clause.integer_guard_alternatives {
-            return Err(refuse("do not combine with legacy single guards in the same function"));
-        }
-        if !tests.iter().all(|test| check_test(test, &names)) {
-            return Err(refuse("must compare integer literals or the clause's own integer parameters"));
+        if clause.integer_guard_alternatives {
+            if !tests.iter().all(|test| check_test(test, &names)) {
+                return Err(refuse("must compare integer literals or the clause's own integer parameters"));
+            }
+        } else if tests.is_empty() || tests.len() > MAX_SINGLE_GUARD_TESTS
+            || !tests.iter().all(|test| check_integer_leaf(test, &names))
+        {
+            // This neighboring guard is its original comma sequence;
+            // do not interpret source Boolean joins as synthesized
+            // alternative groups or let old guard coercions through.
+            return Err(refuse("require bounded simple integer comparisons in neighboring single guards"));
         }
     }
     // The guarded function's body cannot call itself or any other
@@ -254,11 +265,15 @@ pub(crate) fn check_function_guard_source(module: &Module) -> Result<(), Refusal
 }
 
 impl Translator {
+    pub(crate) fn function_uses_integer_guard_groups(&self, key: &FnKey) -> bool {
+        self.module.get_func(key).is_some_and(|clauses| marked(clauses))
+    }
+
     pub(crate) fn check_function_guard_argument_slots(
         &self, info: &FnInfo, args: &[(usize, Node)], env: &VEnv,
     ) -> Result<(), Refusal> {
         if !args.iter().any(|(_, arg)| matches!(arg, Node::Var(_)))
-            || !self.module.get_func(&info.key).is_some_and(|clauses| marked(clauses))
+            || !self.function_uses_integer_guard_groups(&info.key)
         {
             return Ok(());
         }

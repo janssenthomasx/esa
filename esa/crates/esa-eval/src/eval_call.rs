@@ -302,6 +302,7 @@ impl Evaluator {
                     }
                 }
             }
+            let checked_integer_guards = clauses.iter().any(|cl| cl.integer_guard_alternatives);
             for cl in &clauses {
                 let mut b: Env = Env::new();
                 let mut ok = true;
@@ -319,7 +320,7 @@ impl Evaluator {
                 }
                 let mut env2 = b;
                 if let Some(guard) = &cl.guard {
-                    let pass = if cl.integer_guard_alternatives {
+                    let pass = if checked_integer_guards {
                         self.ev_integer_if_guard(guard, &mut env2)?
                     } else {
                         self.ev_guard(guard, &mut env2)?

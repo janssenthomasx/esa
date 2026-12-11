@@ -1,0 +1,7 @@
+-module(q_guard_mix_join_boundary).
+-export([main/0]).
+choose(N) when N =:= 1 orelse N =:= 2 -> 11;
+choose(N) when N =:= 3; N =:= 4 -> 22;
+choose(_) -> 99.
+main() ->
+    io:format("join=~p,~p,~p~n", [choose(2),choose(3),choose(5)]).

@@ -1,0 +1,11 @@
+-module(q_guard_mix_wide).
+-export([main/0]).
+choose(N) when N > 9007199254740992, N < 9007199254740994 ->
+    io:format("wide-plain(~p)~n", [N]),
+    N;
+choose(N) when N =:= 9007199254740992; N =:= -9007199254740993 ->
+    io:format("wide-alt(~p)~n", [N]),
+    N;
+choose(_) -> 0.
+main() ->
+    io:format("wide-mix=~p,~p,~p,~p~n", [choose(9007199254740992),choose(9007199254740993),choose(9007199254740994),choose(-9007199254740993)]).

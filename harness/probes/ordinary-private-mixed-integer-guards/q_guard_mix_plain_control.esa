@@ -1,0 +1,6 @@
+-module(q_guard_mix_plain_control).
+-export([main/0]).
+choose(F) when F > 1.5 -> 11;
+choose(_) -> 22.
+main() ->
+    io:format("plain-float=~p,~p~n", [choose(2.0),choose(1.25)]).

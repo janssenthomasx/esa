@@ -1,0 +1,7 @@
+-module(q_guard_mix_float_boundary).
+-export([main/0]).
+choose(N) when N < 1.5 -> 11;
+choose(N) when N =:= 2; N =:= 3 -> 22;
+choose(_) -> 99.
+main() ->
+    io:format("float=~p,~p,~p~n", [choose(1),choose(2),choose(5)]).

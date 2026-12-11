@@ -1415,7 +1415,6 @@ fn function_guard_alternatives_require_private_simple_total_functions() {
         ("q_fn_guard_float_test", "require simple integer comparisons"),
         ("q_fn_guard_mixed", "literal arguments at every direct call site"),
         ("q_fn_guard_no_fallback", "final unguarded catch-all"),
-        ("q_fn_guard_plain_mixed", "legacy single guards"),
         ("q_fn_guard_public", "ordinary private local function"),
         ("q_fn_guard_recursive", "nonrecursive scalar bodies"),
     ] {
@@ -1621,4 +1620,71 @@ main() ->
     let stderr = String::from_utf8_lossy(&result.stderr);
     assert_eq!(result.status.code(), Some(2), "{stderr}");
     assert!(stderr.contains("proven integer list-head mismatch") && !out.exists(), "{stderr}");
+}
+
+#[test]
+fn proved_private_integer_functions_mix_plain_and_alternative_guards_in_clause_order() {
+    let archived = emit_fixture("ordinary-function-guard-alternatives", "q_fn_guard_plain_mixed");
+    let (_, choose) = archived.split_once("fn choose(").unwrap();
+    let choose = choose.split_once("\n}").unwrap().0;
+    let a = choose.find("(n == 7)").unwrap();
+    let b = choose.find("((n == 1) || (n == 2))").unwrap();
+    assert!(a < b && b < choose.find("return 22;").unwrap(), "{choose}");
+
+    let sla = emit_fixture("ordinary-private-mixed-integer-guards", "q_guard_mix_order");
+    let (_, classify) = sla.split_once("fn classify(").unwrap();
+    let classify = classify.split_once("\n}").unwrap().0;
+    let tests = [
+        "(n == 2) && (m == 4)",
+        "((n == 2) || (m == 5))",
+        "(n >= 6) && (m == 3)",
+        "return 99;",
+    ];
+    assert!(tests.windows(2).all(|pair| classify.find(pair[0]).unwrap() < classify.find(pair[1]).unwrap()), "{classify}");
+    assert!(!classify.contains("panic("), "{classify}");
+
+    let wide = emit_fixture("ordinary-private-mixed-integer-guards", "q_guard_mix_wide");
+    assert!(wide.contains("(n > 9007199254740992) && (n < 9007199254740994)"), "{wide}");
+}
+
+#[test]
+fn mixed_private_guard_forms_keep_type_and_total_fallback_proofs() {
+    for (case, needle) in [
+        ("q_guard_mix_arithmetic_boundary", "bounded simple integer comparisons"),
+        ("q_guard_mix_bif_boundary", "bounded simple integer comparisons"),
+        ("q_guard_mix_float_boundary", "bounded simple integer comparisons"),
+        ("q_guard_mix_join_boundary", "bounded simple integer comparisons"),
+        ("q_guard_mix_input_boundary", "literal arguments at every direct call site"),
+        ("q_guard_mix_no_fallback_boundary", "final unguarded catch-all"),
+    ] {
+        let input = fixture_path("ordinary-private-mixed-integer-guards", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
+    }
+}
+
+#[test]
+fn mixed_private_single_group_does_not_increase_the_guard_test_budget() {
+    let scratch = Scratch::new();
+    let input = scratch.0.join("q_guard_mix_budget.esa");
+    let tests = vec!["N =:= 1"; 65].join(", ");
+    fs::write(&input, format!(r#"
+-module(q_guard_mix_budget).
+-export([main/0]).
+choose(N) when {tests} -> 11;
+choose(N) when N =:= 2; N =:= 3 -> 22;
+choose(_) -> 33.
+main() -> io:format("value=~p~n", [choose(1)]).
+"#)).unwrap();
+    let out = scratch.0.join("case.sla");
+    let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+        .current_dir(&scratch.0).output().expect("run ESA");
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert_eq!(result.status.code(), Some(2), "{stderr}");
+    assert!(stderr.contains("bounded simple integer comparisons") && !out.exists(), "{stderr}");
 }

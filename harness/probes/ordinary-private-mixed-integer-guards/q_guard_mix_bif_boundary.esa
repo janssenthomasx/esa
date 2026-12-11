@@ -1,0 +1,7 @@
+-module(q_guard_mix_bif_boundary).
+-export([main/0]).
+choose(N) when N =:= 2; N =:= 3 -> 11;
+choose(N) when is_integer(N) -> 22;
+choose(_) -> 99.
+main() ->
+    io:format("bif=~p,~p~n", [choose(2),choose(5)]).

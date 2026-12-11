@@ -1,0 +1,10 @@
+-module(q_guard_mix_alias).
+-export([main/0]).
+pick(N) when N >= 4, N =< 6 -> 31;
+pick(N) when N =:= 2; N =:= 8 -> 32;
+pick(_) -> 33.
+main() ->
+    X = 4,
+    Y = X,
+    Z = 8,
+    io:format("alias-mix=~p,~p,~p~n", [pick(Y),pick(Z),pick(1)]).

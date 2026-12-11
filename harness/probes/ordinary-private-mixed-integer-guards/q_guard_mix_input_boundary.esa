@@ -1,0 +1,7 @@
+-module(q_guard_mix_input_boundary).
+-export([main/0]).
+choose(N) when N =:= 1 -> 11;
+choose(N) when N =:= 2; N =:= 3 -> 22;
+choose(_) -> 99.
+main() ->
+    io:format("input=~p,~p~n", [choose(1),choose(1.0)]).

@@ -1,0 +1,7 @@
+-module(q_guard_mix_arithmetic_boundary).
+-export([main/0]).
+choose(N) when N + 1 > 3 -> 11;
+choose(N) when N =:= 1; N =:= 2 -> 22;
+choose(_) -> 99.
+main() ->
+    io:format("arithmetic=~p,~p,~p~n", [choose(3),choose(2),choose(0)]).

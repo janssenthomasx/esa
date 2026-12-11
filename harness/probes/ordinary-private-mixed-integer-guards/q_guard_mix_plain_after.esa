@@ -1,0 +1,7 @@
+-module(q_guard_mix_plain_after).
+-export([main/0]).
+pick(N) when N =:= -4; N =:= -2 -> 12;
+pick(N) when N =/= 0, N < 0 -> N;
+pick(_) -> 90.
+main() ->
+    io:format("plain-after=~p,~p,~p~n", [pick(-2),pick(-3),pick(0)]).

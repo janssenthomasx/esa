@@ -502,7 +502,7 @@ impl Translator {
 
     pub(crate) fn scalar_clause_conds(
         &mut self,
-        _key: &FnKey,
+        key: &FnKey,
         info: &FnInfo,
         cl: &FnClause,
         env: &mut VEnv,
@@ -594,8 +594,9 @@ impl Translator {
             }
         }
         if let Some(guard) = &cl.guard {
+            let checked_integer = self.function_uses_integer_guard_groups(key);
             for t in guard {
-                let test = if cl.integer_guard_alternatives {
+                let test = if checked_integer {
                     self.lower_integer_if_test(t, env, info, dual)?
                 } else {
                     self.lower_guard(t, env, dual)?
