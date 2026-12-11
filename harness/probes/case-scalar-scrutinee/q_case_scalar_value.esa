@@ -1,0 +1,12 @@
+-module(q_case_scalar_value).
+-export([main/0]).
+pick(N) ->
+    io:format("pick(~p)~n", [N]),
+    N.
+main() ->
+    X = case pick(7) of
+        _ ->
+            io:format("arm~n", []),
+            99
+    end,
+    io:format("value=~p~n", [X]).

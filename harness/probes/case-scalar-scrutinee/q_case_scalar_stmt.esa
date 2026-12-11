@@ -1,0 +1,11 @@
+-module(q_case_scalar_stmt).
+-export([main/0]).
+pick(N) ->
+    io:format("pick(~p)~n", [N]),
+    N.
+main() ->
+    case pick(2) of
+        1 -> io:format("one~n", []);
+        2 -> io:format("two~n", []);
+        _ -> io:format("other~n", [])
+    end.

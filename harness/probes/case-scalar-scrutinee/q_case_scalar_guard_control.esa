@@ -1,0 +1,15 @@
+-module(q_case_scalar_guard_control).
+-export([main/0]).
+pick(N) ->
+    io:format("pick(~p)~n", [N]),
+    N.
+main() ->
+    N = pick(4),
+    case N of
+        V when V > 3 -> io:format("big ~p~n", [V]);
+        _ -> io:format("small~n", [])
+    end,
+    case 1 of
+        1 -> io:format("literal~n", []);
+        _ -> io:format("other~n", [])
+    end.

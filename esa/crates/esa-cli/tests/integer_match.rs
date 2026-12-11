@@ -563,3 +563,42 @@ fn bare_float_literal_signed_zero_check_keeps_runtime_effects_once() {
     assert!(body.find("observe(").unwrap() < body.find("sa_math_atan2(").unwrap(), "{body}");
     assert!(body.find("sa_math_atan2(").unwrap() < body.find("return ").unwrap(), "{body}");
 }
+
+#[test]
+fn integer_case_scrutinee_runs_once_in_statements_and_known_result_shapes() {
+    for (case, call) in [
+        ("q_case_scalar_stmt", "pick(2)"),
+        ("q_case_scalar_list_value", "pick(2)"),
+        ("q_case_scalar_value", "pick(7)"),
+    ] {
+        let sla = emit_fixture("case-scalar-scrutinee", case);
+        let main = main_body(&sla);
+        assert_eq!(main.matches(call).count(), 1, "{case}: {main}");
+        let init = main.find(&format!("= {};", call)).unwrap();
+        let dispatch = main.find("if ").unwrap();
+        assert!(init < dispatch, "{case}: {main}");
+    }
+}
+
+#[test]
+fn integer_case_guard_and_body_share_the_same_return_position_scrutinee() {
+    let sla = emit_fixture("case-scalar-scrutinee", "q_case_scalar_return");
+    let (_, choose) = sla.split_once("fn choose(").unwrap();
+    let body = choose.split_once("\n}").unwrap().0;
+    assert_eq!(body.matches("pick(n)").count(), 1, "{body}");
+    let init = body.lines().find(|line| line.contains("= pick(n);")).unwrap();
+    let name = init.trim().strip_prefix("let ").unwrap().split_once(" =").unwrap().0;
+    assert!(body.find(init).unwrap() < body.find("if ").unwrap(), "{body}");
+    assert!(body.contains(&format!("if {} == 1", name)), "{body}");
+    assert!(body.contains(&format!("else if ({} == 2)", name)), "{body}");
+    assert!(body.contains(&format!("return ({} + 20)", name)), "{body}");
+}
+
+#[test]
+fn integer_case_keeps_plain_values_and_literal_controls_in_place() {
+    let sla = emit_fixture("case-scalar-scrutinee", "q_case_scalar_guard_control");
+    let main = main_body(&sla);
+    assert_eq!(main.matches("let ").count(), 1, "{main}");
+    assert!(main.contains("= pick(4);"), "{main}");
+    assert!(main.contains("if 1 == 1"), "{main}");
+}

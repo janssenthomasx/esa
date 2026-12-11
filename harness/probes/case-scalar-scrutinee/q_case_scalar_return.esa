@@ -1,0 +1,15 @@
+-module(q_case_scalar_return).
+-export([main/0]).
+pick(N) ->
+    io:format("pick(~p)~n", [N]),
+    N.
+choose(N) ->
+    case pick(N) of
+        1 -> 10;
+        V when V =:= 2 -> V + 20;
+        _ -> 30
+    end.
+main() ->
+    io:format("chosen=~p~n", [choose(1)]),
+    io:format("chosen=~p~n", [choose(2)]),
+    io:format("chosen=~p~n", [choose(3)]).

@@ -7,6 +7,39 @@ use esa_ast::ty::{ float_lit };
 use std::collections::{ HashMap };
 
 impl Translator {
+    pub(crate) fn lower_case_scrutinee(
+        &mut self,
+        expr: &Node,
+        env: &mut VEnv,
+        w: &mut Writer,
+        info: &FnInfo,
+    ) -> Result<Val, Refusal> {
+        let atoms = info.atom_codes.clone();
+        let mut scr = self.lower_expr(expr, env, w, Some(&atoms), None)?;
+        // Existing struct field projection needs a plain carrier.
+        if matches!(scr.ty, Ty::Res | Ty::Struct(_))
+            && !crate::is_simple_path(scr.code.as_str())
+        {
+            let tmp = self.tmp();
+            w.w(&format!("let {} = {};", tmp, scr.code.as_str()));
+            scr = Val::new(Code::Str(tmp), scr.ty, scr.statik);
+        } else if scr.ty == Ty::I64 && !self.mb_uses
+            && self.spawn_map.is_empty() && self.spawn_pids.is_empty()
+        {
+            // An ordinary case always evaluates its integer scrutinee
+            // before any pattern or guard. Each clause/guard/binding
+            // must use that same value; even a wildcard can discard
+            // only the value, never the evaluation. Plain paths and
+            // integer literals already need no temporary.
+            if let Code::Str(code) = &mut scr.code {
+                if code.parse::<i64>().is_err() {
+                    *code = self.materialize(code, w);
+                }
+            }
+        }
+        Ok(scr)
+    }
+
     pub(crate) fn lower_case_return(
         &mut self,
         node: &Node,
@@ -19,21 +52,7 @@ impl Translator {
             Node::Case { expr, clauses } => (expr, clauses),
             _ => unreachable!(),
         };
-        let atoms = info.atom_codes.clone();
-        let mut scr = self.lower_expr(expr, env, w, Some(&atoms), None)?;
-        // Tuple patterns read struct fields off the scrutinee (e.g.
-        // `scr.ok`, `scr.tag`), which needs a plain value, not a call
-        // expression: spill call results into a temp once (also avoids
-        // re-evaluating the call per clause). Plain variables and
-        // literals are already simple paths. List scrutinees keep their
-        // (array, length) pair code and need no spill.
-        if matches!(scr.ty, Ty::Res | Ty::Struct(_))
-            && !crate::is_simple_path(scr.code.as_str())
-        {
-            let tmp = self.tmp();
-            w.w(&format!("let {} = {};", tmp, scr.code.as_str()));
-            scr = Val::new(Code::Str(tmp), scr.ty, scr.statik);
-        }
+        let scr = self.lower_case_scrutinee(expr, env, w, info)?;
         // G13: clauses are chained with else-if (first match wins,
         // as in Erlang) — the listrec case driver already does this.
         // Emitting each clause as a separate `if` executed every
@@ -108,18 +127,7 @@ impl Translator {
             Node::Case { expr, clauses } => (expr, clauses),
             _ => unreachable!(),
         };
-        let atoms = info.atom_codes.clone();
-        let mut scr = self.lower_expr(expr, env, w, Some(&atoms), None)?;
-        // See lower_case_return: spill struct scrutinees so field
-        // access has a plain value to read off. List scrutinees keep
-        // their (array, length) pair code and need no spill.
-        if matches!(scr.ty, Ty::Res | Ty::Struct(_))
-            && !crate::is_simple_path(scr.code.as_str())
-        {
-            let tmp = self.tmp();
-            w.w(&format!("let {} = {};", tmp, scr.code.as_str()));
-            scr = Val::new(Code::Str(tmp), scr.ty, scr.statik);
-        }
+        let scr = self.lower_case_scrutinee(expr, env, w, info)?;
         // G13: clauses are chained with else-if (first match wins)
         // — see lower_case_return. Separate `if`s executed every
         // statically-true clause (a true guard plus a catch-all).

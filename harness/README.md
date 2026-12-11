@@ -381,3 +381,18 @@ Booleans are different scalar classes even when they carry the same
 number. The ordinary main-value replay does not treat a known failing
 literal as a success on the basis of numeric coercion. Actor handling
 and the exception ABI are unchanged.
+
+### Evaluate an ordinary integer case scrutinee once
+
+Run the portable raw gate with `--corpus harness/probes/case-scalar-scrutinee`
+(and `--sla-bin` for the standalone toolchain). All five programs must
+exit successfully with byte-identical outputs. An ordinary `case` with
+an already typed integer scrutinee now preserves the single evaluation
+before dispatch in statement, return, scalar-result and existing
+list-result forms. A guard or a pattern variable reuses that evaluated
+value; a wildcard still evaluates the expression before discarding it.
+The control covers a previously bound integer and a literal.
+
+This changes sequencing only. Clause matching, guard predicates,
+non-integer and actor scrutinees, and existing value layouts are not
+extended by this change.

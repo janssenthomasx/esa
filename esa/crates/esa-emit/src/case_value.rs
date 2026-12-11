@@ -92,15 +92,7 @@ impl Translator {
                 expr, clauses, env, w, info, dual, &et, maxn,
             );
         }
-        let atoms = info.atom_codes.clone();
-        let mut scr = self.lower_expr(expr, env, w, Some(&atoms), None)?;
-        if matches!(scr.ty, Ty::Res | Ty::Struct(_))
-            && !crate::is_simple_path(scr.code.as_str())
-        {
-            let tmp = self.tmp();
-            w.w(&format!("let {} = {};", tmp, scr.code.as_str()));
-            scr = Val::new(Code::Str(tmp), scr.ty, scr.statik);
-        }
+        let scr = self.lower_case_scrutinee(expr, env, w, info)?;
         let tv = self.tmp();
         let fq = self.tmp();
         w.w(&format!("let {} = 0;", tv));
@@ -167,15 +159,7 @@ impl Translator {
         et: &Ty,
         maxn: usize,
     ) -> Result<Val, Refusal> {
-        let atoms = info.atom_codes.clone();
-        let mut scr = self.lower_expr(expr, env, w, Some(&atoms), None)?;
-        if matches!(scr.ty, Ty::Res | Ty::Struct(_))
-            && !crate::is_simple_path(scr.code.as_str())
-        {
-            let tmp = self.tmp();
-            w.w(&format!("let {} = {};", tmp, scr.code.as_str()));
-            scr = Val::new(Code::Str(tmp), scr.ty, scr.statik);
-        }
+        let scr = self.lower_case_scrutinee(expr, env, w, info)?;
         let zero = match et {
             Ty::F64 => "0.0",
             Ty::Bool => "false",
