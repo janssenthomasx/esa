@@ -303,8 +303,14 @@ impl Translator {
                         continue;
                     }
                 }
+                let extended_scalar = self.checks_atom_or_float_literal_matches();
+                let checked_float = match &**pat {
+                    Node::Float(want) if extended_scalar => Some(*want),
+                    _ => None,
+                };
                 let checked_match = matches!(&**pat, Node::Int(_))
-                    || (self.checks_atom_literal_matches() && matches!(&**pat, Node::Atom(_)))
+                    || (extended_scalar && matches!(&**pat, Node::Atom(_)))
+                    || checked_float.is_some()
                     || matches!(&**pat, Node::Var(name) if env.contains_key(name));
                 let atoms = info.atom_codes.clone();
                 let v = if matches!(&**expr, Node::Case { .. }) {
@@ -314,7 +320,15 @@ impl Translator {
                 };
                 self.match_value(pat, v, &mut env, &mut body, Some(&atoms))?;
                 if let Ok(sv) = self.ev.ev(expr, &mut eval_env.clone()) {
-                    match esa_eval::ev_match(pat, &sv, &eval_env) {
+                    let matched = if let Some(want) = checked_float {
+                        // The ordinary scalar emitter checks exact term
+                        // identity, not numeric coercion. Keep this
+                        // replay rule local to the newly checked form.
+                        Ok(esa_ast::value::ev_exact(&Value::Float(want), &sv).then(Env::new))
+                    } else {
+                        esa_eval::ev_match(pat, &sv, &eval_env)
+                    };
+                    match matched {
                         Ok(Some(b)) => eval_env.extend(b),
                         Ok(None) if checked_match => {
                             // This checked match fails in the source.

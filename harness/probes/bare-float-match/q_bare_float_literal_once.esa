@@ -1,0 +1,9 @@
+-module(q_bare_float_literal_once).
+-export([main/0]).
+observe(X) ->
+    io:format("rhs~n", []),
+    X.
+checked(X) ->
+    -0.0 = observe(X).
+main() ->
+    io:format("value=~p~n", [checked(-0.0)]).

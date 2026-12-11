@@ -359,3 +359,25 @@ using the current literal's numbering. The typed runtime probes instead
 use a Boolean comparison (with an effectful numeric operand). The
 boundary programs are not expected native successes and have no native
 output.
+
+### Finite float literal expression matches
+
+Run the portable raw gate with `--corpus harness/probes/bare-float-match`.
+Then check the narrower source effects separately:
+
+```bash
+python3 harness/tests/check_integer_match.py --suite bare-float-match /path/to/artifacts
+```
+
+The three success cases must be byte-identical. The six source badmatch examples
+must stop before subsequent effects; the strict gate must still report
+BEAM's exception and native panic envelopes separately (no waivers).
+
+This matches a finite float literal in an ordinary scalar expression,
+not a compound pattern or clause head. It reuses the existing typed
+comparison path for repeated float bindings, checking OTP 27's signed
+zero when applicable, and evaluating the RHS once. Integers, atoms and
+Booleans are different scalar classes even when they carry the same
+number. The ordinary main-value replay does not treat a known failing
+literal as a success on the basis of numeric coercion. Actor handling
+and the exception ABI are unchanged.

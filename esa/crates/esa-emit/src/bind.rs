@@ -2,6 +2,7 @@
 //! _bind_bin_pattern/_bind_bin_segments).
 use crate::expr::VEnv;
 use crate::{ Translator, Writer };
+use esa_ast::ty::float_lit;
 use esa_ast::value::{ type_of_value };
 use esa_ast::{ BinSize, Code, Node, Refusal, Ty, Val, Value };
 
@@ -11,7 +12,8 @@ impl Translator {
     /// RHS, performing the check, and returning that same value are
     /// separate steps. Do not trust the trace's `statik` as proof.
     ///
-    /// Known ordinary atom/Boolean literals also require exact matching.
+    /// Known ordinary atom/Boolean and finite float literals also require
+    /// exact matching.
     /// An already-bound scalar variable is an equality pattern, not a
     /// new binding. Compound and clause-head patterns still use their
     /// existing paths.
@@ -30,9 +32,11 @@ impl Translator {
                 }
             }
         }
-        if self.checks_atom_literal_matches() {
-            if let Node::Atom(want) = pat {
-                return self.check_atom_literal_match(want, val, w, atoms);
+        if self.checks_atom_or_float_literal_matches() {
+            match pat {
+                Node::Atom(want) => return self.check_atom_literal_match(want, val, w, atoms),
+                Node::Float(want) => return self.check_float_literal_match(*want, val, w),
+                _ => {}
             }
         }
         let Node::Int(want) = pat else {
@@ -81,8 +85,25 @@ impl Translator {
         Ok(val)
     }
 
-    pub(crate) fn checks_atom_literal_matches(&self) -> bool {
+    pub(crate) fn checks_atom_or_float_literal_matches(&self) -> bool {
         !self.mb_uses && self.spawn_pids.is_empty() && self.spawn_map.is_empty()
+    }
+
+    fn check_float_literal_match(&mut self, want: f64, val: Val, w: &mut Writer)
+        -> Result<Val, Refusal>
+    {
+        if !want.is_finite() {
+            return Err(Refusal::new("4012", "float literal match requires a finite literal".to_string()));
+        }
+        if !matches!(val.ty, Ty::I64 | Ty::F64 | Ty::Bool | Ty::Atom)
+            || !matches!(&val.code, Code::Str(_))
+        {
+            return Err(Refusal::new("4012", "float literal match RHS is not a supported scalar".to_string()));
+        }
+        // Compare with a proven typed literal, using the same exact finite
+        // scalar comparison and one-time RHS as an existing binding.
+        let literal = Val::new(Code::Str(float_lit(want)), Ty::F64, Some(Value::Float(want)));
+        self.check_repeated_scalar(&literal, val, w)
     }
 
     /// Use source identity for a proven atom literal, never an arbitrary

@@ -516,3 +516,50 @@ fn inline_tuple_exact_output_does_not_reach_unproven_sites_or_shadowed_helpers()
     assert!(!main.contains(".as_ptr()"), "{main}");
     assert!(!main.contains("= format(\"{wrap"), "{main}");
 }
+
+#[test]
+fn bare_float_literals_enforce_exact_value_and_zero_sign() {
+    for case in ["q_bare_float_literal_ok", "q_bare_float_literal_zero_same"] {
+        let sla = emit_fixture("bare-float-match", case);
+        assert!(!main_body(&sla).contains("badmatch"), "{case}: {sla}");
+        assert!(!sla.contains("math.sai"), "{case}: {sla}");
+    }
+    for case in ["q_bare_float_literal_bad", "q_bare_float_literal_zero_other",
+                 "q_bare_float_literal_atom", "q_bare_float_literal_bool"] {
+        let sla = emit_fixture("bare-float-match", case);
+        let main = main_body(&sla);
+        assert!(main.find("println(\"before").unwrap() < main.find("// badmatch").unwrap(), "{main}");
+        assert!(!sla.contains("math.sai"), "{case}: {sla}");
+        assert!(!sla.contains("@test"), "{case}: no positive replay of a known mismatch");
+    }
+}
+
+#[test]
+fn bare_float_literal_does_not_discard_the_rhs_of_a_different_scalar_class() {
+    let sla = emit_fixture("bare-float-match", "q_bare_float_literal_integer");
+    let main = main_body(&sla);
+    assert_eq!(main.matches("observe(1)").count(), 1, "{main}");
+    let observe = main.find("observe(1)").unwrap();
+    let check = main.find("// badmatch").unwrap();
+    let later = main.find("continued").unwrap();
+    assert!(observe < check && check < later, "{main}");
+    assert!(!sla.contains("@test"), "coercion must not turn this into a positive replay");
+}
+
+#[test]
+fn bare_float_literal_signed_zero_check_keeps_runtime_effects_once() {
+    let sla = emit_fixture("bare-float-match", "q_bare_float_literal_once_bad");
+    let main = main_body(&sla);
+    assert_eq!(main.matches("observe(").count(), 2, "{main}");
+    let middle = main.find("println(\"checked").unwrap();
+    assert!(main[..middle].contains("observe(-0.0)") && main[..middle].contains("sa_math_atan2("), "{main}");
+    assert!(main[middle..].contains("observe(0.0)") && main[middle..].contains("sa_math_atan2("), "{main}");
+    assert!(!sla.contains("@test"), "opposite runtime zeros must not produce a positive replay");
+
+    let sla = emit_fixture("bare-float-match", "q_bare_float_literal_once");
+    let (_, checked) = sla.split_once("fn checked(").unwrap();
+    let body = checked.split_once("\n}").unwrap().0;
+    assert_eq!(body.matches("observe(").count(), 1, "{body}");
+    assert!(body.find("observe(").unwrap() < body.find("sa_math_atan2(").unwrap(), "{body}");
+    assert!(body.find("sa_math_atan2(").unwrap() < body.find("return ").unwrap(), "{body}");
+}

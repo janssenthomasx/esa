@@ -57,7 +57,21 @@ ATOM_BADMATCH_TERM = {
     "q_bool_match_literal_fail": b"false",
     "q_bool_match_rhs_order": b"false",
 }
+BARE_FLOAT_MATCH = {
+    "q_bare_float_literal_ok": b"before\nafter\n",
+    "q_bare_float_literal_once": b"rhs\nvalue=-0.0\n",
+    "q_bare_float_literal_zero_same": b"signed\n",
+}
+BARE_FLOAT_BADMATCH = {
+    "q_bare_float_literal_atom": b"before\n",
+    "q_bare_float_literal_bad": b"before\n",
+    "q_bare_float_literal_bool": b"before\n",
+    "q_bare_float_literal_integer": b"before\nrhs\n",
+    "q_bare_float_literal_once_bad": b"rhs\nchecked\nrhs\n",
+    "q_bare_float_literal_zero_other": b"before\n",
+}
 SUITES = {
+    "bare-float-match": (BARE_FLOAT_MATCH, BARE_FLOAT_BADMATCH),
     "atom-match": (ATOM_MATCH, ATOM_BADMATCH),
     "format-order": (FORMAT_MATCH, FORMAT_BADMATCH),
     "integer-match": (MATCH, BADMATCH),

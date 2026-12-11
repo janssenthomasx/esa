@@ -1,0 +1,6 @@
+-module(q_bare_float_literal_zero_same).
+-export([main/0]).
+main() ->
+    0.0 = 0.0,
+    -0.0 = -0.0,
+    io:format("signed~n", []).

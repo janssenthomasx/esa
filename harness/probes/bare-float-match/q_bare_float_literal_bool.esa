@@ -1,0 +1,6 @@
+-module(q_bare_float_literal_bool).
+-export([main/0]).
+main() ->
+    io:format("before~n", []),
+    1.0 = false,
+    io:format("continued ~p~n", [7]).

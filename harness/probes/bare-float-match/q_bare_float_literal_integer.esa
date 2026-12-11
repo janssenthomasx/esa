@@ -1,0 +1,9 @@
+-module(q_bare_float_literal_integer).
+-export([main/0]).
+observe(N) ->
+    io:format("rhs~n", []),
+    N.
+main() ->
+    io:format("before~n", []),
+    1.0 = observe(1),
+    io:format("continued ~p~n", [7]).

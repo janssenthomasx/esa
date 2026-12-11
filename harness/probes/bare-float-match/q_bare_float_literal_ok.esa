@@ -1,0 +1,6 @@
+-module(q_bare_float_literal_ok).
+-export([main/0]).
+main() ->
+    io:format("before~n", []),
+    1.25 = 1.25,
+    io:format("after~n", []).
