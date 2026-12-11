@@ -76,7 +76,7 @@ pub mod slice_tri;
 pub mod stmt;
 pub mod stmt_tri;
 mod strict_boolean;
-mod tuple_destructure;
+mod static_destructure;
 pub mod structfn;
 pub mod testassert;
 mod unary_plus;

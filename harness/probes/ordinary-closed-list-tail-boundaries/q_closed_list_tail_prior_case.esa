@@ -1,0 +1,9 @@
+-module(q_closed_list_tail_prior_case).
+-export([main/0]).
+main() ->
+    case 1 of
+        1 -> T = [5];
+        _ -> T = [5]
+    end,
+    [H | T] = [4, 5],
+    io:format("prior-case=~p,~w~n", [H, T]).

@@ -1295,3 +1295,32 @@ fn direct_tuple_does_not_bind_earlier_names_discard_calls_or_replace_a_tuple_res
         assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
     }
 }
+
+#[test]
+fn closed_list_tail_passes_the_existing_flat_integer_suffix_and_logical_length() {
+    let sla = emit_fixture("ordinary-closed-list-tail", "q_closed_list_tail_arg");
+    let body = main_body(&sla);
+    assert!(body.contains("sum_tail([2, 3], 2)"), "{body}");
+}
+
+#[test]
+fn closed_list_tail_does_not_expand_ownership_runtime_sources_or_results() {
+    for case in [
+        "q_closed_list_tail_alias",
+        "q_closed_list_tail_prebound",
+        "q_closed_list_tail_same_head",
+        "q_closed_list_tail_rhs_call",
+        "q_closed_list_tail_value_result",
+        "q_closed_list_tail_prior_case",
+        "q_closed_list_tail_overwide",
+    ] {
+        let input = fixture_path("ordinary-closed-list-tail-boundaries", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        assert!(stderr.contains("list tail binding not supported here") && !out.exists(), "{case}: {stderr}");
+    }
+}

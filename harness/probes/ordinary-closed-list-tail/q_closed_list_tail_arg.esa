@@ -1,0 +1,7 @@
+-module(q_closed_list_tail_arg).
+-export([main/0]).
+sum_tail(L) -> lists:sum(L).
+main() ->
+    [H | T] = [1, 2, 3],
+    A = sum_tail(T),
+    io:format("argument=~p,~p~n", [H, A]).

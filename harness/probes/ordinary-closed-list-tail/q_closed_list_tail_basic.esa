@@ -1,0 +1,5 @@
+-module(q_closed_list_tail_basic).
+-export([main/0]).
+main() ->
+    [Head | Tail] = [2, 3, 4],
+    io:format("head=~p tail=~w sum=~p~n", [Head, Tail, lists:sum(Tail)]).

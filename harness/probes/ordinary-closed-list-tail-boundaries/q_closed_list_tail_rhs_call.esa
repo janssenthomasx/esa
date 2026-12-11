@@ -1,0 +1,8 @@
+-module(q_closed_list_tail_rhs_call).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+main() ->
+    [H | T] = [observe(1), 2],
+    io:format("called=~p,~w~n", [H, T]).

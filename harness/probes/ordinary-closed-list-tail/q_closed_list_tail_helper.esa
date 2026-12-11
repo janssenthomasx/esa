@@ -1,0 +1,7 @@
+-module(q_closed_list_tail_helper).
+-export([main/0]).
+headsum() ->
+    [H | T] = [3, 4, 5],
+    H + lists:sum(T).
+main() ->
+    io:format("helper=~p~n", [headsum()]).

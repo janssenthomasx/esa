@@ -1,0 +1,4 @@
+-module(q_closed_list_tail_value_result).
+-export([main/0]).
+make() -> [H | T] = [1, 2].
+main() -> io:format("value=~p~n", [lists:sum(make())]).

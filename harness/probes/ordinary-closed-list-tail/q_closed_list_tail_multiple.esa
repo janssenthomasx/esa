@@ -1,0 +1,5 @@
+-module(q_closed_list_tail_multiple).
+-export([main/0]).
+main() ->
+    [A, _, B | T] = [-2, 9, 9007199254740993 | [4 | [5]]],
+    io:format("heads=~p,~p remainder=~w length=~p~n", [A, B, T, length(T)]).

@@ -1,0 +1,5 @@
+-module(q_closed_list_tail_overwide).
+-export([main/0]).
+main() ->
+    [H | T] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+    io:format("overwide=~p,~p~n", [H, length(T)]).

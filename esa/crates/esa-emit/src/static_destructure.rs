@@ -1,5 +1,6 @@
-//! Discarded ordinary tuple matches whose structure and fields are proven in source.
+//! Discarded tuple and proper-list matches with proved fields and fresh owners.
 use crate::{expr::VEnv, node_children, Translator, Writer};
+use esa_ast::closed_list::{closed_integer_literal_list, MAX_CLOSED_INTEGER_LIST_NODES};
 use esa_ast::{Code, Env, FnClause, FnInfo, Node, Refusal, Ty, Val, Value};
 use std::collections::HashMap;
 
@@ -17,6 +18,20 @@ fn names_absent(node: &Node, plan: &VEnv, budget: &mut usize) -> bool {
         return false;
     }
     node_children(node).iter().all(|child| names_absent(child, plan, budget))
+}
+
+fn literal_integer(n: i64) -> Val {
+    Val::new(Code::Str(n.to_string()), Ty::I64, Some(Value::Int(n)))
+}
+
+fn plan_fresh(name: &str, value: Val, env: &VEnv, plan: &mut VEnv) -> Option<()> {
+    if name != "_" {
+        if env.contains_key(name) || plan.contains_key(name) {
+            return None;
+        }
+        plan.insert(name.to_string(), value);
+    }
+    Some(())
 }
 
 impl Translator {
@@ -38,32 +53,61 @@ impl Translator {
                 // Even a wildcard requires a proved, effect-free
                 // field, so stripping the tuple cannot drop evaluation.
                 let slot = match value {
-                    Node::Int(n) => Val::new(Code::Str(n.to_string()), Ty::I64, Some(Value::Int(*n))),
+                    Node::Int(n) => literal_integer(*n),
                     Node::Var(source) if self.proven_settled_integer(value, env, info) => env.get(source)?.clone(),
                     _ => return None,
                 };
-                if name != "_" {
-                    if env.contains_key(name) || plan.contains_key(name) {
-                        return None;
-                    }
-                    plan.insert(name.clone(), slot);
-                }
-                Some(())
+                plan_fresh(name, slot, env, plan)
             }
             _ => None,
         }
     }
 
+    fn plan_closed_list_tail(
+        &mut self, pats: &[Node], tail: &Node, rhs: &Node, env: &VEnv, plan: &mut VEnv,
+    ) -> Option<()> {
+        let Node::Var(tail_name) = tail else { return None; };
+        let mut budget = MAX_CLOSED_INTEGER_LIST_NODES;
+        let values = closed_integer_literal_list(rhs, &mut budget)?;
+        let (heads, suffix) = values.split_at_checked(pats.len())?;
+        for (pat, value) in pats.iter().zip(heads) {
+            let Node::Var(name) = pat else { return None; };
+            plan_fresh(name, literal_integer(*value), env, plan)?;
+        }
+        if tail_name == "_" {
+            return Some(());
+        }
+
+        // The suffix is extracted only from the proven source
+        // literals, not from a target pointer, length or runtime list.
+        let flat = Node::List {
+            items: suffix.iter().copied().map(Node::Int).collect(),
+            tail: None,
+        };
+        let mut scratch = Writer::new();
+        let mut empty = VEnv::new();
+        let suffix_value = self.lower_list(&flat, &mut empty, &mut scratch, None, None).ok()?;
+        let (Ty::List(element, size), Code::Pair(_, length)) = (&suffix_value.ty, &suffix_value.code)
+            else { return None; };
+        if **element != Ty::I64 || *size != suffix.len() || length.parse::<usize>() != Ok(suffix.len())
+            || !scratch.lines.is_empty() || !empty.is_empty()
+        {
+            return None;
+        }
+        plan_fresh(tail_name, suffix_value, env, plan)
+    }
+
     /// Only direct top-level discarded matches enter this path. No
-    /// tuple object, ABI, or projection is built. Refusing the proof
-    /// leaves the existing statement lowering in control.
-    pub(crate) fn try_static_tuple_stmt(
+    /// tuple object, new ABI, or target projection/slice is built.
+    /// Refusing the proof leaves existing statement lowering in control.
+    pub(crate) fn try_static_destructure_stmt(
         &mut self, clause: &FnClause, index: usize, env: &mut VEnv, info: &FnInfo,
         eval_env: Option<&mut Env>,
     ) -> bool {
         let Some(Node::Match { pat, expr }) = clause.body.get(index) else { return false; };
         if index + 1 == clause.body.len()
-            || !matches!((&**pat, &**expr), (Node::Tuple(_), Node::Tuple(_)))
+            || !matches!((&**pat, &**expr),
+                (Node::Tuple(_), Node::Tuple(_)) | (Node::List { tail: Some(_), .. }, Node::List { .. }))
             || !self.checks_atom_or_float_literal_matches()
             || !matches!(info.kind.as_str(), "main" | "scalar")
             || !self.module.get_func(&info.key).is_some_and(|clauses| clauses.len() == 1)
@@ -72,10 +116,16 @@ impl Translator {
         }
 
         let mut plan = VEnv::new();
-        let mut shape = MAX_SHAPE_NODES;
-        if self.plan_static_tuple_fields(pat, expr, env, info, &mut plan, &mut shape).is_none()
-            || plan.is_empty()
-        {
+        let proved = match &**pat {
+            Node::Tuple(_) => {
+                let mut shape = MAX_SHAPE_NODES;
+                self.plan_static_tuple_fields(pat, expr, env, info, &mut plan, &mut shape)
+            }
+            Node::List { items, tail: Some(tail) } =>
+                self.plan_closed_list_tail(items, tail, expr, env, &mut plan),
+            _ => None,
+        };
+        if proved.is_none() || plan.is_empty() {
             return false;
         }
         let mut prefix = MAX_PREFIX_NODES;
@@ -104,7 +154,7 @@ impl Translator {
     ) -> Result<(), Refusal> {
         let (last, preceding) = clause.body.split_last().expect("parsed function body cannot be empty");
         for (index, stmt) in preceding.iter().enumerate() {
-            if !self.try_static_tuple_stmt(clause, index, env, info, None) {
+            if !self.try_static_destructure_stmt(clause, index, env, info, None) {
                 self.lower_stmt(stmt, env, w, info, dual)?;
             }
         }

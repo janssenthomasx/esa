@@ -1,0 +1,5 @@
+-module(q_closed_list_tail_empty).
+-export([main/0]).
+main() ->
+    [H | T] = [7],
+    io:format("empty=~w head=~p length=~p~n", [T, H, length(T)]).
