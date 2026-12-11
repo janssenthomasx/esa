@@ -1,0 +1,105 @@
+{
+  "schema": "esa.portable.positives.v1",
+  "cases": [
+    {
+      "id": "case_bool",
+      "source": "exam/case_bool/case_bool.esa",
+      "sha256": "8ba5839d3dc9fff636d30aab598f2138b1d8ee7745ef3077c771b288e0d973ea"
+    },
+    {
+      "id": "clauses_guard",
+      "source": "exam/clauses_guard/clauses_guard.esa",
+      "sha256": "6c961e0f57fa80ce615b7f36591c4e4d696cd69426ca2b39c0a5c6af3689f30a"
+    },
+    {
+      "id": "list_print_hetero_ret",
+      "source": "exam/list_print_hetero_ret/list_print_hetero_ret.esa",
+      "sha256": "958deb8e006778182fee18a44cc784173ccbbdd07d0d846f3ac4cf16967805cc"
+    },
+    {
+      "id": "map_empty",
+      "source": "exam/map_empty/map_empty.esa",
+      "sha256": "6a5ea5d9894515603aae1f55e3912ba251bc436012a381eb10f31936fda1ff93"
+    },
+    {
+      "id": "print_fmt_braces",
+      "source": "exam/print_fmt_braces/print_fmt_braces.esa",
+      "sha256": "78792264e3f7d0a467e9df6db0b1522b6425cbe9a0dc470aa136d4595e440c83"
+    },
+    {
+      "id": "q_binary_bound_predicates",
+      "source": "harness/probes/binary-kind/q_binary_bound_predicates.esa",
+      "sha256": "ad2a16b52acc821b7d89aa94d32a74a02191951ddd990a323e92797acbc0568c"
+    },
+    {
+      "id": "q_bool_match_return",
+      "source": "harness/probes/atom-match/q_bool_match_return.esa",
+      "sha256": "681a95637f4a9962db3884e688143b1e64fa560bf408909aa157f0c754e232c7"
+    },
+    {
+      "id": "q_fmt_charlist_w",
+      "source": "harness/probes/format-write/q_fmt_charlist_w.esa",
+      "sha256": "e3439fec773f6115b3d264195882ea829ff5528a1334d94628f306c468d1cbc9"
+    },
+    {
+      "id": "q_fmt_write_bound_tuple_no_nl_effects",
+      "source": "harness/probes/format-write-bound-tuple/q_fmt_write_bound_tuple_no_nl_effects.esa",
+      "sha256": "acc170b1c8d712f935d1455718b2fbed982cf16718484ef4a1f28b3043806b2b"
+    },
+    {
+      "id": "q_format_late_prelude",
+      "source": "harness/probes/format-order/q_format_late_prelude.esa",
+      "sha256": "3c7a5c638d7a3f2d213e78feae1b9da80076305a785a63e37fd744c6e6043344"
+    },
+    {
+      "id": "q_lists_map_atom_int_capture",
+      "source": "harness/probes/lists-map-literal/q_lists_map_atom_int_capture.esa",
+      "sha256": "d966408e44c7caa4c33ca489b62355167bb0b9a37b05a9d46923010de2989662"
+    },
+    {
+      "id": "q_lists_map_int_atom_branch",
+      "source": "harness/probes/lists-map-literal/q_lists_map_int_atom_branch.esa",
+      "sha256": "273d4dda68d645f1fa892abf6f2dc823645bddfa751523dc005f145b010e6acf"
+    },
+    {
+      "id": "q_map_runtime",
+      "source": "harness/probes/map-kind/q_map_runtime.esa",
+      "sha256": "271b35c307de4e1dac6ecd1d44ad1de1b69bd346ecc439efe63d513d55fa0e6c"
+    },
+    {
+      "id": "q_match_equal",
+      "source": "harness/probes/integer-match/q_match_equal.esa",
+      "sha256": "4ebcc320069022f0490070b39db1c610d347449fb1f5c359466e272ac432c69a"
+    },
+    {
+      "id": "q_rebind_exact",
+      "source": "harness/probes/repeated-match/q_rebind_exact.esa",
+      "sha256": "367200eb72d7b1ed7953f1cb0f035b9f2d474c7c2512f1fedbe54cc355827203"
+    },
+    {
+      "id": "q_rebind_float_equal",
+      "source": "harness/probes/repeated-float/q_rebind_float_equal.esa",
+      "sha256": "77a46c0d1fdaeac7c42dc649daa0abd14b5d369540b87bb8db7e062365b6062a"
+    },
+    {
+      "id": "rec_match",
+      "source": "exam/rec_match/rec_match.esa",
+      "sha256": "e80be5ebb3f49c6f384b528ad9c406e4a740fc90ef9f006a39bfb10c8b516da7"
+    },
+    {
+      "id": "str_len_concat",
+      "source": "exam/str_len_concat/str_len_concat.esa",
+      "sha256": "ecc935f780925edddad2e0f37bb01f248e56170b5d5415370e8566716c1da8d9"
+    },
+    {
+      "id": "tagless_guard",
+      "source": "exam/tagless_guard/tagless_guard.esa",
+      "sha256": "c8e63bcc379331cee41732f312db5fc0fae4ac5efa5458d85c68df6b81c3a00f"
+    },
+    {
+      "id": "tuple_bifs",
+      "source": "exam/tuple_bifs/tuple_bifs.esa",
+      "sha256": "7ca1cff43bd3400295ccb0850166a022b7bd646e2f9a30b2bcfbbcc842761c08"
+    }
+  ]
+}

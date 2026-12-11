@@ -1,6 +1,8 @@
 """Exercise the real census CLI with independent, tiny fixture processes."""
 
+from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -8,6 +10,9 @@ import tempfile
 import unittest
 
 CHECKER = Path(__file__).resolve().parents[1] / "g54-census-check.py"
+REPO = CHECKER.parents[1]
+PORTABLE = CHECKER.with_name("portable-positive-census.json")
+PHASES = {"beam_compile", "beam", "emit", "sla_check", "sla_build", "sa_check", "build", "exe"}
 # BEAM fixture uses its own table; native side uses a separate table below.
 STUB = r"""
 import os
@@ -30,6 +35,11 @@ if tool == "erl":
     sys.exit(0)
 if tool == "esa":
     Path(args[-1]).write_text(Path(args[0]).stem)
+    sys.exit(0)
+if tool in ("sla", "sa") and args[0] == "check":
+    if tool == os.environ.get("CENSUS_FIXTURE_FAIL_CHECK"):
+        print(f"{tool} fixture check failed", file=sys.stderr)
+        sys.exit(2)
     sys.exit(0)
 if tool == "sla":
     Path(args[-1]).write_text(Path(args[1]).read_text())
@@ -77,15 +87,98 @@ class CensusGate(unittest.TestCase):
         for name in names:
             (self.corpus / f"{name}.esa").write_text(f"-module({name}).\n")
 
-    def command(self, action, *args):
-        cli = [sys.executable, str(CHECKER), action,
-               "--corpus", str(self.corpus), "--out", str(self.out),
+    def command(self, action, *args, manifest=None, env=None):
+        selected = ("--corpus", self.corpus) if manifest is None else ("--positive-manifest", manifest)
+        cli = [sys.executable, str(CHECKER), action, *map(str, selected), "--out", str(self.out),
                "--label", "G54-fixture-tag", *map(str, args)]
         if action == "run":
             cli += ["--timeout", "2"]
             for tool in ("erlc", "erl", "esa", "sa"):
                 cli += [f"--{tool}", str(self.work / tool)]
-        return subprocess.run(cli, capture_output=True, text=True, timeout=40)
+        return subprocess.run(cli, capture_output=True, text=True, timeout=40,
+                              env={**os.environ, **(env or {})})
+
+    def positive_fixture(self, *names):
+        manifest = self.work / "portable-test.json"
+        cases = [case for case in json.loads(PORTABLE.read_text())["cases"] if case["id"] in names]
+        self.assertEqual(len(cases), len(names))
+        data = {"schema": "esa.portable.positives.v1", "cases": cases}
+        return manifest, data
+
+    def test_portable_manifest_pins_nonempty_unique_repo_sources(self):
+        manifest, data = self.positive_fixture("case_bool")
+        case = data["cases"][0]
+        for malformed in ([], [case, case], [{**case, "sha256": "0" * 64}],
+                          [{**case, "source": "./" + case["source"]}],
+                          [{**case, "source": str(REPO / case["source"])}],
+                          [{**case, "id": "different"}]):
+            with self.subTest(manifest=malformed):
+                manifest.write_text(json.dumps({**data, "cases": malformed}))
+                result = self.command("run", "--sla-bin", self.work / "sla", manifest=manifest)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertNotIn("executable not found", result.stderr)
+                self.assertFalse(self.out.exists())
+        manifest.write_text(json.dumps(data))
+        result = self.command("run", "--sla-bin", self.work / "sla", "--known",
+                              self.work / "none", manifest=manifest)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("does not allow --known", result.stderr)
+        result = self.command("run", manifest=manifest)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("requires --sla-bin", result.stderr)
+
+    def test_portable_positive_runs_all_eight_stages_and_replays(self):
+        manifest, data = self.positive_fixture("case_bool", "q_match_equal")
+        manifest.write_text(json.dumps(data))
+        result = self.command("run", "--expected-count", 2, "--sla-bin", self.work / "sla",
+                              manifest=manifest)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("match=2", result.stdout)
+        for phase in PHASES:
+            self.assertIn(f"{phase}=2/2", result.stdout)
+        original = self.logs.read_text()
+        first, second = map(json.loads, original.splitlines())
+        for row in (first, second):
+            self.assertEqual(row["pipeline"], "standalone_checked")
+            self.assertEqual(row["stages"].keys(), PHASES)
+        self.assertEqual(self.command("check", manifest=manifest).returncode, 0)
+        self.logs.write_text(original.splitlines()[0] + "\n")
+        self.assertEqual(self.command("check", manifest=manifest).returncode, 2)
+        del first["stages"]["sa_check"]
+        self.logs.write_text(json.dumps(first) + "\n" + json.dumps(second) + "\n")
+        result = self.command("check", manifest=manifest)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("sa_check_missing", result.stdout)
+        self.logs.write_text(original)
+        case_dir = self.out / "cases" / "case_bool"
+        src = case_dir / "case_bool.erl"
+        raw = src.read_bytes()
+        self.assertEqual(sha256(raw).hexdigest(), data["cases"][0]["sha256"])
+        src.write_bytes(b"different source")
+        result = self.command("check", manifest=manifest)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("altered .erl source snapshot", result.stderr)
+        src.write_bytes(raw)
+        self.logs.write_text(original.replace('"standalone_checked"', '"standalone_sla"'))
+        result = self.command("check", manifest=manifest)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("wrong pipeline", result.stderr)
+
+    def test_portable_check_failures_do_not_link_or_run(self):
+        manifest, data = self.positive_fixture("case_bool")
+        manifest.write_text(json.dumps(data))
+        for tool, next_stage in (("sla", "sla_build"), ("sa", "build")):
+            with self.subTest(tool=tool):
+                self.out = self.work / tool.upper()
+                result = self.command("run", "--sla-bin", self.work / "sla",
+                                      manifest=manifest, env={"CENSUS_FIXTURE_FAIL_CHECK": tool})
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(f"{tool}_check_failed", result.stdout)
+                self.assertIn("beam=1/1", result.stdout)
+                self.assertIn("exe=0/1", result.stdout)
+                case = self.out / "cases" / "case_bool"
+                self.assertIn("fixture check failed", (case / f"{tool}_check.stderr").read_text())
+                self.assertFalse((case / f"{next_stage}.stdout").exists())
 
     def test_positive_is_byte_exact_and_replayable(self):
         self.corpus_with("q_ok")

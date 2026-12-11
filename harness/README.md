@@ -84,13 +84,51 @@ here so a third party can reproduce the pipeline in-repo. G53 closing stands
   the user fixes the segment). Do not create it speculatively.
 
 
-### Portable census smoke and replay
+### Portable positive census (not G54 acceptance)
 
-The full acceptance still needs the assigned G54 scope, separately
-maintained 183-case census and pinned toolchain. The checkout includes
-only two historical census examples, not a passing 183-case suite. For
-a portable green smoke case, run with a directory containing your
-deterministic `q_*.esa` sources (`-module(...)` must match the basename):
+Full G54 acceptance needs its assigned scope, pinned toolchain and the
+separately maintained 183-case census referenced by the historical
+runner at `/media/vdb/g37-census/`. Only two snapshots from that corpus
+are tracked in `harness/census/`; they are not positive controls.
+
+The separate [positive inventory](portable-positive-census.json)
+pins 20 reviewed, finite cases by source path and SHA-256: 9 public
+exam controls for normal control flow, guards, tuples/records, lists,
+maps and formatting, and 11 positive regression probes for scalar
+matches, map/binary/list type identity, type-changing list mapping,
+and formatting order/style. It does not include actors, the historical
+divergent cases, or any expected failures. Use only a reviewed inventory:
+this runner executes the compiled programs locally.
+
+With Python 3.9+, OTP, ESA, standalone SLA, and native SA installed,
+set the applicable standard-library environment (such as `SA_STD_DIR`
+and `SLA_STD_DIR`) and use a fresh output path:
+
+```bash
+python3 -B harness/g54-census-check.py run \
+  --positive-manifest harness/portable-positive-census.json --expected-count 20 \
+  --out /path/to/new-artifact-dir --esa /path/to/esa --sla-bin /path/to/sla --sa /path/to/sa
+python3 -B harness/g54-census-check.py check \
+  --positive-manifest harness/portable-positive-census.json --expected-count 20 \
+  --out /path/to/new-artifact-dir
+```
+
+Each case runs independent BEAM compilation and execution, ESA
+emission, SLA checking and lowering, SA checking and native linking,
+and execution of the native binary. All eight phases must exit 0 and
+the two runtime stdout and stderr streams must be identical byte for
+byte. The runner keeps separate raw captures and termination records by
+phase; replay verifies both source snapshots and capture hashes.
+Missing/duplicate records and source drift cannot pass. The stage
+summary counts zero exits out of all listed cases, including those
+that could not reach a phase. `--known` waivers are not accepted in
+this mode. A green run establishes parity only for these 20 cases
+on the toolchain used, not for the external census.
+
+### Custom census smoke and replay
+
+An ad hoc smoke suite can still supply a directory of deterministic
+`q_*.esa` sources (`-module(...)` must match the basename):
 
 ```bash
 python3 harness/g54-census-check.py run --corpus /path/to/smoke \
