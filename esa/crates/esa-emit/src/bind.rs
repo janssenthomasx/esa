@@ -11,8 +11,9 @@ impl Translator {
     /// RHS, performing the check, and returning that same value are
     /// separate steps. Do not trust the trace's `statik` as proof.
     ///
-    /// Other patterns still use the existing binder. This change does
-    /// not implement repeated-variable or compound pattern semantics.
+    /// An already-bound scalar variable is an equality pattern, not a
+    /// new binding. Compound and clause-head patterns still use their
+    /// existing paths.
     pub(crate) fn match_value(
         &mut self,
         pat: &Node,
@@ -21,6 +22,13 @@ impl Translator {
         w: &mut Writer,
         atoms: Option<&[(String, i64)]>,
     ) -> Result<Val, Refusal> {
+        if let Node::Var(name) = pat {
+            if name != "_" {
+                if let Some(bound) = env.get(name) {
+                    return self.check_repeated_scalar(bound, val, w);
+                }
+            }
+        }
         let Node::Int(want) = pat else {
             self.bind_pattern(pat, &val, env, w, atoms)?;
             return Ok(val);
@@ -65,6 +73,72 @@ impl Translator {
             }
         }
         Ok(val)
+    }
+
+    /// Check a repeated plain binding without updating the environment.
+    /// The old value must be a stable scalar: replaying an inline call
+    /// from an earlier binding could duplicate effects. Until ordinary
+    /// binding materializes every such value, refuse that shape loudly.
+    fn check_repeated_scalar(
+        &mut self,
+        bound: &Val,
+        mut rhs: Val,
+        w: &mut Writer,
+    ) -> Result<Val, Refusal> {
+        let unsupported = || {
+            Refusal::new("4012", "repeated match requires stable scalar bindings".to_string())
+        };
+        let scalar = |t: &Ty| matches!(t, Ty::I64 | Ty::F64 | Ty::Bool | Ty::Atom);
+        let (Code::Str(old), Code::Str(new)) = (&bound.code, &rhs.code) else {
+            return Err(unsupported());
+        };
+        if !scalar(&bound.ty) || !scalar(&rhs.ty) {
+            return Err(unsupported());
+        }
+        let float_literal = |code: &str| {
+            code.strip_prefix('(').and_then(|s| s.strip_suffix(')'))
+                .unwrap_or(code).parse::<f64>().ok().filter(|v| v.is_finite())
+        };
+        let literal = |code: &str, ty: &Ty| match ty {
+            Ty::I64 | Ty::Atom => code.parse::<i64>().is_ok(),
+            Ty::F64 => float_literal(code).is_some(),
+            Ty::Bool => matches!(code, "true" | "false"),
+            _ => false,
+        };
+        if !crate::is_simple_path(old) && !literal(old, &bound.ty) {
+            return Err(unsupported());
+        }
+        if matches!((&bound.ty, &rhs.ty), (Ty::Atom, Ty::Bool) | (Ty::Bool, Ty::Atom)) {
+            // A bool is an Erlang atom, but not with the same SLA
+            // representation. Do not compare their raw storage.
+            return Err(Refusal::new(
+                "4012", "repeated match across atom/boolean layouts".to_string(),
+            ));
+        }
+        let float_equal = if bound.ty == Ty::F64 && rhs.ty == Ty::F64 {
+            match (float_literal(old), float_literal(new)) {
+                (Some(a), Some(b)) => Some(a.to_bits() == b.to_bits()),
+                _ => return Err(Refusal::new(
+                    "4012", "dynamic float repeated match requires exact float representation".to_string(),
+                )),
+            }
+        } else {
+            None
+        };
+        let once = if literal(new, &rhs.ty) {
+            new.clone()
+        } else {
+            self.materialize(new, w)
+        };
+        if bound.ty != rhs.ty || float_equal == Some(false) {
+            w.w(&format!("panic({}); // badmatch", self.panic()));
+        } else if float_equal.is_none() && old != &once {
+            w.w(&format!(
+                "if {} != {} {{ panic({}); }}; // badmatch", old, once, self.panic()
+            ));
+        }
+        rhs.code = Code::Str(once);
+        Ok(rhs)
     }
 
     pub fn bind_pattern(

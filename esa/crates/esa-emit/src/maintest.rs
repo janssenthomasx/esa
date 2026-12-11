@@ -212,6 +212,7 @@ impl Translator {
         let mut env: VEnv = HashMap::new();
         let mut eval_env: Env = HashMap::new();
         let mut counter: i64 = 100;
+        let mut positive_replay = true;
         // G6: variables bound by skipped statements (spawn matches,
         // receive-value matches, and anything that depends on them)
         // are unavailable in the @test replay: the replay never
@@ -289,39 +290,27 @@ impl Translator {
                         continue;
                     }
                 }
-                if let Node::Case { .. } = &**expr {
-                    // G14 (C6): case in value position as a match
-                    // RHS (replay: same lowering as main).
-                    let v = self.lower_case_value(
-                        expr,
-                        &mut env,
-                        &mut body,
-                        &info,
-                        &HashMap::new(),
-                    )?;
-                    let atoms = info.atom_codes.clone();
-                    self.match_value(pat, v, &mut env, &mut body, Some(&atoms))?;
-                    if let Ok(sv) = self.ev.ev(expr, &mut eval_env.clone()) {
-                        if let Ok(Some(b)) =
-                            esa_eval::ev_match(pat, &sv, &mut eval_env.clone())
-                        {
-                            for (k, val) in b {
-                                eval_env.insert(k, val);
-                            }
-                        }
-                    }
-                    continue;
-                }
+                let checked_match = matches!(&**pat, Node::Int(_))
+                    || matches!(&**pat, Node::Var(name) if env.contains_key(name));
                 let atoms = info.atom_codes.clone();
-                let v = self.lower_expr(expr, &mut env, &mut body, Some(&atoms), None)?;
+                let v = if matches!(&**expr, Node::Case { .. }) {
+                    self.lower_case_value(expr, &mut env, &mut body, &info, &HashMap::new())?
+                } else {
+                    self.lower_expr(expr, &mut env, &mut body, Some(&atoms), None)?
+                };
                 self.match_value(pat, v, &mut env, &mut body, Some(&atoms))?;
                 if let Ok(sv) = self.ev.ev(expr, &mut eval_env.clone()) {
-                    if let Ok(Some(b)) =
-                        esa_eval::ev_match(pat, &sv, &mut eval_env.clone())
-                    {
-                        for (k, val) in b {
-                            eval_env.insert(k, val);
+                    match esa_eval::ev_match(pat, &sv, &eval_env) {
+                        Ok(Some(b)) => eval_env.extend(b),
+                        Ok(None) if checked_match => {
+                            // This checked match fails in the source.
+                            // Do not synthesize a passing @test from
+                            // assertions after that failure. The real
+                            // main retains the checked match.
+                            positive_replay = false;
+                            break;
                         }
+                        _ => {}
                     }
                 }
                 continue;
@@ -482,7 +471,7 @@ impl Translator {
         self.mb_in_main = false;
         self.cur_fn = None;
         // Emit the @test wrapper only when the body holds assertions.
-        if counter > 100 {
+        if positive_replay && counter > 100 {
             out.open(&format!("@test \"{} main values\"()", self.src_name));
             out.lines.extend(body.lines);
             out.close_nosemi();

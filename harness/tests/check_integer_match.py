@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the expected outcome of the five real integer-match census probes."""
+"""Check observable behavior of the native literal/repeated match probes."""
 
 import argparse
 import json
@@ -7,6 +7,13 @@ from pathlib import Path
 
 MATCH = {"q_match_equal": b"kept\n", "q_match_once": b"rhs\n1\n"}
 BADMATCH = {"q_match_fail": b"", "q_match_float": b"", "q_match_guarded": b"passed\n"}
+REPEATED_MATCH = {"q_rebind_exact": b"1 blue true\n"}
+REPEATED_BADMATCH = {
+    "q_rebind_bad": b"",
+    "q_rebind_wrong_number_kind": b"",
+    "q_rebind_signed_zero": b"",
+    "q_rebind_rhs_once": b"rhs\nmatched\nrhs\n",
+}
 
 
 def require(condition, message):
@@ -17,10 +24,13 @@ def require(condition, message):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifacts", type=Path)
-    artifacts = parser.parse_args().artifacts
+    parser.add_argument("--suite", choices=("integer-match", "repeated-match"), default="integer-match")
+    args = parser.parse_args()
+    artifacts = args.artifacts
+    good, bad = (REPEATED_MATCH, REPEATED_BADMATCH) if args.suite == "repeated-match" else (MATCH, BADMATCH)
     rows = [json.loads(line) for line in (artifacts / "records.jsonl").read_text().splitlines()]
-    require(len(rows) == len(MATCH) + len(BADMATCH), "wrong record count")
-    require({row["id"] for row in rows} == MATCH.keys() | BADMATCH.keys(), "wrong probe IDs")
+    require(len(rows) == len(good) + len(bad), "wrong record count")
+    require({row["id"] for row in rows} == good.keys() | bad.keys(), "wrong probe IDs")
     for row in rows:
         name = row["id"]
         directory = artifacts / "cases" / name
@@ -40,17 +50,17 @@ def main():
         for side in ("beam", "exe"):
             status = stages.get(side, {})
             require(status.get("state") == "exited", f"{name}: {side} did not exit")
-            if name in MATCH:
+            if name in good:
                 require(status["code"] == 0, f"{name}: {side} was not successful")
             else:
                 require(status["code"] != 0, f"{name}: {side} silently accepted badmatch")
-        if name in MATCH:
-            require(beam_stdout == exe_stdout == MATCH[name] and beam_stderr == exe_stderr == b"",
+        if name in good:
+            require(beam_stdout == exe_stdout == good[name] and beam_stderr == exe_stderr == b"",
                     f"{name}: stdout/stderr mismatch")
         else:
             require(b"badmatch" in beam_stdout + beam_stderr, f"{name}: BEAM did not raise badmatch")
             require(b"PANIC" in exe_stdout + exe_stderr, f"{name}: target did not panic")
-            require(exe_stdout == BADMATCH[name] and b"continued" not in beam_stdout,
+            require(exe_stdout == bad[name] and b"continued" not in beam_stdout,
                     f"{name}: wrong effects before or after badmatch")
         print(f"PASS {name}")
     return 0

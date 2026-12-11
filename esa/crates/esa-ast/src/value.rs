@@ -82,7 +82,7 @@ pub fn ev_eq(a: &Value, b: &Value) -> bool {
 pub fn ev_exact(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Int(x), Value::Int(y)) => x == y,
-        (Value::Float(x), Value::Float(y)) => x == y,
+        (Value::Float(x), Value::Float(y)) => x.to_bits() == y.to_bits(),
         (Value::Atom(x), Value::Atom(y)) => x == y,
         (Value::Tuple(x), Value::Tuple(y)) => {
             x.len() == y.len() && x.iter().zip(y.iter()).all(|(u, v)| ev_exact(u, v))

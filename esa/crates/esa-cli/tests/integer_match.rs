@@ -31,8 +31,13 @@ impl Drop for Scratch {
 }
 
 fn emit(case: &str) -> String {
+    emit_fixture("integer-match", case)
+}
+
+fn emit_fixture(suite: &str, case: &str) -> String {
     let input = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../harness/probes/integer-match")
+        .join("../../../harness/probes")
+        .join(suite)
         .join(format!("{case}.esa"));
     let scratch = Scratch::new();
     let out = scratch.0.join("case.sla");
@@ -83,4 +88,32 @@ fn runtime_rhs_is_checked_once_and_match_produces_its_value() {
     assert_eq!(body.matches("amount(").count(), 1, "{body}");
     assert!(body.contains("!= 1 { panic("), "{body}");
     assert!(body.contains("return "), "{body}");
+}
+
+#[test]
+fn repeated_binding_checks_match_without_overwriting_original() {
+    let bad = emit_fixture("repeated-match", "q_rebind_bad");
+    let body = main_body(&bad);
+    assert!(body.contains("if 1 != 2 { panic("));
+    assert!(body.contains("println(\"continued {}\", 1)"));
+    let equal = emit_fixture("repeated-match", "q_rebind_exact");
+    assert!(!main_body(&equal).contains("badmatch"));
+}
+
+#[test]
+fn repeated_float_literals_check_exact_kind_and_sign() {
+    for case in ["q_rebind_wrong_number_kind", "q_rebind_signed_zero"] {
+        let sla = emit_fixture("repeated-match", case);
+        assert!(main_body(&sla).contains("// badmatch"), "{case}");
+        assert!(!sla.contains("@test"), "{case}: no positive replay after known failure");
+    }
+}
+
+#[test]
+fn repeated_dynamic_rhs_is_materialized_before_matching() {
+    let sla = emit_fixture("repeated-match", "q_rebind_rhs_once");
+    let (_, checked) = sla.split_once("fn checked(").unwrap();
+    let body = checked.split_once("\n}").unwrap().0;
+    assert_eq!(body.matches("observe(").count(), 1, "{body}");
+    assert!(body.find("observe(").unwrap() < body.find("// badmatch").unwrap());
 }

@@ -146,3 +146,22 @@ exactly once. All three cases must pass with identical output and no
 exceptions; no divergence allowance is needed. The existing MapOut
 array layout is unchanged. Unsupported list-of-pair transport and
 other unrepresentable shapes still require separate work.
+
+### Repeated scalar-binding regression
+
+Run the portable raw gate with `--corpus harness/probes/repeated-match`
+and then:
+
+```bash
+python3 harness/tests/check_integer_match.py --suite repeated-match /path/to/census-artifacts
+```
+
+The unwaived raw gate must still flag the BEAM exception versus native
+panic outcome for the four deliberate failures. The targeted check
+verifies the positive control, preserves the original binding, and
+requires the correct effects before and no output after a failed match.
+It covers integer versus float, exact sign of float literals on OTP 27+,
+and evaluating a dynamic RHS once. Repeated non-scalar or unstable
+prior bindings and dynamic float-to-float equality are refused rather
+than guessed. This does not implement full compound-pattern matching
+or make the native panic ABI identical to Erlang exceptions.
