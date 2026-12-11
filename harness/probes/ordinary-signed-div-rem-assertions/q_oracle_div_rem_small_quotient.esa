@@ -1,0 +1,10 @@
+-module(q_oracle_div_rem_small_quotient).
+-export([main/0]).
+main() ->
+    A = -2, B = 2, C = 3, D = -3, E = -6,
+    Q1 = A div C, R1 = A rem C,
+    Q2 = B div D, R2 = B rem D,
+    Q3 = A div D, R3 = A rem D,
+    Q4 = B div C, R4 = B rem C,
+    Q5 = E div C, R5 = E rem C,
+    io:format("small=~p,~p;~p,~p;~p,~p;~p,~p;exact=~p,~p~n", [Q1,R1,Q2,R2,Q3,R3,Q4,R4,Q5,R5]).

@@ -679,6 +679,18 @@ fn differently_typed_bound_guard_values_keep_evaluation_and_short_circuit_struct
 }
 
 #[test]
+fn generated_signed_integer_arithmetic_assertions_use_erlang_quotients_and_remainders() {
+    let sla = emit_fixture("ordinary-c02-scalar", "q_c02_signed_arithmetic");
+    let body = main_body(&sla);
+    assert!(body.contains("(-7 / 3)") && body.contains("(-7 % 3)"), "{body}");
+    let (_, assertions) = sla.split_once("@test ").unwrap();
+    for expectation in ["(-7 / 3) != -2", "(-7 % 3) != -1", "(7 / -3) != -2", "(7 % -3) != 1"] {
+        assert!(assertions.contains(expectation), "{assertions}");
+    }
+    assert!(!assertions.contains("(-7 / 3) != -3") && !assertions.contains("(-7 % 3) != 2"));
+}
+
+#[test]
 fn private_case_guard_exact_parameter_classes_do_not_change_loose_numeric_comparison() {
     let sla = emit_fixture("ordinary-c02-scalar", "q_c02_integer_float_guards");
     for name in ["integer_side", "float_side"] {

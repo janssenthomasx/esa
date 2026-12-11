@@ -1,0 +1,8 @@
+-module(q_oracle_div_rem_helper).
+-export([main/0]).
+quotient(A, B) -> A div B.
+remainder(A, B) -> A rem B.
+main() ->
+    FirstQ = quotient(-7, 3), FirstR = remainder(-7, 3),
+    SecondQ = quotient(-7, -3), SecondR = remainder(-7, -3),
+    io:format("helper=~p,~p;~p,~p~n", [FirstQ, FirstR, SecondQ, SecondR]).

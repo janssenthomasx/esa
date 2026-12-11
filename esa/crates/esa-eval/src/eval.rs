@@ -103,11 +103,18 @@ pub struct Evaluator {
     pub module: Module,
     pub depth: usize,
     pub trace: Vec<(FnKey, TraceEntry)>,
+    assertion_integer_div_rem: bool,
 }
 
 impl Evaluator {
     pub fn new(module: Module) -> Evaluator {
-        Evaluator { module, depth: 0, trace: Vec::new() }
+        Evaluator { module, depth: 0, trace: Vec::new(), assertion_integer_div_rem: false }
+    }
+
+    /// Enable signed Erlang integer division for the generated
+    /// assertion replay, not for production tracing or lowering.
+    pub fn set_assertion_integer_div_rem(&mut self, enabled: bool) -> bool {
+        std::mem::replace(&mut self.assertion_integer_div_rem, enabled)
     }
 
     pub(crate) fn trace_entry(&mut self, key: &FnKey, arity: usize) -> &mut TraceEntry {
@@ -583,21 +590,29 @@ impl Evaluator {
                         }
                         Ok(Value::Float(a / b))
                     }
-                    "div" => {
+                    "div" | "rem" => {
+                        if self.assertion_integer_div_rem {
+                            if let (Value::Int(a), Value::Int(b)) = (&l, &r) {
+                                if *b == 0 {
+                                    return Err(EvalErr::DivZero);
+                                }
+                                // OTP's quotient truncates toward zero;
+                                // its remainder takes the dividend's
+                                // sign. Do not derive a value for an
+                                // unrepresentable checked operation.
+                                let result = if op == "div" { a.checked_div(*b) } else { a.checked_rem(*b) };
+                                return match result {
+                                    Some(value) => Ok(Value::Int(value)),
+                                    None => refusal("4012", "integer assertion div/rem is outside i64 range".into()),
+                                };
+                            }
+                        }
                         let a = as_i64(&ev_num(&l)?);
                         let b = as_i64(&ev_num(&r)?);
                         if b == 0 {
                             return Err(EvalErr::DivZero);
                         }
-                        Ok(Value::Int(a.div_euclid(b)))
-                    }
-                    "rem" => {
-                        let a = as_i64(&ev_num(&l)?);
-                        let b = as_i64(&ev_num(&r)?);
-                        if b == 0 {
-                            return Err(EvalErr::DivZero);
-                        }
-                        Ok(Value::Int(a.rem_euclid(b)))
+                        Ok(Value::Int(if op == "div" { a.div_euclid(b) } else { a.rem_euclid(b) }))
                     }
                     _ => refusal("4012", format!("bad binary op {}", op)),
                 }
@@ -764,5 +779,30 @@ mod guarded_if_eval_tests {
         assert!(ev.ev_integer_if_guard(&[join("orelse", yes.clone())], &mut env).unwrap());
         assert!(ev.ev_integer_if_guard(&[join("andalso", yes)], &mut env).is_err());
         assert!(ev.ev_integer_if_guard(&[join("orelse", no)], &mut env).is_err());
+    }
+}
+
+#[cfg(test)]
+mod assertion_div_rem_tests {
+    use super::*;
+
+    #[test]
+    fn assertion_integer_div_rem_truncate_signed_operands() {
+        let mut evaluator = Evaluator::new(Module {
+            name: None, exports: vec![], has_opaque_attributes: false, funcs: vec![], records: vec![],
+        });
+        assert!(!evaluator.set_assertion_integer_div_rem(true));
+        for (a, b, div, rem) in [
+            (7, 3, 2, 1), (7, -3, -2, 1), (-7, 3, -2, -1), (-7, -3, 2, -1),
+            (-2, 3, 0, -2), (2, -3, 0, 2), (-2, -3, 0, -2), (-6, 3, -2, 0),
+        ] {
+            for (op, want) in [("div", div), ("rem", rem)] {
+                let expr = Node::BinOp {
+                    op: op.into(), l: Box::new(Node::Int(a)), r: Box::new(Node::Int(b)),
+                };
+                assert_eq!(evaluator.ev(&expr, &mut Env::new()).unwrap(), Value::Int(want));
+            }
+        }
+        assert!(evaluator.set_assertion_integer_div_rem(false));
     }
 }

@@ -1,0 +1,9 @@
+-module(q_oracle_div_rem_signs).
+-export([main/0]).
+main() ->
+    P = 7, N = -7, D = 3, M = -3,
+    QPP = P div D, RPP = P rem D,
+    QPN = P div M, RPN = P rem M,
+    QNP = N div D, RNP = N rem D,
+    QNN = N div M, RNN = N rem M,
+    io:format("signs=~p,~p;~p,~p;~p,~p;~p,~p~n", [QPP,RPP,QPN,RPN,QNP,RNP,QNN,RNN]).

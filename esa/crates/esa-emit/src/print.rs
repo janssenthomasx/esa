@@ -75,7 +75,14 @@ impl Translator {
         }
         self.lower_print_helpers(&mut body);
         self.lower_main(&mut body)?;
-        self.lower_tests(&mut body)?;
+        // Only the ordinary assertion replay uses this oracle. The
+        // emitted functions/main and inference have already run with
+        // the existing evaluator mode.
+        let ordinary = !self.mb_uses && self.spawn_pids.is_empty() && self.spawn_map.is_empty();
+        let prior = self.ev.set_assertion_integer_div_rem(ordinary);
+        let tests = self.lower_tests(&mut body);
+        self.ev.set_assertion_integer_div_rem(prior);
+        tests?;
         // G44 (A): guard string-comparison helpers synthesized
         // while lowering (see guard_str.rs). They are emitted after
         // every lowering step that can register one, so no helper
