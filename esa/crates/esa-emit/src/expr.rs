@@ -292,8 +292,7 @@ impl Translator {
             Node::Call { .. } => self.lower_call(node, env, w, atoms),
             Node::Match { pat, expr } => {
                 let v = self.lower_expr(expr, env, w, atoms, None)?;
-                self.bind_pattern(pat, &v, env, w, atoms)?;
-                Ok(v)
+                self.match_value(pat, v, env, w, atoms)
             }
             Node::Case { .. } => Err(Refusal::new(
                 "4012",

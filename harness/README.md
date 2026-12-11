@@ -110,3 +110,28 @@ per source digest and the raw byte files must match their recorded
 digests. Each case runs from a fresh copy, not inside the census source
 directory. Exit values: 0 accepted, 1 observed phase or semantic
 failure, 2 malformed/incomplete data or configuration.
+
+### Integer-literal match regression
+
+With OTP, ESA and the native SA toolchain installed, collect observations
+for the five `harness/probes/integer-match/` cases. This suite purposely
+contains three language failures, so the unwaived census gate exits 1:
+the BEAM `badmatch` exception and the native SA panic are not identical
+termination records. The targeted check below verifies that both stop,
+that statements after the match do not execute, and that both positive
+cases produce the expected bytes. Use absolute tool paths and a fresh
+artifact directory.
+
+```bash
+rc=0
+python3 harness/g54-census-check.py run --corpus harness/probes/integer-match \
+  --out /tmp/esa-int-match --esa /path/to/esa --sa /path/to/sa \
+  --sla-bin /path/to/sla || rc=$?
+test "$rc" -eq 1 && python3 harness/tests/check_integer_match.py /tmp/esa-int-match
+```
+
+`cargo test --manifest-path esa/Cargo.toml --locked --test integer_match`
+also checks the emitted paths without requiring BEAM or SA. This regression
+covers top-level integer literal patterns in ordinary matches, not
+repeated variables, compound patterns, or the representation of target
+exceptions as Erlang terms.

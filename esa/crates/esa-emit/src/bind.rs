@@ -6,6 +6,67 @@ use esa_ast::value::{ type_of_value };
 use esa_ast::{ BinSize, Code, Node, Refusal, Ty, Val, Value };
 
 impl Translator {
+    /// Complete an ordinary expression match (not a clause-head test).
+    /// Integer literals require exact integer equality; evaluating the
+    /// RHS, performing the check, and returning that same value are
+    /// separate steps. Do not trust the trace's `statik` as proof.
+    ///
+    /// Other patterns still use the existing binder. This change does
+    /// not implement repeated-variable or compound pattern semantics.
+    pub(crate) fn match_value(
+        &mut self,
+        pat: &Node,
+        mut val: Val,
+        env: &mut VEnv,
+        w: &mut Writer,
+        atoms: Option<&[(String, i64)]>,
+    ) -> Result<Val, Refusal> {
+        let Node::Int(want) = pat else {
+            self.bind_pattern(pat, &val, env, w, atoms)?;
+            return Ok(val);
+        };
+        let Code::Str(code) = &val.code else {
+            return Err(Refusal::new(
+                "4012",
+                "integer literal match RHS is not a supported scalar".to_string(),
+            ));
+        };
+        match val.ty {
+            Ty::I64 => {
+                if let Ok(actual) = code.parse::<i64>() {
+                    if actual != *want {
+                        w.w(&format!("panic({}); // badmatch", self.panic()));
+                    }
+                } else {
+                    let once = self.tmp();
+                    w.w(&format!("let {} = {};", once, code));
+                    w.w(&format!(
+                        "if {} != {} {{ panic({}); }}; // badmatch",
+                        once,
+                        want,
+                        self.panic()
+                    ));
+                    val.code = Code::Str(once);
+                }
+            }
+            // Integers never match non-integer scalar terms, regardless
+            // of a numeric conversion (or a shared atom-code storage type).
+            Ty::F64 | Ty::Bool | Ty::Atom => {
+                let once = self.tmp();
+                w.w(&format!("let {} = {};", once, code));
+                w.w(&format!("panic({}); // badmatch", self.panic()));
+                val.code = Code::Str(once);
+            }
+            _ => {
+                return Err(Refusal::new(
+                    "4012",
+                    "integer literal match RHS is not a supported scalar".to_string(),
+                ));
+            }
+        }
+        Ok(val)
+    }
+
     pub fn bind_pattern(
         &mut self,
         pat: &Node,

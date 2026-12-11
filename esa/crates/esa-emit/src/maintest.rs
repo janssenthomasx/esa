@@ -126,7 +126,7 @@ impl Translator {
                         true,
                     )?;
                     let atoms = info.atom_codes.clone();
-                    self.bind_pattern(pat, &v, env, w, Some(&atoms))?;
+                    self.match_value(pat, v, env, w, Some(&atoms))?;
                     if let Ok(sv) = self.ev.ev(expr, &mut eval_env.clone()) {
                         if let Ok(Some(b)) =
                             esa_eval::ev_match(pat, &sv, &mut eval_env.clone())
@@ -143,7 +143,7 @@ impl Translator {
                 // G14 (C6): case in value position as a match RHS.
                 let v = self.lower_case_value(expr, env, w, info, &HashMap::new())?;
                 let atoms = info.atom_codes.clone();
-                self.bind_pattern(pat, &v, env, w, Some(&atoms))?;
+                self.match_value(pat, v, env, w, Some(&atoms))?;
                 if let Ok(sv) = self.ev.ev(expr, &mut eval_env.clone()) {
                     if let Ok(Some(b)) =
                         esa_eval::ev_match(pat, &sv, &mut eval_env.clone())
@@ -157,7 +157,7 @@ impl Translator {
             }
             let atoms = info.atom_codes.clone();
             let v = self.lower_expr(expr, env, w, Some(&atoms), None)?;
-            self.bind_pattern(pat, &v, env, w, Some(&atoms))?;
+            self.match_value(pat, v, env, w, Some(&atoms))?;
             if let Ok(sv) = self.ev.ev(expr, &mut eval_env.clone()) {
                 if let Ok(Some(b)) =
                     esa_eval::ev_match(pat, &sv, &mut eval_env.clone())
@@ -300,7 +300,7 @@ impl Translator {
                         &HashMap::new(),
                     )?;
                     let atoms = info.atom_codes.clone();
-                    self.bind_pattern(pat, &v, &mut env, &mut body, Some(&atoms))?;
+                    self.match_value(pat, v, &mut env, &mut body, Some(&atoms))?;
                     if let Ok(sv) = self.ev.ev(expr, &mut eval_env.clone()) {
                         if let Ok(Some(b)) =
                             esa_eval::ev_match(pat, &sv, &mut eval_env.clone())
@@ -314,7 +314,7 @@ impl Translator {
                 }
                 let atoms = info.atom_codes.clone();
                 let v = self.lower_expr(expr, &mut env, &mut body, Some(&atoms), None)?;
-                self.bind_pattern(pat, &v, &mut env, &mut body, Some(&atoms))?;
+                self.match_value(pat, v, &mut env, &mut body, Some(&atoms))?;
                 if let Ok(sv) = self.ev.ev(expr, &mut eval_env.clone()) {
                     if let Ok(Some(b)) =
                         esa_eval::ev_match(pat, &sv, &mut eval_env.clone())
