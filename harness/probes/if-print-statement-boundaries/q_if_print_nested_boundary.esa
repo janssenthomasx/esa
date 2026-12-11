@@ -1,0 +1,8 @@
+-module(q_if_print_nested_boundary).
+-export([main/0]).
+main() ->
+    X = 2,
+    begin
+        if X =:= 2 -> io:format("nested-arm~n"); true -> io:format("wrong~n") end
+    end,
+    io:format("nested-after~n").

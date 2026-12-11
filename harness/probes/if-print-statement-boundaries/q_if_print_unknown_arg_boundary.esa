@@ -1,0 +1,6 @@
+-module(q_if_print_unknown_arg_boundary).
+-export([main/0]).
+main() ->
+    X = 2,
+    Term = sample,
+    if X =:= 3 -> io:format("atom=~p~n", [Term]); true -> io:format("unchosen-unknown~n") end.

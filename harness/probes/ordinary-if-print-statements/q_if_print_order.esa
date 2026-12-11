@@ -1,0 +1,10 @@
+-module(q_if_print_order).
+-export([main/0]).
+main() ->
+    X = 2,
+    io:format("before~n"),
+    if X > 1 -> io:format("first=~p,~w~n", [X, 7]), io:format("second~n", []);
+       X =:= 2 -> io:format("wrong shadowed arm~n");
+       true -> io:format("wrong fallback~n")
+    end,
+    io:format("after=~p~n", [X]).

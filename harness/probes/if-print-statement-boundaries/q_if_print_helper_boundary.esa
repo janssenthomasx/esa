@@ -1,0 +1,7 @@
+-module(q_if_print_helper_boundary).
+-export([main/0]).
+choose(N) ->
+    if N =:= 2 -> io:format("helper-arm~n"); true -> io:format("wrong~n") end.
+main() ->
+    R = choose(2),
+    io:format("helper-result=~p~n", [R]).

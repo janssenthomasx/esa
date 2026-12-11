@@ -1,0 +1,7 @@
+-module(q_if_print_fallback).
+-export([main/0]).
+main() ->
+    X = -5,
+    if X >= 0 -> io:format("wrong~n");
+       true -> io:format("fallback=~w,~p ~~ done~n", [X, 9007199254740993])
+    end.

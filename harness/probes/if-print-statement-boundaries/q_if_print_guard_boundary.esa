@@ -1,0 +1,5 @@
+-module(q_if_print_guard_boundary).
+-export([main/0]).
+main() ->
+    X = 2,
+    if is_integer(X) -> io:format("type-guard~n"); true -> io:format("wrong~n") end.

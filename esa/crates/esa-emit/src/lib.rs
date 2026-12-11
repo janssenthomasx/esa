@@ -215,6 +215,7 @@ pub struct Translator {
 impl Translator {
     pub fn new(module: Module, src_name: String) -> Result<Translator, Refusal> {
         function_guard_alternatives::check_function_guard_source(&module)?;
+        guarded_if::check_if_print_placement(&module)?;
         let ev = Evaluator::new(module.clone());
         let mut tr = Translator {
             module,

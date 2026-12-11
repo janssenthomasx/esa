@@ -1,7 +1,7 @@
 //! Case lowering (mirrors Python _lower_case_return/
 //! _lower_case_stmt/_case_clause).
 use crate::expr::VEnv;
-use crate::guarded_if::has_if_local_result;
+use crate::guarded_if::{has_if_local_result, has_if_print_body};
 use crate::{ Translator, Writer };
 use esa_ast::{ CaseClause, Code, FnInfo, Node, Refusal, Ty, Val, Value };
 use esa_ast::ty::{ float_lit };
@@ -177,7 +177,9 @@ impl Translator {
             } else {
                 w.else_if(&cond);
             }
-            if has_if_local_result(cl) {
+            if has_if_print_body(cl) {
+                self.lower_if_print_body(cl, &mut env2, w, info)?;
+            } else if has_if_local_result(cl) {
                 self.lower_if_local_result(cl, &mut env2, w, info, dual)?;
             } else {
                 for stmt in &cl.body {

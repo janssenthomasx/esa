@@ -776,7 +776,11 @@ impl Parser {
             let body = self.parse_body(&[";", "end"])?;
             // A variable result is only a candidate here. Lowering
             // must prove an already-settled I64 after the branch prefix.
-            if !matches!(body.last(), Some(Node::Int(_) | Node::Var(_))) {
+            // A print-only candidate has no escaping binding and is
+            // admitted later only as a discarded outer main statement.
+            if !matches!(body.last(), Some(Node::Int(_) | Node::Var(_)))
+                && !esa_ast::guarded_if::integer_if_print_body(&body)
+            {
                 return Err(Refusal::new("4008", "if branches require an integer literal or proven local result".into()));
             }
             let has_next = self.at_op(";");
@@ -1131,6 +1135,18 @@ mod guarded_if_tests {
         assert_eq!(clauses[0].guard.as_ref().unwrap().len(), 2);
         assert!(clauses[1].guard.is_none());
         assert!(parser.at_eof());
+    }
+
+    #[test]
+    fn if_print_arm_is_a_candidate_but_still_requires_exact_guards_and_final_true() {
+        let parse = |source| Parser::new(lex(source).unwrap()).parse_expr(0);
+        let Node::Case { clauses, .. } =
+            parse("if N >= 2 -> io:format(\"n=~p~n\", [N]); true -> 0 end").unwrap()
+        else { panic!("not a case"); };
+        assert!(esa_ast::guarded_if::integer_if_print_body(&clauses[0].body));
+        assert_eq!(clauses[1].body, vec![Node::Int(0)]);
+        assert!(parse("if N >= 2 -> io:format(\"n~n\") end").is_err());
+        assert!(parse("if is_integer(N) -> io:format(\"n~n\"); true -> 0 end").is_err());
     }
 }
 

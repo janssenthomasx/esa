@@ -1,0 +1,8 @@
+-module(q_anonymous_local_fun_arg_effect).
+-export([main/0]).
+observe(N) -> io:format("argument=~p~n", [N]), N.
+main() ->
+    F = fun(X) -> X + 4 end,
+    io:format("before~n"),
+    R = F(observe(3)),
+    io:format("anonymous=~p~n", [R]).

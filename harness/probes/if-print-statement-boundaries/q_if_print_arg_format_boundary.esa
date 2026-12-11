@@ -1,0 +1,5 @@
+-module(q_if_print_arg_format_boundary).
+-export([main/0]).
+main() ->
+    X = 2,
+    if X =:= 2 -> io:format("decimal=~B~n", [X]); true -> io:format("wrong~n") end.

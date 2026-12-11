@@ -1,0 +1,5 @@
+-module(q_if_print_no_line_boundary).
+-export([main/0]).
+main() ->
+    X = 2,
+    if X =:= 2 -> io:format("without-newline~~n"); true -> io:format("wrong~n") end.

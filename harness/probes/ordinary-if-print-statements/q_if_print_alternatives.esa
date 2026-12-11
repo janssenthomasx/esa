@@ -1,0 +1,9 @@
+-module(q_if_print_alternatives).
+-export([main/0]).
+main() ->
+    X = 6,
+    Y = 0,
+    if X < 0, Y > 1; X >= 4, Y =:= 0 -> io:format("alternative=~p,~p~n", [X, Y]);
+       X =:= 6 -> io:format("wrong shadowed arm~n");
+       true -> io:format("wrong fallback~n")
+    end.

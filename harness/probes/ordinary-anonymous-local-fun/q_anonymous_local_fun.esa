@@ -1,0 +1,6 @@
+-module(q_anonymous_local_fun).
+-export([main/0]).
+main() ->
+    F = fun(X) -> X + 4 end,
+    R = F(3),
+    io:format("anonymous=~p~n", [R]).

@@ -1,7 +1,7 @@
 //! The constant evaluator (mirrors Python Evaluator).
 use crate::ev_match;
 use crate::maps::term_cmp;
-use esa_ast::guarded_if::integer_if_test;
+use esa_ast::guarded_if::{integer_if_print_body, integer_if_test};
 use esa_ast::value::{as_f64, as_i64, atom, ev_eq, ev_exact, ev_num, is_true, Env};
 use std::cmp::Ordering;
 use esa_ast::{BinSize, FnKey, Module, Node, Refusal, Ty, Value};
@@ -225,7 +225,13 @@ impl Evaluator {
                         }
                     }
                     let value = self.ev_body(&cl.body, &mut env2)?;
-                    if cl.from_if && !matches!(value, Value::Int(_)) {
+                    // io:format's existing evaluator result is ok.
+                    // Preserve the rest of the main trace after a
+                    // print-only arm; no integer coercion or fake value.
+                    if cl.from_if && !(matches!(value, Value::Int(_))
+                        || matches!(&value, Value::Atom(name) if name == "ok")
+                            && integer_if_print_body(&cl.body))
+                    {
                         return refusal("4008", "if local result requires a proven integer".into());
                     }
                     return Ok(value);

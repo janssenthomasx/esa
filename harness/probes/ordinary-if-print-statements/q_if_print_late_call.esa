@@ -1,0 +1,10 @@
+-module(q_if_print_late_call).
+-export([main/0]).
+observe(N) -> io:format("helper=~p~n", [N]), N.
+main() ->
+    X = 7,
+    if X =:= 7 -> io:format("selected=~p~n", [X]);
+       true -> io:format("wrong~n")
+    end,
+    Result = observe(7),
+    io:format("returned=~p~n", [Result]).

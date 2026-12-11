@@ -1,0 +1,11 @@
+-module(q_if_print_mixed).
+-export([main/0]).
+main() ->
+    X = 4,
+    if X =:= 3 -> io:format("wrong~n");
+       true -> 0
+    end,
+    if X =:= 4 -> io:format("mixed=~p~n", [X]);
+       true -> 0
+    end,
+    io:format("mixed-after=~p~n", [X]).
