@@ -1,0 +1,4 @@
+-module(q_fmt_inline_tuple_no_newline).
+-export([main/0]).
+main() ->
+    io:format("~w", [{wrap, "ab"}]).

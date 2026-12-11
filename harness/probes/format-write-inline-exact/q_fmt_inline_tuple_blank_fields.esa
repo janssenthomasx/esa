@@ -1,0 +1,5 @@
+-module(q_fmt_inline_tuple_blank_fields).
+-export([main/0]).
+main() ->
+    io:format("~w", [{}]),
+    io:format("~w", [{empty, "", [], {}}]).

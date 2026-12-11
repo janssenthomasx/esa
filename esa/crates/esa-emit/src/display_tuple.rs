@@ -4,12 +4,31 @@ use crate::Translator;
 use esa_ast::{FnClause, Node};
 
 impl Translator {
+    fn exact_print_helpers_are_unshadowed(&self) -> bool {
+        !self.module.funcs.iter().any(|((name, _), _)|
+            matches!(name.as_str(), "format" | "sa_print_bytes"))
+    }
+
+    /// Direct main statement only. The existing inline renderer already
+    /// handles the terms; this proof changes only its final output sink.
+    pub(crate) fn exact_inline_tuple_write(&self, stmt: &Node) -> bool {
+        let Node::Call { module, name, args } = stmt else { return false; };
+        if module.as_deref() != Some("io") || name != "format" {
+            return false;
+        }
+        let [Node::Str(fmt), Node::List { items, tail: None }] = args.as_slice()
+            else { return false; };
+        let [tuple @ Node::Tuple(_)] = items.as_slice() else { return false; };
+        fmt == "~w" && !self.mb_uses && self.spawn_pids.is_empty()
+            && self.spawn_map.is_empty() && self.module.records.is_empty()
+            && self.exact_print_helpers_are_unshadowed() && closed_literal(tuple)
+    }
+
     pub(crate) fn literal_tuple_display_body(&self, main: &[FnClause]) -> Option<Vec<Node>> {
         let [clause] = main else { return None; };
         if clause.guard.is_some() || self.mb_uses || !self.spawn_map.is_empty()
             || !self.module.records.is_empty()
-            || self.module.funcs.iter().any(|((name, _), _)|
-                matches!(name.as_str(), "format" | "sa_print_bytes"))
+            || !self.exact_print_helpers_are_unshadowed()
         {
             return None;
         }

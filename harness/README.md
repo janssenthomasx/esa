@@ -290,12 +290,29 @@ from neighboring arguments. A closed first tuple binding in a plain
 immutable display description. Each use must be a direct `~p` or
 `~w` operand; other operands are closed literals or independent normal
 local calls with closed literal arguments. The description never becomes
-a runtime tuple, and the ordinary formatting path is unchanged.
+a runtime tuple, and it is not expanded at ordinary formatting sites.
 
 The two legal programs in `harness/probes/format-write-bound-tuple-boundaries`
 intentionally still refuse with ERLSA-4012 at ESA emission: an effectful
 tuple initializer or a use outside direct formatting needs a real tuple
 layout. They are not expected passes and have no native output.
+
+### Exact line ending for direct inline tuple write format
+
+Run the portable raw gate with `--corpus harness/probes/format-write-inline-exact`
+(and `--sla-bin` for the standalone toolchain). All three programs must
+match BEAM byte for byte. The exact literal directive `"~w"` with one
+closed inline tuple argument in a direct statement of ordinary `main/0`
+uses the same exact-byte sink as the bound-tuple display path. It does
+not append LF. The tuple renderer is unchanged; no tuple layout is read.
+
+The suite checks printable charlists, the empty tuple and empty fields,
+and adjacency to existing newline and effectful print statements. Local
+helper sites, other directives, nonliteral tuple fields, non-tuple
+arguments, actor modules, and local functions that shadow the exact
+writer helpers are not admitted to this new path. The two
+`format-write-inline-boundaries` fixtures are emission-only controls,
+not assertions of runtime parity outside the proven scope.
 
 ### Type-changing maps of closed literals
 

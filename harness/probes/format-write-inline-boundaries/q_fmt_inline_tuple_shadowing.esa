@@ -1,0 +1,7 @@
+-module(q_fmt_inline_tuple_shadowing).
+-export([main/0]).
+format(N) -> N + 1.
+sa_print_bytes(N) -> N + 2.
+main() ->
+    io:format("~w", [{wrap, "ab"}]),
+    io:format("~p ~p~n", [format(1), sa_print_bytes(2)]).

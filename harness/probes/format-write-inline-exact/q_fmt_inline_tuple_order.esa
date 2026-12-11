@@ -1,0 +1,10 @@
+-module(q_fmt_inline_tuple_order).
+-export([main/0]).
+mark(N) ->
+    io:format("mark(~p)~n", [N]),
+    N.
+main() ->
+    io:format("~w~n", [{ready, "xy"}]),
+    io:format("before ~p~n", [mark(5)]),
+    io:format("~w", [{wrap, "ab"}]),
+    io:format("|after ~p~n", [mark(6)]).

@@ -324,9 +324,9 @@ impl Translator {
             args.push_str(&out_codes.join(", "));
         }
         if exact_line_end && !trailing_newline {
-            // The proven display-only body must also support a format
-            // with no ~n. Use the typed format result and its ordinary
-            // pointer/length accessors, not a layout or caller buffer.
+            // A proven literal display site can omit the implicit LF.
+            // Use the typed format result and its ordinary accessors,
+            // without reading a tuple layout or supplying a buffer.
             let text = self.tmp();
             w.w(&format!("let {} = format({});", text, args));
             w.w(&format!("sa_print_bytes({}.as_ptr(), {}.len() as u64);", text, text));

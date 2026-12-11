@@ -1,0 +1,13 @@
+-module(q_fmt_inline_tuple_scope).
+-export([main/0]).
+mark(N) ->
+    io:format("mark(~p)~n", [N]),
+    N.
+helper() ->
+    io:format("~w", [{7, "ab"}]),
+    0.
+main() ->
+    io:format("~w", [{wrap, mark(5)}]),
+    io:format("~w", ["ab"]),
+    io:format("~p", [{wrap, "ab"}]),
+    helper().

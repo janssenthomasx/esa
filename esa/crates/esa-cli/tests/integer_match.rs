@@ -469,3 +469,50 @@ fn an_unproven_runtime_atom_encoding_does_not_bypass_the_match() {
         assert!(!out.exists(), "{case}: must not emit an unchecked runtime atom match");
     }
 }
+
+#[test]
+fn direct_closed_inline_tuple_write_omits_the_unrequested_newline() {
+    let sla = emit_fixture("format-write-inline-exact", "q_fmt_inline_tuple_no_newline");
+    let main = main_body(&sla);
+    assert!(main.contains("= format(\"{wrap,[{},{}]}\""), "{main}");
+    assert_eq!(main.matches("sa_print_bytes(").count(), 1, "{main}");
+    assert!(!main.contains("println("), "{main}");
+
+    let sla = emit_fixture("format-write-inline-exact", "q_fmt_inline_tuple_blank_fields");
+    let main = main_body(&sla);
+    assert!(main.contains("format(\"{}\", \"{}\")"), "{main}");
+    assert_eq!(main.matches("sa_print_bytes(").count(), 2, "{main}");
+    assert!(!main.contains("println("), "{main}");
+}
+
+#[test]
+fn direct_literal_tuple_write_preserves_neighboring_newlines_and_effects() {
+    let sla = emit_fixture("format-write-inline-exact", "q_fmt_inline_tuple_order");
+    let main = main_body(&sla);
+    let mut previous = 0;
+    for marker in [
+        "println(\"{ready,", "mark(5)", "println(\"before ", "= format(\"{wrap,[{},{}]}",
+        "sa_print_bytes(", "mark(6)", "println(\"|after ",
+    ] {
+        assert_eq!(main.matches(marker).count(), 1, "{main}");
+        let position = main.find(marker).unwrap();
+        assert!(previous <= position, "{main}");
+        previous = position;
+    }
+}
+
+#[test]
+fn inline_tuple_exact_output_does_not_reach_unproven_sites_or_shadowed_helpers() {
+    let sla = emit_fixture("format-write-inline-boundaries", "q_fmt_inline_tuple_scope");
+    let main = main_body(&sla);
+    assert_eq!(main.matches("println(").count(), 3, "{main}");
+    assert!(sla.contains("println(\"{{},[{},{}]}\""), "{sla}");
+    assert!(!sla.contains("sa_print_bytes("), "{sla}");
+
+    let sla = emit_fixture("format-write-inline-boundaries", "q_fmt_inline_tuple_shadowing");
+    let main = main_body(&sla);
+    assert!(main.contains("println(\"{wrap,[{},{}]}\""), "{main}");
+    assert!(main.contains("sa_print_bytes(2)"), "{main}");
+    assert!(!main.contains(".as_ptr()"), "{main}");
+    assert!(!main.contains("= format(\"{wrap"), "{main}");
+}

@@ -36,6 +36,7 @@ impl Translator {
                 self.lower_print_stmt_exact_line_end(stmt, &mut env, out, &info, Some(&eval_env))?;
             }
         } else {
+            let ordinary_main = main.len() == 1 && main[0].guard.is_none();
             for (i, stmt) in main[0].body.iter().enumerate() {
                 // G14 (C1): a statement-form receive leaks exactly the
                 // clause bindings its later statements use (see
@@ -46,7 +47,11 @@ impl Translator {
                     let leak = self.recv_leak_for(clauses, &env, later);
                     self.recv_leak_names = leak;
                 }
-                self.lower_main_stmt(stmt, &mut env, out, &info, &mut eval_env)?;
+                if ordinary_main && self.exact_inline_tuple_write(stmt) {
+                    self.lower_print_stmt_exact_line_end(stmt, &mut env, out, &info, Some(&eval_env))?;
+                } else {
+                    self.lower_main_stmt(stmt, &mut env, out, &info, &mut eval_env)?;
+                }
                 self.recv_leak_names.clear();
             }
         }
