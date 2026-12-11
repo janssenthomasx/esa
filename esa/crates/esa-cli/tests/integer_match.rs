@@ -1324,3 +1324,37 @@ fn closed_list_tail_does_not_expand_ownership_runtime_sources_or_results() {
         assert!(stderr.contains("list tail binding not supported here") && !out.exists(), "{case}: {stderr}");
     }
 }
+
+#[test]
+fn integer_bnot_reads_existing_integer_slots_and_never_replays_a_settled_call() {
+    let sla = emit_fixture("ordinary-integer-bnot", "q_integer_bnot_parameter");
+    let (_, flip) = sla.split_once("fn flip(").unwrap();
+    let flip = flip.split_once("\n}").unwrap().0;
+    assert!(flip.contains("return ((-1) - (n));"), "{flip}");
+
+    let edges = emit_fixture("ordinary-integer-bnot", "q_integer_bnot_edges");
+    assert!(edges.contains("!= (-9223372036854775807 - 1) { panic("), "{edges}");
+    assert!(!edges.contains("-9223372036854775808"), "{edges}");
+
+    let sla = emit_fixture("ordinary-integer-bnot", "q_integer_bnot_local");
+    let body = main_body(&sla);
+    assert_eq!(body.matches("observe(12)").count(), 1, "{body}");
+    assert!(body.find("observe(12)").unwrap() < body.find("((-1) - (").unwrap(), "{body}");
+}
+
+#[test]
+fn integer_bnot_refuses_unproved_calls_and_guards_without_writing_target() {
+    for (case, needle) in [
+        ("q_integer_bnot_call_boundary", "bnot requires a literal or a proven settled integer operand"),
+        ("q_integer_bnot_guard_boundary", "bnot in guards is outside the proven subset"),
+    ] {
+        let input = fixture_path("ordinary-integer-bnot", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
+    }
+}

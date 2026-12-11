@@ -1,0 +1,5 @@
+-module(q_integer_bnot_parameter).
+-export([main/0]).
+flip(N) -> bnot N.
+main() ->
+    io:format("param=~p,~p,~p~n", [flip(0), flip(-6), flip(9007199254740993)]).

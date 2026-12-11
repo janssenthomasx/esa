@@ -1,0 +1,9 @@
+-module(q_integer_bnot_local).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+main() ->
+    N = observe(12),
+    B = bnot N,
+    io:format("local=~p, input=~p~n", [B,N]).

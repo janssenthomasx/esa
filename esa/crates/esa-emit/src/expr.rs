@@ -316,6 +316,9 @@ impl Translator {
                 self.lower_binop(op, l, r, env, w, atoms)
             }
             Node::UnOp { op, e } => {
+                if op == "bnot" {
+                    return self.lower_integer_complement(e, env, w, atoms);
+                }
                 let v = self.lower_expr(e, env, w, atoms, None)?;
                 match op.as_str() {
                     "+" => self.checked_unary_plus(e, v, env),

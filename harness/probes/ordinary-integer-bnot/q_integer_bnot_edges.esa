@@ -1,0 +1,7 @@
+-module(q_integer_bnot_edges).
+-export([main/0]).
+flip(N) -> bnot N.
+main() ->
+    Max = 9223372036854775807,
+    Min = flip(Max),
+    io:format("edges=~p,~p~n", [Min, flip(Min)]).

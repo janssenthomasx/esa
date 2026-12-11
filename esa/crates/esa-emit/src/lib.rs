@@ -33,6 +33,7 @@ pub mod coerce;
 pub mod cons;
 mod display_tuple;
 mod guarded_if;
+mod integer_complement;
 pub mod expr;
 pub mod expr_call;
 pub mod expr_binop;

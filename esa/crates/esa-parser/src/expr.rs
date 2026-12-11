@@ -10,6 +10,8 @@ use crate::guarded_if::{
 use esa_ast::{CaseClause, Node, Refusal};
 use esa_lexer::TokKind;
 
+const MAX_BNOT_ARITHMETIC_NODES: usize = 64;
+
 fn binprec(op: &str) -> Option<i64> {
     // NOTE (G4): Python's map has the key '=:= ' (trailing space),
     // which no token ever equals, so '=:= ' as an operator was
@@ -36,10 +38,16 @@ fn binprec(op: &str) -> Option<i64> {
 /// Prove a closed, effect-free integer tree without running the general
 /// evaluator. Every intermediate must fit the supported integer carrier.
 fn checked_closed_integer(node: &Node) -> Option<Result<i64, ()>> {
+    let mut remaining = usize::MAX;
+    checked_closed_integer_with_budget(node, &mut remaining)
+}
+
+fn checked_closed_integer_with_budget(node: &Node, remaining: &mut usize) -> Option<Result<i64, ()>> {
+    *remaining = (*remaining).checked_sub(1)?;
     match node {
         Node::Int(n) => Some(Ok(*n)),
         Node::UnOp { op, e } if op == "-" => {
-            Some(checked_closed_integer(e)?.and_then(|n| n.checked_neg().ok_or(())))
+            Some(checked_closed_integer_with_budget(e, remaining)?.and_then(|n| n.checked_neg().ok_or(())))
         }
         Node::BinOp { op, l, r } => {
             let checked: fn(i64, i64) -> Option<i64> = match op.as_str() {
@@ -48,8 +56,8 @@ fn checked_closed_integer(node: &Node) -> Option<Result<i64, ()>> {
                 "*" => i64::checked_mul,
                 _ => return None,
             };
-            let l = checked_closed_integer(l)?;
-            let r = checked_closed_integer(r)?;
+            let l = checked_closed_integer_with_budget(l, remaining)?;
+            let r = checked_closed_integer_with_budget(r, remaining)?;
             Some(l.and_then(|l| r.and_then(|r| checked(l, r).ok_or(()))))
         }
         _ => None,
@@ -164,6 +172,26 @@ impl Parser {
     }
 
     pub fn parse_unary(&mut self) -> Result<Node, Refusal> {
+        if self.at_op("bnot") {
+            if self.in_guard {
+                return Err(Refusal::new(
+                    "4012", "integer bnot in guards is outside the proven subset".to_string(),
+                ));
+            }
+            self.next();
+            let operand = self.parse_unary()?;
+            // Only closed, checked integer arithmetic may become an
+            // immediate operand. Never materialize a new MIN literal.
+            let mut remaining = MAX_BNOT_ARITHMETIC_NODES;
+            let operand = match checked_closed_integer_with_budget(&operand, &mut remaining) {
+                Some(Ok(n)) if n != i64::MIN => Node::Int(n),
+                Some(_) => return Err(Refusal::new(
+                    "4012", "closed bnot operand is outside the supported integer literal range".to_string(),
+                )),
+                None => operand,
+            };
+            return Ok(Node::UnOp { op: "bnot".to_string(), e: Box::new(operand) });
+        }
         if self.at_op("+") {
             self.next();
             let operand = self.parse_unary()?;
@@ -1064,5 +1092,41 @@ mod guarded_if_tests {
         assert_eq!(clauses[0].guard.as_ref().unwrap().len(), 2);
         assert!(clauses[1].guard.is_none());
         assert!(parser.at_eof());
+    }
+}
+
+#[cfg(test)]
+mod integer_complement_tests {
+    use super::*;
+    use esa_lexer::lex;
+
+    fn expression(source: &str) -> Node {
+        let mut parser = Parser::new(lex(source).unwrap());
+        let node = parser.parse_expr(0).unwrap();
+        assert!(parser.at_eof());
+        node
+    }
+
+    #[test]
+    fn bnot_is_a_unary_word_but_the_quoted_atom_stays_an_atom() {
+        let token_kinds = lex("bnot 'bnot'").unwrap();
+        assert_eq!(token_kinds[0].kind, TokKind::Op);
+        assert_eq!(token_kinds[1].kind, TokKind::Atom);
+        assert_eq!(expression("'bnot'"), Node::Atom("bnot".into()));
+
+        let complement = |n| Node::UnOp { op: "bnot".into(), e: Box::new(Node::Int(n)) };
+        assert_eq!(expression("bnot (2 + 3)"), complement(5));
+        assert_eq!(expression("bnot 2 + 3"), Node::BinOp {
+            op: "+".into(), l: Box::new(complement(2)), r: Box::new(Node::Int(3)),
+        });
+    }
+
+    #[test]
+    fn bnot_does_not_admit_guard_or_unproved_arithmetic() {
+        let mut parser = Parser::new(lex("bnot X =:= 3").unwrap());
+        let err = parser.parse_guard().unwrap_err();
+        assert!(err.msg.contains("bnot in guards"));
+        let Node::UnOp { e, .. } = expression("bnot (N + 1)") else { panic!("not unary"); };
+        assert!(matches!(*e, Node::BinOp { .. }));
     }
 }

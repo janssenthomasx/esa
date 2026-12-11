@@ -1,0 +1,6 @@
+-module(q_integer_bnot_guard_boundary).
+-export([main/0]).
+choose(N) when bnot N =:= -3 -> 11;
+choose(_) -> 22.
+main() ->
+    io:format("guard=~p,~p~n", [choose(2), choose(0)]).

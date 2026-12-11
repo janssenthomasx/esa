@@ -1,0 +1,6 @@
+-module(q_integer_bnot_quoted).
+-export([main/0]).
+is_word('bnot') -> 19;
+is_word(_) -> 23.
+main() ->
+    io:format("quoted=~p,~p~n", [is_word('bnot'), is_word(other)]).

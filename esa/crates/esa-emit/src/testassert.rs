@@ -8,6 +8,16 @@ use esa_ast::{ Code, FnKey, Node, Refusal, Ty, Val, Value };
 use esa_ast::ty::{ float_lit };
 use std::collections::HashSet;
 
+pub(crate) fn signed_integer_test_expression(n: i64) -> String {
+    // The SLA lexer cannot tokenize the positive magnitude of MIN.
+    // Keep the assertion exact with two representable operands.
+    if n == i64::MIN {
+        format!("({} - 1)", i64::MIN + 1)
+    } else {
+        n.to_string()
+    }
+}
+
 impl Translator {
     pub(crate) fn test_print_args(
         &mut self,
@@ -91,7 +101,7 @@ impl Translator {
                 let lit = if v.ty == Ty::F64 {
                     float_lit(*n as f64)
                 } else {
-                    n.to_string()
+                    signed_integer_test_expression(*n)
                 };
                 w.w(&format!(
                     "if {} != {} {{ panic({}); }};",

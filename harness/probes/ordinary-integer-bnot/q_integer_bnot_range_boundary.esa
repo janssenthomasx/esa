@@ -1,0 +1,5 @@
+-module(q_integer_bnot_range_boundary).
+-export([main/0]).
+flip(N) -> bnot (N + 1).
+main() ->
+    io:format("range=~p~n", [flip(2)]).

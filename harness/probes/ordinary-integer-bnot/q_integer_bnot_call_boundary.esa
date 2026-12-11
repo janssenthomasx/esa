@@ -1,0 +1,8 @@
+-module(q_integer_bnot_call_boundary).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+main() ->
+    B = bnot observe(12),
+    io:format("call=~p~n", [B]).

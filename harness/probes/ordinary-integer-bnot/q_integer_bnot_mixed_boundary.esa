@@ -1,0 +1,6 @@
+-module(q_integer_bnot_mixed_boundary).
+-export([main/0]).
+flip(N) when is_integer(N) -> bnot N;
+flip(_) -> 91.
+main() ->
+    io:format("mixed=~p,~p~n", [flip(2), flip(some_atom)]).

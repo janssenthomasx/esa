@@ -161,7 +161,7 @@ impl Translator {
                 }
             }
             Node::UnOp { op, e } => {
-                if matches!(op.as_str(), "+" | "-") {
+                if matches!(op.as_str(), "+" | "-" | "bnot") {
                     match self.derive_expr_type(e, key, cl, tr_args) {
                         Ty::F64 if op == "-" => Ty::F64,
                         Ty::I64 => Ty::I64,

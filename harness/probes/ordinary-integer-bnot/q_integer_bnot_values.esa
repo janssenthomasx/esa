@@ -1,0 +1,9 @@
+-module(q_integer_bnot_values).
+-export([main/0]).
+main() ->
+    A = bnot 4,
+    B = bnot -7,
+    C = bnot bnot 8,
+    D = bnot 2 + 3,
+    E = bnot (2 + 3),
+    io:format("values=~p,~p,~p,~p,~p~n", [A,B,C,D,E]).

@@ -1,7 +1,7 @@
 //! main/0 and @test lowering (mirrors Python
 //! _lower_main/_lower_main_stmt/_lower_tests).
 use crate::expr::VEnv;
-use crate::testassert::{ collect_pat_vars, collect_ref_vars };
+use crate::testassert::{ collect_pat_vars, collect_ref_vars, signed_integer_test_expression };
 use crate::{ Translator, Writer };
 use esa_ast::value::{ Env };
 use esa_ast::{ Code, FnKey, Node, Refusal, Ty, Val, Value };
@@ -408,7 +408,7 @@ impl Translator {
                             body.w(&format!(
                                 "if {} != {} {{ panic({}); }};",
                                 code,
-                                n,
+                                signed_integer_test_expression(*n),
                                 counter
                             ));
                             continue;

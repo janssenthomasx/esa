@@ -184,6 +184,10 @@ impl Evaluator {
                             _ => unreachable!(),
                         })
                     }
+                    "bnot" => match v {
+                        Value::Int(n) => Ok(Value::Int(!n)),
+                        _ => refusal("4012", "bnot requires an integer operand".to_string()),
+                    },
                     "not" => Ok(atom(if is_true(&v) { "false" } else { "true" })),
                     _ => refusal("4012", "bad unary op".to_string()),
                 }
