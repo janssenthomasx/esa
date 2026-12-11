@@ -1,0 +1,9 @@
+-module(q_c02_short_cmp_effects).
+-export([main/0]).
+observe(N) -> io:format("observe=~p~n", [N]), N.
+main() ->
+    A = (observe(1) =:= 0) andalso (observe(2) =:= 2),
+    B = (observe(3) =:= 3) orelse (observe(4) =:= 0),
+    C = (observe(5) =:= 5) andalso (observe(6) =:= 0),
+    D = (observe(7) =:= 0) orelse (observe(8) =:= 8),
+    io:format("short-comparison=~p,~p,~p,~p~n", [A, B, C, D]).

@@ -1,0 +1,18 @@
+-module(q_c02_same_numeric_guards).
+-export([main/0]).
+integer_guard(I, J) ->
+    case I of
+        X when X =:= J -> 10;
+        X when X =/= J -> 20;
+        _ -> 30
+    end.
+float_guard(F, G) ->
+    case F of
+        X when X =:= G -> 40;
+        X when X =/= G -> 50;
+        _ -> 60
+    end.
+main() ->
+    A = integer_guard(-2, -2), B = integer_guard(-2, 2),
+    C = float_guard(2.5, 2.5), D = float_guard(2.5, -2.5),
+    io:format("same-class=~p,~p,~p,~p~n", [A, B, C, D]).

@@ -1,0 +1,9 @@
+-module(q_c02_signed_arithmetic).
+-export([main/0]).
+main() ->
+    N = -7, D = 3, P = 7, M = -3,
+    Sum = N + D, Diff = P - D, Product = N * M,
+    Q1 = N div D, R1 = N rem D, Q2 = P div M, R2 = P rem M,
+    F = N / 2,
+    io:format("arith=~p,~p,~p;~p,~p;~p,~p;~p~n",
+        [Sum, Diff, Product, Q1, R1, Q2, R2, F]).

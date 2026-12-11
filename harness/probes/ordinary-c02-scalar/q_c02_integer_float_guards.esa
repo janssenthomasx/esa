@@ -1,0 +1,18 @@
+-module(q_c02_integer_float_guards).
+-export([main/0]).
+integer_side(I, F) ->
+    case I of
+        X when X =:= F -> 10;
+        X when X =/= F, X == F -> 20;
+        _ -> 30
+    end.
+float_side(F, I) ->
+    case F of
+        X when X =:= I -> 40;
+        X when X =/= I, X == I -> 50;
+        _ -> 60
+    end.
+main() ->
+    A = integer_side(2, 2.0), B = float_side(2.0, 2),
+    C = integer_side(2, 3.0), D = float_side(3.0, 2),
+    io:format("guard=~p,~p,~p,~p~n", [A, B, C, D]).

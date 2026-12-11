@@ -1,0 +1,11 @@
+-module(q_mixed_guard_outer_formals).
+-export([main/0]).
+choose(I, F) ->
+    case I of
+        _ when I =:= F -> 10;
+        _ when F =/= I, F == I -> 20;
+        _ -> 30
+    end.
+main() ->
+    A = choose(2, 2.0), B = choose(3, 2.0),
+    io:format("formal=~p,~p~n", [A, B]).

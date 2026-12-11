@@ -1,0 +1,9 @@
+-module(q_c02_short_circuit_effects).
+-export([main/0]).
+tap(N, V) -> io:format("tap=~p~n", [N]), V.
+main() ->
+    A = tap(1, false) andalso tap(2, true),
+    B = tap(3, true) orelse tap(4, false),
+    C = tap(5, true) andalso tap(6, false),
+    D = tap(7, false) orelse tap(8, true),
+    io:format("short=~p,~p,~p,~p~n", [A, B, C, D]).

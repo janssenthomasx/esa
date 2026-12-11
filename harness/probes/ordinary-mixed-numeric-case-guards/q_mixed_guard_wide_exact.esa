@@ -1,0 +1,18 @@
+-module(q_mixed_guard_wide_exact).
+-export([main/0]).
+int_first(I, F) ->
+    case I of
+        X when X =:= F -> 10;
+        X when X =/= F -> 20;
+        _ -> 30
+    end.
+float_first(F, I) ->
+    case F of
+        X when X =:= I -> 40;
+        X when X =/= I -> 50;
+        _ -> 60
+    end.
+main() ->
+    A = int_first(9007199254740993, 9007199254740992.0),
+    B = float_first(9007199254740992.0, 9007199254740993),
+    io:format("wide-exact=~p,~p~n", [A, B]).

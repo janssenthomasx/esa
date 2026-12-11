@@ -1,0 +1,9 @@
+-module(q_c02_bound_comparisons).
+-export([main/0]).
+main() ->
+    I = -2, F = -2.0, Other = -1.0,
+    Exact = I =:= F, NotExact = I =/= F, Loose = I == F,
+    ReverseExact = F =:= I, ReverseNotExact = F =/= I, ReverseLoose = F == I,
+    DifferentPositive = I == Other, DifferentReverse = Other == I,
+    io:format("bound=~p,~p,~p;~p,~p,~p;different=~p,~p~n",
+        [Exact, NotExact, Loose, ReverseExact, ReverseNotExact, ReverseLoose, DifferentPositive, DifferentReverse]).

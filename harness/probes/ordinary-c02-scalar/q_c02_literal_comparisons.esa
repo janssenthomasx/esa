@@ -1,0 +1,7 @@
+-module(q_c02_literal_comparisons).
+-export([main/0]).
+main() ->
+    Exact = 2 =:= 2.0, NotExact = 2 =/= 2.0, Loose = 2 == 2.0,
+    ReverseExact = 2.0 =:= 2, ReverseNotExact = 2.0 =/= 2, ReverseLoose = 2.0 == 2,
+    io:format("literal=~p,~p,~p;~p,~p,~p~n",
+        [Exact, NotExact, Loose, ReverseExact, ReverseNotExact, ReverseLoose]).

@@ -679,6 +679,20 @@ fn differently_typed_bound_guard_values_keep_evaluation_and_short_circuit_struct
 }
 
 #[test]
+fn private_case_guard_exact_parameter_classes_do_not_change_loose_numeric_comparison() {
+    let sla = emit_fixture("ordinary-c02-scalar", "q_c02_integer_float_guards");
+    for name in ["integer_side", "float_side"] {
+        let (_, fn_rest) = sla.split_once(&format!("fn {name}(")).unwrap();
+        let body = fn_rest.split_once("\n}").unwrap().0;
+        assert!(body.contains("if false {") && body.contains("else if true &&"), "{body}");
+        assert_eq!(body.matches("as f64").count(), 1, "{body}");
+    }
+
+    let sla = emit_fixture("ordinary-mixed-numeric-case-guards", "q_mixed_guard_wide_exact");
+    assert!(!sla.contains("as f64"), "{sla}");
+}
+
+#[test]
 fn mixed_exact_value_comparison_preserves_numeric_source_kinds() {
     let sla = emit_fixture("value-exact-mixed", "q_value_exact_mixed_literals");
     let body = main_body(&sla);

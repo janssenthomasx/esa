@@ -1,0 +1,17 @@
+-module(q_mixed_guard_parameter_literal).
+-export([main/0]).
+integer_side(I) ->
+    case I of
+        X when X =:= -2.0 -> 10;
+        X when X =/= -2.0, X == -2.0 -> 20;
+        _ -> 30
+    end.
+float_side(F) ->
+    case F of
+        X when X =:= -2 -> 40;
+        X when X =/= -2, X == -2 -> 50;
+        _ -> 60
+    end.
+main() ->
+    A = integer_side(-2), B = float_side(-2.0),
+    io:format("parameter-literal=~p,~p~n", [A, B]).

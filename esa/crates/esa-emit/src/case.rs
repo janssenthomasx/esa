@@ -292,6 +292,8 @@ impl Translator {
             for t in guard {
                 let code = if cl.from_if || cl.integer_case_guards {
                     self.lower_integer_if_test(t, &mut env2, info, dual)?
+                } else if let Some(exact) = self.exact_private_mixed_case_guard(t, cl, &env2, info) {
+                    exact.to_owned()
                 } else {
                     self.lower_guard(t, &mut env2, dual)?
                 };
