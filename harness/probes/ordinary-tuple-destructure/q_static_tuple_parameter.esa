@@ -1,0 +1,7 @@
+-module(q_static_tuple_parameter).
+-export([main/0]).
+diff(Left, Right) ->
+    {A, B} = {Right, Left},
+    A - B.
+main() ->
+    io:format("parameter=~p,~p~n", [diff(2, 7), diff(8, 5)]).

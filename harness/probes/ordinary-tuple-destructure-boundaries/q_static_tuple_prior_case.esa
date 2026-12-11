@@ -1,0 +1,9 @@
+-module(q_static_tuple_prior_case).
+-export([main/0]).
+main() ->
+    case 1 of
+        1 -> A = 4;
+        _ -> A = 4
+    end,
+    {A, B} = {4, 5},
+    io:format("prior-case=~p,~p~n", [A, B]).

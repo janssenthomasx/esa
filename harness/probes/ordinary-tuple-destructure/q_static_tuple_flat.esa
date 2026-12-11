@@ -1,0 +1,5 @@
+-module(q_static_tuple_flat).
+-export([main/0]).
+main() ->
+    {A, _, B} = {11, 99, -2},
+    io:format("flat=~p,~p~n", [A, B]).

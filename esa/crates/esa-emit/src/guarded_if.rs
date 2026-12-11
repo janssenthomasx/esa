@@ -46,7 +46,7 @@ impl Translator {
         }
         let invalid = || Refusal::new("4008", "if comparison requires proven integer operands".into());
         let (_, l, r) = integer_if_test(node).ok_or_else(invalid)?;
-        if ![l, r].iter().all(|e| self.proven_if_integer(e, env, info)) {
+        if ![l, r].iter().all(|e| self.proven_settled_integer(e, env, info)) {
             return Err(invalid());
         }
         // For two settled I64 operands the existing comparison/guard
@@ -67,7 +67,7 @@ impl Translator {
         for stmt in prefix {
             self.lower_stmt(stmt, env, w, info, dual)?;
         }
-        if !self.proven_if_integer(result, env, info) {
+        if !self.proven_settled_integer(result, env, info) {
             return Err(invalid());
         }
         let Some(Code::Str(slot)) = env.get(name).map(|value| &value.code) else {
@@ -76,7 +76,7 @@ impl Translator {
         Ok(slot.clone())
     }
 
-    fn proven_if_integer(&self, node: &Node, env: &VEnv, info: &FnInfo) -> bool {
+    pub(crate) fn proven_settled_integer(&self, node: &Node, env: &VEnv, info: &FnInfo) -> bool {
         let Node::Var(name) = node else { return matches!(node, Node::Int(_)); };
         let Some(value) = env.get(name) else { return false; };
         let (Ty::I64, Code::Str(code)) = (&value.ty, &value.code) else { return false; };

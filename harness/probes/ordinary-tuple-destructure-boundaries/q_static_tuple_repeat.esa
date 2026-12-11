@@ -1,0 +1,5 @@
+-module(q_static_tuple_repeat).
+-export([main/0]).
+main() ->
+    {A, A} = {7, 7},
+    io:format("repeat=~p~n", [A]).

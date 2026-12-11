@@ -1,0 +1,5 @@
+-module(q_static_tuple_overwide).
+-export([main/0]).
+main() ->
+    {A, _, _, _, _, _, _, _, B} = {1, 2, 3, 4, 5, 6, 7, 8, 9},
+    io:format("overwide=~p,~p~n", [A, B]).

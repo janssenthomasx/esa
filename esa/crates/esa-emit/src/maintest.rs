@@ -38,6 +38,9 @@ impl Translator {
         } else {
             let ordinary_main = main.len() == 1 && main[0].guard.is_none();
             for (i, stmt) in main[0].body.iter().enumerate() {
+                if self.try_static_tuple_stmt(&main[0], i, &mut env, &info, Some(&mut eval_env)) {
+                    continue;
+                }
                 // G14 (C1): a statement-form receive leaks exactly the
                 // clause bindings its later statements use (see
                 // recv_leak_for); the set is cleared after the statement
@@ -243,7 +246,7 @@ impl Translator {
         self.mb_caller_var = None;
         let formats = self.literal_tuple_display_body(&main);
         let source = formats.as_deref().unwrap_or(&main[0].body);
-        for stmt in source {
+        for (index, stmt) in source.iter().enumerate() {
             if let Node::Match { pat, expr } = stmt {
                 if let Node::Call { module, name, .. } = &**expr {
                     // G13 (C9): a spawn_link match is skipped in the
@@ -302,6 +305,11 @@ impl Translator {
                         collect_pat_vars(pat, &mut unavailable);
                         continue;
                     }
+                }
+                if formats.is_none()
+                    && self.try_static_tuple_stmt(&main[0], index, &mut env, &info, Some(&mut eval_env))
+                {
+                    continue;
                 }
                 let extended_scalar = self.checks_atom_or_float_literal_matches();
                 let checked_float = match &**pat {

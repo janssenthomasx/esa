@@ -1,0 +1,5 @@
+-module(q_static_tuple_nested).
+-export([main/0]).
+main() ->
+    {{A, B}, {_, C}} = {{7, -8}, {99, 9007199254740993}},
+    io:format("nested=~p,~p,~p~n", [A, B, C]).

@@ -1,0 +1,10 @@
+-module(q_static_tuple_settled).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+main() ->
+    Left = observe(8),
+    Right = observe(6),
+    {A, B} = {Right, Left},
+    io:format("settled=~p,~p~n", [A, B]).

@@ -1259,3 +1259,39 @@ fn if_alternatives_do_not_widen_guards_types_or_absent_defaults() {
         assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
     }
 }
+
+#[test]
+fn direct_tuple_statement_reuses_settled_integer_values_without_projections() {
+    let sla = emit_fixture("ordinary-tuple-destructure", "q_static_tuple_settled");
+    let body = main_body(&sla);
+    assert_eq!(body.matches("observe(8)").count(), 1, "{body}");
+    assert_eq!(body.matches("observe(6)").count(), 1, "{body}");
+    assert!(body.find("observe(8)").unwrap() < body.find("observe(6)").unwrap(), "{body}");
+    assert!(!body.contains(".f0") && !body.contains(".f1"), "{body}");
+
+    let sla = emit_fixture("ordinary-tuple-destructure", "q_static_tuple_parameter");
+    let (_, diff) = sla.split_once("fn diff(").unwrap();
+    let diff = diff.split_once("\n}").unwrap().0;
+    assert!(diff.contains("return (right - left);"), "{diff}");
+    assert!(!diff.contains(".f0") && !diff.contains(".f1"), "{diff}");
+}
+
+#[test]
+fn direct_tuple_does_not_bind_earlier_names_discard_calls_or_replace_a_tuple_result() {
+    for (case, needle) in [
+        ("q_static_tuple_prebound", "tuple literal without a target struct"),
+        ("q_static_tuple_repeat", "tuple literal without a target struct"),
+        ("q_static_tuple_prior_case", "tuple literal without a target struct"),
+        ("q_static_tuple_rhs_calls", "tuple literal without a target struct"),
+        ("q_static_tuple_value_result", "cannot render type TupleVal"),
+    ] {
+        let input = fixture_path("ordinary-tuple-destructure-boundaries", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
+    }
+}

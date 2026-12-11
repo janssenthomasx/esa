@@ -1,0 +1,5 @@
+-module(q_static_tuple_list_control).
+-export([main/0]).
+main() ->
+    [A, B] = [5, 6],
+    io:format("list-control=~p,~p~n", [A, B]).

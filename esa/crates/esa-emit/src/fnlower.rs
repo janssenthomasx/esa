@@ -237,7 +237,7 @@ impl Translator {
             let is_last = ci == clauses.len() - 1;
             if conds.is_empty() && is_last {
                 self.emit_tail_copies(&tails, &mut env, out);
-                self.lower_body(&cl.body, &mut env.clone(), out, info, &dual)?;
+                self.lower_ordinary_scalar_body(cl, &mut env.clone(), out, info, &dual)?;
             } else {
                 out.open(&format!(
                     "if {}",
@@ -248,7 +248,7 @@ impl Translator {
                     }
                 ));
                 self.emit_tail_copies(&tails, &mut env, out);
-                self.lower_body(&cl.body, &mut env.clone(), out, info, &dual)?;
+                self.lower_ordinary_scalar_body(cl, &mut env.clone(), out, info, &dual)?;
                 out.close();
             }
         }

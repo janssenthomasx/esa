@@ -1,0 +1,6 @@
+-module(q_static_tuple_prebound).
+-export([main/0]).
+main() ->
+    A = 1,
+    {A, B} = {1, 2},
+    io:format("prebound=~p,~p~n", [A, B]).

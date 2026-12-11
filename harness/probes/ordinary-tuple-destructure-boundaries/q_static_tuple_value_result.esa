@@ -1,0 +1,6 @@
+-module(q_static_tuple_value_result).
+-export([main/0]).
+make() -> {A, B} = {1, 2}.
+main() ->
+    A = element(1, make()),
+    io:format("result=~p~n", [A]).
