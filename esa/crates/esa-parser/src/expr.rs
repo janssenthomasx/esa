@@ -1,5 +1,9 @@
 //! Expression parsing (mirrors Python Parser.parse_expr and friends).
 use crate::{tok_val_repr, Parser};
+use esa_ast::closed_list::{
+    closed_integer_literal_list, MAX_CLOSED_INTEGER_LIST_ITEMS as MAX_SUBTRACTION_LIST_ITEMS,
+    MAX_CLOSED_INTEGER_LIST_NODES as MAX_SUBTRACTION_PROOF_NODES,
+};
 use esa_ast::{Node, Refusal};
 use esa_lexer::TokKind;
 
@@ -51,20 +55,11 @@ fn checked_closed_integer(node: &Node) -> Option<Result<i64, ()>> {
 
 // Fold only closed, proper flat integer lists. The operands cannot
 // refer to variables, evaluate calls, or depend on a carrier layout.
-const MAX_SUBTRACTION_LIST_ITEMS: usize = 16;
-// Both operands share this budget; empty ++ trees still cost proof work.
-const MAX_SUBTRACTION_PROOF_NODES: usize = 64;
-
 fn closed_integer_list(node: &Node, remaining: &mut usize) -> Option<Vec<i64>> {
-    *remaining = (*remaining).checked_sub(1)?;
     match node {
-        Node::List { items, tail: None } if items.len() <= MAX_SUBTRACTION_LIST_ITEMS => {
-            items.iter().map(|item| match item {
-                Node::Int(n) => Some(*n),
-                _ => None,
-            }).collect()
-        }
+        Node::List { .. } => closed_integer_literal_list(node, remaining),
         Node::BinOp { op, l, r } if op == "++" => {
+            *remaining = (*remaining).checked_sub(1)?;
             let mut left = closed_integer_list(l, remaining)?;
             let right = closed_integer_list(r, remaining)?;
             if right.len() > MAX_SUBTRACTION_LIST_ITEMS - left.len() {
@@ -78,6 +73,8 @@ fn closed_integer_list(node: &Node, remaining: &mut usize) -> Option<Vec<i64>> {
 }
 
 fn subtract_closed_integer_lists(left: &Node, right: &Node) -> Option<Node> {
+    // Both operands share the allowance; empty ++ branches and list
+    // tails still cost proof work.
     let mut remaining = MAX_SUBTRACTION_PROOF_NODES;
     let mut remainder = closed_integer_list(left, &mut remaining)?;
     for item in closed_integer_list(right, &mut remaining)? {
@@ -867,6 +864,21 @@ mod list_subtract_tests {
     }
 
     #[test]
+    fn proper_literal_cons_joins_the_existing_ordered_subtraction_proof() {
+        let cons = |head: &[i64], tail: &[i64]| Node::List {
+            items: head.iter().copied().map(Node::Int).collect(),
+            tail: Some(Box::new(list(tail))),
+        };
+        let input = concat(cons(&[3, 1], &[3]), list(&[2, 3]));
+        assert_eq!(
+            subtract_closed_integer_lists(&input, &cons(&[3], &[3, 9])),
+            Some(list(&[1, 2, 3])),
+        );
+        assert_eq!(subtract_closed_integer_lists(&cons(&[0; 8], &[1; 9]), &list(&[1])), None);
+        assert_eq!(subtract_closed_integer_lists(&list(&[1]), &cons(&[0; 8], &[1; 9])), None);
+    }
+
+    #[test]
     fn closed_concatenation_checks_combined_size_before_subtraction() {
         let left = concat(list(&[1; 8]), list(&[2; 8]));
         assert_eq!(subtract_closed_integer_lists(&left, &concat(list(&[1; 8]), list(&[2; 8]))),
@@ -884,6 +896,8 @@ mod list_subtract_tests {
             .fold(list(&[]), |tree, _| concat(tree, list(&[])));
         assert_eq!(subtract_closed_integer_lists(&within, &list(&[])), Some(list(&[])));
         assert_eq!(subtract_closed_integer_lists(&within, &concat(list(&[]), list(&[]))), None);
+        let cons = Node::List { items: vec![Node::Int(1)], tail: Some(Box::new(list(&[]))) };
+        assert_eq!(subtract_closed_integer_lists(&within, &cons), None);
     }
 
     #[test]
@@ -892,7 +906,9 @@ mod list_subtract_tests {
         for unsupported in [
             Node::Var("L".into()),
             Node::List { items: vec![Node::Float(1.0)], tail: None },
-            Node::List { items: vec![Node::Int(2)], tail: Some(Box::new(list(&[1]))) },
+            Node::List { items: vec![Node::Int(2)], tail: Some(Box::new(Node::Var("T".into()))) },
+            Node::List { items: vec![Node::Int(2)], tail: Some(Box::new(Node::Atom("nonlist".into()))) },
+            Node::List { items: vec![Node::Int(2)], tail: Some(Box::new(concat(list(&[1]), list(&[3])))) },
             Node::List { items: vec![Node::Call { module: None, name: "side".into(), args: vec![] }], tail: None },
             list(&[0; MAX_SUBTRACTION_LIST_ITEMS + 1]),
         ] {

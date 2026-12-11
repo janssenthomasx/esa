@@ -1,5 +1,6 @@
 //! esa-ast: shared AST, types, values and diagnostics for esa.
 pub mod ast;
+pub mod closed_list;
 pub mod diag;
 pub mod ty;
 pub mod val;

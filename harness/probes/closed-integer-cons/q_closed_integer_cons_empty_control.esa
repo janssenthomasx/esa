@@ -1,0 +1,5 @@
+-module(q_closed_integer_cons_empty_control).
+-export([main/0]).
+main() ->
+    A = [7 | []],
+    io:format("one=~w~n", [A]).

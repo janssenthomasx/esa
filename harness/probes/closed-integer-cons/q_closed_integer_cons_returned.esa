@@ -1,0 +1,6 @@
+-module(q_closed_integer_cons_returned).
+-export([main/0]).
+make() -> [1 | [2, 3]].
+main() ->
+    A = make(),
+    io:format("returned=~w sum=~p~n", [A, lists:sum(A)]).

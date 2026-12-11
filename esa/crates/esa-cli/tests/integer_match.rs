@@ -931,11 +931,11 @@ fn unproved_list_subtraction_never_reaches_target_or_static_formatting() {
     for (suite, cases) in [
         ("list-subtract-boundaries", [
             "q_list_subtract_mixed_text", "q_list_subtract_variable", "q_list_subtract_effectful",
-            "q_list_subtract_cons", "q_list_subtract_wide",
+            "q_list_subtract_wide",
         ]),
         ("list-subtract-concat-boundaries", [
             "q_list_subtract_concat_mixed", "q_list_subtract_concat_variable", "q_list_subtract_concat_effect",
-            "q_list_subtract_concat_cons", "q_list_subtract_concat_wide",
+            "q_list_subtract_concat_wide",
         ]),
     ] {
         for case in cases {
@@ -1091,6 +1091,37 @@ fn mixed_boolean_keeps_guard_comparison_and_type_proof_boundaries() {
         ("q_strict_mixed_nonboolean", "strict Boolean operator requires proven Boolean operands"),
     ] {
         let input = fixture_path("mixed-strict-boolean-boundaries", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
+    }
+}
+
+#[test]
+fn proper_integer_cons_uses_the_same_typed_length_and_padding_as_flat_literals() {
+    let sla = emit_fixture("closed-integer-cons", "q_closed_integer_cons_consumers");
+    let body = main_body(&sla);
+    for literal in ["total([2, 3, 1], 3)", "total([4, 0, 0], 1)"] {
+        assert!(body.contains(literal), "{body}");
+    }
+    let sla = emit_fixture("closed-integer-cons", "q_closed_integer_cons_diff");
+    let body = main_body(&sla);
+    assert!(body.contains("[2, 3, 1]") && body.contains("text=BAC")
+        && body.contains("[0; 0]"), "{body}");
+}
+
+#[test]
+fn explicit_cons_does_not_widen_unknown_tails_or_literal_proof_limits() {
+    for (case, needle) in [
+        ("q_closed_integer_cons_unproved", "-- requires bounded proper integer literal lists"),
+        ("q_closed_integer_cons_concat_tail", "-- requires bounded proper integer literal lists"),
+        ("q_closed_integer_cons_over_bound", "type conflict I64 vs List"),
+    ] {
+        let input = fixture_path("closed-integer-cons-boundaries", case);
         let scratch = Scratch::new();
         let out = scratch.0.join("case.sla");
         let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)

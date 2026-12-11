@@ -1,0 +1,6 @@
+-module(q_closed_integer_cons_limits).
+-export([main/0]).
+main() ->
+    A = [0, 1, 2, 3, 4, 5, 6, 7 | [8, 9, 10, 11, 12, 13, 14, 15]],
+    B = [0, 1, 2, 3, 4, 5, 6, 7 | [8, 9, 10, 11, 12, 13, 14, 15]] -- [0 | [15]],
+    io:format("largest=~p remainder=~w~n", [length(A), B]).

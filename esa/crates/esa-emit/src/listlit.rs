@@ -1,6 +1,7 @@
 //! List-literal lowering (G38: split out of expr.rs -- 700-line file cap).
 use crate::expr::{elem_code, py_str_value, VEnv};
 use crate::{Translator, Writer};
+use esa_ast::closed_list::{closed_integer_literal_list, MAX_CLOSED_INTEGER_LIST_NODES};
 use esa_ast::value::{type_of_value, Env};
 use esa_ast::ty::join_types;
 use esa_ast::{Code, Node, Refusal, Ty, Val, Value};
@@ -19,6 +20,16 @@ impl Translator {
             _ => unreachable!(),
         };
         if let Some(tail_node) = tail {
+            let mut remaining = MAX_CLOSED_INTEGER_LIST_NODES;
+            if let Some(values) = closed_integer_literal_list(node, &mut remaining) {
+                // Only redirect a nonempty, completely proved integer
+                // tail. Render the proved sequence with precisely the
+                // existing flat literal's type, length and padding.
+                if values.len() > items.len() {
+                    let flat = Node::List { items: values.into_iter().map(Node::Int).collect(), tail: None };
+                    return self.lower_list(&flat, env, w, atoms, want);
+                }
+            }
             // G11 Item 3: a tail that is not statically evaluable is
             // built at runtime (allocate, write the heads, while-copy
             // the tail) instead of refusing 4012.

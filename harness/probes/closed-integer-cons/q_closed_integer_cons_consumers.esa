@@ -1,0 +1,7 @@
+-module(q_closed_integer_cons_consumers).
+-export([main/0]).
+total(L) -> lists:sum(L).
+main() ->
+    V = total([2 | [3, 1]]),
+    W = total([4 | []]),
+    io:format("sum=~p one=~p length=~p~n", [V, W, length([0 | [1, 2]])]).
