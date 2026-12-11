@@ -1,0 +1,6 @@
+-module(q_if_local_wide).
+-export([main/0]).
+main() ->
+    T = 9007199254740993,
+    A = if T > 9007199254740992 -> T; true -> 0 end,
+    io:format("wide-local=~p~n", [A]).

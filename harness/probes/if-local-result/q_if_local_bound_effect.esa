@@ -1,0 +1,18 @@
+-module(q_if_local_bound_effect).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+choose(N) ->
+    if
+        N > 0 -> A = observe(31), A;
+        true -> B = observe(42), B
+    end.
+main() ->
+    X = if
+            1 < 2 -> A = observe(10), A;
+            true -> B = observe(20), B
+        end,
+    Y = choose(1),
+    Z = choose(0),
+    io:format("selected=~p,~p,~p~n", [X, Y, Z]).

@@ -1,0 +1,9 @@
+-module(q_if_local_return).
+-export([main/0]).
+choose(N) ->
+    if
+        N >= 0 -> N;
+        true -> -7
+    end.
+main() ->
+    io:format("return=~p,~p,~p~n", [choose(9), choose(0), choose(-1)]).

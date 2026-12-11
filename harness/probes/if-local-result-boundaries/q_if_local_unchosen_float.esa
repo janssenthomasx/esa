@@ -1,0 +1,6 @@
+-module(q_if_local_unchosen_float).
+-export([main/0]).
+main() ->
+    F = 1.5,
+    A = if 1 < 2 -> 7; true -> F end,
+    io:format("unchosen-float=~p~n", [A]).

@@ -1,0 +1,5 @@
+-module(q_if_local_atom).
+-export([main/0]).
+main() ->
+    A = if 1 < 2 -> Result = ok, Result; true -> 7 end,
+    io:format("atom=~p~n", [A]).

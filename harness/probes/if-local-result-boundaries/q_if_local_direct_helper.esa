@@ -1,0 +1,8 @@
+-module(q_if_local_direct_helper).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+main() ->
+    A = if 1 < 2 -> observe(1); true -> 0 end,
+    io:format("direct=~p~n", [A]).

@@ -1,0 +1,10 @@
+-module(q_if_local_mixed_return).
+-export([main/0]).
+choose(-1) -> 1.5;
+choose(N) ->
+    if
+        N > 0 -> N;
+        true -> 0
+    end.
+main() ->
+    io:format("mixed=~p,~p~n", [choose(1), choose(-1)]).

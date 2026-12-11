@@ -1148,10 +1148,46 @@ fn ordinary_if_refuses_nonproven_guards_or_value_carriers() {
     for (case, needle) in [
         ("q_guarded_if_missing_default", "final true fallback"),
         ("q_guarded_if_arithmetic_guard", "simple integer comparisons"),
-        ("q_guarded_if_atom_result", "integer literal result"),
+        ("q_guarded_if_atom_result", "integer literal or proven local result"),
         ("q_guarded_if_float_input", "proven integer operands"),
     ] {
         let input = fixture_path("guarded-if-boundaries", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
+    }
+}
+
+#[test]
+fn if_reads_a_proved_integer_local_after_only_its_branch_prefix() {
+    let sla = emit_fixture("if-local-result", "q_if_local_return");
+    let (_, choose) = sla.split_once("fn choose(").unwrap();
+    let choose = choose.split_once("\n}").unwrap().0;
+    assert!(choose.contains("return n;") && !choose.contains(" as "), "{choose}");
+    let sla = emit_fixture("if-local-result", "q_if_local_bound_effect");
+    let (_, choose) = sla.split_once("fn choose(").unwrap();
+    let choose = choose.split_once("\n}").unwrap().0;
+    let otherwise = choose.find("else").unwrap();
+    assert!(choose.find("observe(31)").unwrap() < otherwise);
+    assert!(choose.find("observe(42)").unwrap() > otherwise);
+    for call in ["observe(31)", "observe(42)"] {
+        assert_eq!(choose.matches(call).count(), 1, "{choose}");
+    }
+}
+
+#[test]
+fn if_local_results_never_guess_an_unsupported_carrier() {
+    for (case, needle) in [
+        ("q_if_local_atom", "if local result requires a proven integer"),
+        ("q_if_local_unchosen_float", "if local result requires a proven integer"),
+        ("q_if_local_direct_helper", "integer literal or proven local result"),
+        ("q_if_local_mixed_return", "if local result requires an integer return carrier"),
+    ] {
+        let input = fixture_path("if-local-result-boundaries", case);
         let scratch = Scratch::new();
         let out = scratch.0.join("case.sla");
         let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)

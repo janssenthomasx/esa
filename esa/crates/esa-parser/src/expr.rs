@@ -688,11 +688,10 @@ impl Parser {
             }
             self.eat_op("->")?;
             let body = self.parse_body(&[";", "end"])?;
-            // The existing case value carrier is exact for integer
-            // results. Do not coerce a float, atom or unknown result
-            // into its I64 slot just to accept the surface syntax.
-            if !matches!(body.last(), Some(Node::Int(_))) {
-                return Err(Refusal::new("4008", "if branches require an integer literal result".into()));
+            // A variable result is only a candidate here. Lowering
+            // must prove an already-settled I64 after the branch prefix.
+            if !matches!(body.last(), Some(Node::Int(_) | Node::Var(_))) {
+                return Err(Refusal::new("4008", "if branches require an integer literal or proven local result".into()));
             }
             let has_next = self.at_op(";");
             if fallback != !has_next || (fallback && clauses.is_empty()) {

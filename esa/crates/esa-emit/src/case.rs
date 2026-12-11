@@ -1,6 +1,7 @@
 //! Case lowering (mirrors Python _lower_case_return/
 //! _lower_case_stmt/_case_clause).
 use crate::expr::VEnv;
+use crate::guarded_if::has_if_local_result;
 use crate::{ Translator, Writer };
 use esa_ast::{ CaseClause, Code, FnInfo, Node, Refusal, Ty, Val, Value };
 use esa_ast::ty::{ float_lit };
@@ -102,7 +103,15 @@ impl Translator {
             } else {
                 w.else_if(&cond);
             }
-            self.lower_body(&cl.body, &mut env2, w, info, dual)?;
+            if has_if_local_result(cl) {
+                if info.ret_type != Some(Ty::I64) {
+                    return Err(Refusal::new("4008", "if local result requires an integer return carrier".into()));
+                }
+                let slot = self.lower_if_local_result(cl, &mut env2, w, info, dual)?;
+                w.w(&format!("return {slot};"));
+            } else {
+                self.lower_body(&cl.body, &mut env2, w, info, dual)?;
+            }
         }
         if !first {
             w.close();
@@ -168,8 +177,12 @@ impl Translator {
             } else {
                 w.else_if(&cond);
             }
-            for stmt in &cl.body {
-                self.lower_stmt(stmt, &mut env2, w, info, dual)?;
+            if has_if_local_result(cl) {
+                self.lower_if_local_result(cl, &mut env2, w, info, dual)?;
+            } else {
+                for stmt in &cl.body {
+                    self.lower_stmt(stmt, &mut env2, w, info, dual)?;
+                }
             }
         }
         if !first {

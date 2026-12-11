@@ -1,6 +1,7 @@
 //! Case in value position (moved out of case.rs in G30 so case.rs
 //! stays under the 700-line cap; the G14 (C6) form is unchanged).
 use crate::expr::VEnv;
+use crate::guarded_if::has_if_local_result;
 use crate::{Translator, Writer};
 use esa_ast::ty::join_types;
 use esa_ast::value::{type_of_value, Env};
@@ -125,7 +126,11 @@ impl Translator {
             } else {
                 w.else_if(&cond);
             }
-            let vcode = self.lower_body_value(&cl.body, &mut env2, w, info, dual)?;
+            let vcode = if has_if_local_result(cl) {
+                self.lower_if_local_result(cl, &mut env2, w, info, dual)?
+            } else {
+                self.lower_body_value(&cl.body, &mut env2, w, info, dual)?
+            };
             w.w(&format!("{} = {};", tv, vcode));
             w.w(&format!("{} = true;", fq));
         }

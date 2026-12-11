@@ -1,0 +1,12 @@
+-module(q_if_local_discarded).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+main() ->
+    N = observe(0),
+    if
+        N > 0 -> A = observe(91), A;
+        true -> B = observe(92), B
+    end,
+    io:format("done~n", []).

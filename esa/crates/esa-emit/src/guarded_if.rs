@@ -1,8 +1,12 @@
 //! Admission for the parser's bounded if lowered through ordinary case.
-use crate::{expr::VEnv, node_children, Translator};
+use crate::{expr::VEnv, node_children, Translator, Writer};
 use esa_ast::guarded_if::integer_if_test;
-use esa_ast::{Code, FnInfo, Node, Refusal, Ty, Value};
+use esa_ast::{CaseClause, Code, FnInfo, Node, Refusal, Ty, Value};
 use std::collections::HashMap;
+
+pub(crate) fn has_if_local_result(clause: &CaseClause) -> bool {
+    clause.from_if && matches!(clause.body.last(), Some(Node::Var(_)))
+}
 
 fn contains_if(node: &Node) -> bool {
     matches!(node, Node::Case { clauses, .. } if clauses.iter().any(|cl| cl.from_if))
@@ -34,6 +38,28 @@ impl Translator {
         // For two settled I64 operands the existing comparison/guard
         // path reads exactly the original values and cannot raise.
         self.lower_guard(node, env, dual)
+    }
+
+    pub(crate) fn lower_if_local_result(
+        &mut self, clause: &CaseClause, env: &mut VEnv, w: &mut Writer,
+        info: &FnInfo, dual: &HashMap<String, String>,
+    ) -> Result<String, Refusal> {
+        let invalid = || Refusal::new("4008", "if local result requires a proven integer".into());
+        let (result, prefix) = clause.body.split_last().ok_or_else(invalid)?;
+        let Node::Var(name) = result else { return Err(invalid()); };
+        // The enclosing case has opened this branch. Its prefix binds
+        // locals/evaluates calls on that path only, before the value is
+        // read. A proved simple slot is not a deferred call or cast.
+        for stmt in prefix {
+            self.lower_stmt(stmt, env, w, info, dual)?;
+        }
+        if !self.proven_if_integer(result, env, info) {
+            return Err(invalid());
+        }
+        let Some(Code::Str(slot)) = env.get(name).map(|value| &value.code) else {
+            return Err(invalid());
+        };
+        Ok(slot.clone())
     }
 
     fn proven_if_integer(&self, node: &Node, env: &VEnv, info: &FnInfo) -> bool {

@@ -220,7 +220,11 @@ impl Evaluator {
                             continue;
                         }
                     }
-                    return self.ev_body(&cl.body, &mut env2);
+                    let value = self.ev_body(&cl.body, &mut env2)?;
+                    if cl.from_if && !matches!(value, Value::Int(_)) {
+                        return refusal("4008", "if local result requires a proven integer".into());
+                    }
+                    return Ok(value);
                 }
                 refusal("4012", "case_clause in constant evaluation".to_string())
             }
