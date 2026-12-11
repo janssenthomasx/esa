@@ -1,0 +1,6 @@
+-module(q_fn_guard_float_test).
+-export([main/0]).
+choose(N) when N =:= 1; N < 1.5 -> 11;
+choose(_) -> 22.
+main() ->
+    io:format("float-test=~p,~p~n", [choose(0), choose(2)]).

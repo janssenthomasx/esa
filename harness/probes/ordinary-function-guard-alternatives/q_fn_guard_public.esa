@@ -1,0 +1,6 @@
+-module(q_fn_guard_public).
+-export([main/0, choose/1]).
+choose(N) when N =:= 1; N =:= 2 -> 11;
+choose(_) -> 22.
+main() ->
+    io:format("public=~p,~p~n", [choose(1), choose(0)]).

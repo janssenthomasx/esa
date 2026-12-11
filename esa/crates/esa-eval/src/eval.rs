@@ -333,7 +333,7 @@ impl Evaluator {
         Ok(true)
     }
 
-    fn ev_integer_if_guard(&mut self, tests: &[Node], env: &mut Env) -> EvalResult<bool> {
+    pub(crate) fn ev_integer_if_guard(&mut self, tests: &[Node], env: &mut Env) -> EvalResult<bool> {
         for t in tests {
             if !self.ev_integer_if_test(t, env)? {
                 return Ok(false);

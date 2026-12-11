@@ -1,0 +1,6 @@
+-module(q_fn_guard_plain).
+-export([main/0]).
+choose(N) when N >= 2, N < 4 -> 11;
+choose(_) -> 22.
+main() ->
+    io:format("plain=~p,~p~n", [choose(3), choose(4)]).

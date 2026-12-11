@@ -147,6 +147,8 @@ pub struct FnClause {
     pub name: String,
     pub args: Vec<Node>,
     pub guard: Option<Vec<Node>>,
+    /// A checked, ordered disjunction of ordinary integer guard groups.
+    pub integer_guard_alternatives: bool,
     pub body: Vec<Node>,
 }
 

@@ -32,6 +32,7 @@ pub mod case_value;
 pub mod coerce;
 pub mod cons;
 mod display_tuple;
+mod function_guard_alternatives;
 mod guarded_if;
 mod integer_band;
 mod integer_complement;
@@ -213,6 +214,7 @@ pub struct Translator {
 
 impl Translator {
     pub fn new(module: Module, src_name: String) -> Result<Translator, Refusal> {
+        function_guard_alternatives::check_function_guard_source(&module)?;
         let ev = Evaluator::new(module.clone());
         let mut tr = Translator {
             module,

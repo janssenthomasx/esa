@@ -1,0 +1,19 @@
+-module(q_fn_guard_clauses).
+-export([main/0]).
+choose(3) ->
+    io:format("literal(3)~n", []),
+    33;
+choose(N) when N =:= 2; N =:= 3 ->
+    io:format("first(~p)~n", [N]),
+    12;
+choose(N) when N =:= 2; N =:= 5 ->
+    io:format("second(~p)~n", [N]),
+    25;
+choose(7) ->
+    io:format("literal(7)~n", []),
+    37;
+choose(_) ->
+    io:format("fallback~n", []),
+    99.
+main() ->
+    io:format("clauses=~p,~p,~p,~p,~p~n", [choose(3),choose(2),choose(5),choose(7),choose(0)]).

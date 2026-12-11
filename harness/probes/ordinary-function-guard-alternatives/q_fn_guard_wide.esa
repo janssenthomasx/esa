@@ -1,0 +1,6 @@
+-module(q_fn_guard_wide).
+-export([main/0]).
+choose(N) when N > 9007199254740992, N < 9007199254740994; N =:= -9007199254740993 -> N;
+choose(_) -> 0.
+main() ->
+    io:format("wide=~p,~p,~p,~p~n", [choose(9007199254740992), choose(9007199254740993), choose(9007199254740994), choose(-9007199254740993)]).

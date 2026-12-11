@@ -1,0 +1,7 @@
+-module(q_fn_guard_alias).
+-export([main/0]).
+choose(N) when N =:= 1; N =:= 2 -> 11;
+choose(_) -> 22.
+main() ->
+    X = 2,
+    io:format("alias=~p~n", [choose(X)]).

@@ -1,0 +1,6 @@
+-module(q_fn_guard_recursive).
+-export([main/0]).
+choose(N) when N =:= 1; N =:= 2 -> 11;
+choose(_) -> choose(1).
+main() ->
+    io:format("recursive=~p~n", [choose(0)]).

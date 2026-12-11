@@ -319,7 +319,12 @@ impl Evaluator {
                 }
                 let mut env2 = b;
                 if let Some(guard) = &cl.guard {
-                    if !self.ev_guard(guard, &mut env2)? {
+                    let pass = if cl.integer_guard_alternatives {
+                        self.ev_integer_if_guard(guard, &mut env2)?
+                    } else {
+                        self.ev_guard(guard, &mut env2)?
+                    };
+                    if !pass {
                         continue;
                     }
                 }

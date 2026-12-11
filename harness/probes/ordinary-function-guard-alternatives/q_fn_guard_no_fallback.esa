@@ -1,0 +1,5 @@
+-module(q_fn_guard_no_fallback).
+-export([main/0]).
+choose(N) when N =:= 1; N =:= 2 -> 11.
+main() ->
+    io:format("no-fallback=~p~n", [choose(1)]).

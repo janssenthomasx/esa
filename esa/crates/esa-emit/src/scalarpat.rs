@@ -595,7 +595,12 @@ impl Translator {
         }
         if let Some(guard) = &cl.guard {
             for t in guard {
-                conds.push(self.lower_guard(t, env, dual)?);
+                let test = if cl.integer_guard_alternatives {
+                    self.lower_integer_if_test(t, env, info, dual)?
+                } else {
+                    self.lower_guard(t, env, dual)?
+                };
+                conds.push(test);
             }
         }
         Ok(conds)

@@ -1242,9 +1242,8 @@ fn ordinary_if_alternatives_emit_ordered_conjunctions_in_one_clause() {
 }
 
 #[test]
-fn if_alternatives_do_not_widen_guards_types_or_absent_defaults() {
+fn if_alternatives_do_not_widen_types_or_absent_defaults() {
     for (case, needle) in [
-        ("q_if_alt_function_guard", "guard or (;) not supported"),
         ("q_if_alt_missing_default", "final true fallback"),
         ("q_if_alt_unchosen_float", "proven integer operands"),
         ("q_if_alt_unproved_arithmetic", "proved integer arithmetic"),
@@ -1394,4 +1393,69 @@ fn integer_band_refuses_every_unproved_or_out_of_scope_shape_before_writing_targ
         assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
         assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
     }
+}
+
+#[test]
+fn function_guard_alternatives_promote_the_archived_case_and_keep_group_order() {
+    let old_case = emit_fixture("if-guard-alternatives-boundaries", "q_if_alt_function_guard");
+    assert!(old_case.contains("((n == 1) || (n == 2))"), "{old_case}");
+
+    let sla = emit_fixture("ordinary-function-guard-alternatives", "q_fn_guard_precedence");
+    let (_, choose) = sla.split_once("fn choose(").unwrap();
+    let choose = choose.split_once("\n}").unwrap().0;
+    assert!(choose.contains("((n >= 2) && (m >= 2)) || ((n < 0) && (m == 0))"), "{choose}");
+    assert_eq!(choose.matches("return 11;").count(), 1, "{choose}");
+    assert!(!choose.contains("panic("), "{choose}");
+
+    let sla = emit_fixture("ordinary-function-guard-alternatives", "q_fn_guard_wide");
+    assert!(sla.contains("(n > 9007199254740992)") && sla.contains("return n;"), "{sla}");
+}
+
+#[test]
+fn function_guard_alternatives_require_private_simple_total_functions() {
+    for (case, needle) in [
+        ("q_fn_guard_alias", "literal arguments at every direct call site"),
+        ("q_fn_guard_case_boundary", "guard or (;) not supported"),
+        ("q_fn_guard_float_test", "require simple integer comparisons"),
+        ("q_fn_guard_mixed", "literal arguments at every direct call site"),
+        ("q_fn_guard_no_fallback", "final unguarded catch-all"),
+        ("q_fn_guard_plain_mixed", "legacy single guards"),
+        ("q_fn_guard_public", "ordinary private local function"),
+        ("q_fn_guard_recursive", "nonrecursive scalar bodies"),
+    ] {
+        let input = fixture_path("ordinary-function-guard-alternatives", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
+    }
+}
+
+#[test]
+fn function_guard_source_proof_checks_unselected_call_sites_before_tracing() {
+    let scratch = Scratch::new();
+    let input = scratch.0.join("q_guard_unchosen.esa");
+    fs::write(&input, r#"
+-module(q_guard_unchosen).
+-export([main/0]).
+choose(N) when N =:= 1; N =:= 2 -> 11;
+choose(_) -> 22.
+main() ->
+    N = 1,
+    R = case N of
+        1 -> choose(1);
+        _ -> choose(1.0)
+    end,
+    io:format("unchosen=~p~n", [R]).
+"#).unwrap();
+    let out = scratch.0.join("case.sla");
+    let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(&input).arg("-o").arg(&out)
+        .current_dir(&scratch.0).output().expect("run ESA");
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert_eq!(result.status.code(), Some(2), "{stderr}");
+    assert!(stderr.contains("literal arguments at every direct call site"));
+    assert!(!out.exists());
 }

@@ -33,8 +33,22 @@ pub(crate) fn normalize_integer_if_guards(groups: Vec<Vec<Node>>) -> Result<Vec<
         // conjunction. Only semicolon alternatives need a tree.
         return Ok(normalized.pop().unwrap());
     }
-    let tests = normalized.into_iter().map(|group| join_tests(group.into_iter(), "andalso"));
-    Ok(vec![join_tests(tests, "orelse")])
+    Ok(join_alternatives(normalized))
+}
+
+fn join_alternatives(groups: Vec<Vec<Node>>) -> Vec<Node> {
+    let tests = groups.into_iter().map(|group| join_tests(group.into_iter(), "andalso"));
+    vec![join_tests(tests, "orelse")]
+}
+
+pub(crate) fn join_integer_function_guards(groups: Vec<Vec<Node>>) -> Result<Vec<Node>, Refusal> {
+    if groups.iter().map(Vec::len).sum::<usize>() > MAX_IF_ALTERNATIVE_TESTS {
+        return Err(Refusal::new("4008", "function guard alternatives exceed the supported test budget".into()));
+    }
+    if !groups.iter().flatten().all(|node| integer_if_test(node).is_some()) {
+        return Err(Refusal::new("4008", "function guard alternatives require simple integer comparisons".into()));
+    }
+    Ok(join_alternatives(groups))
 }
 
 /// Reduce pure checked constants and no-overflow integer identities.

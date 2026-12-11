@@ -300,17 +300,20 @@ impl Parser {
                 }
             }
             self.eat_op(")")?;
-            let mut guard = None;
-            if self.at_atom("when") {
+            let (guard, integer_guard_alternatives) = if self.at_atom("when") {
                 self.next();
-                guard = Some(self.parse_guard()?);
-            }
+                let (tests, alternatives) = self.parse_function_guard()?;
+                (Some(tests), alternatives)
+            } else {
+                (None, false)
+            };
             self.eat_op("->")?;
             let body = self.parse_body(&[".", ";"])?;
             clauses.push(FnClause {
                 name: name.as_str().to_string(),
                 args,
                 guard,
+                integer_guard_alternatives,
                 body,
             });
             if self.at_op(";") {
@@ -321,6 +324,28 @@ impl Parser {
             break;
         }
         Ok(clauses)
+    }
+
+    fn parse_function_guard(&mut self) -> Result<(Vec<Node>, bool), Refusal> {
+        let saved = std::mem::replace(&mut self.in_guard, true);
+        let result = (|| {
+            let first = self.parse_guard_conjunction()?;
+            if !self.at_op(";") {
+                return Ok((first, false));
+            }
+            let mut groups = vec![first];
+            while self.at_op(";") {
+                if groups.len() == guarded_if::MAX_IF_GUARD_ALTERNATIVES {
+                    return Err(Refusal::new("4008", "function guard alternatives exceed the supported test budget".into()));
+                }
+                self.next();
+                groups.push(self.parse_guard_conjunction()?);
+            }
+            let tests = guarded_if::join_integer_function_guards(groups)?;
+            Ok((tests, true))
+        })();
+        self.in_guard = saved;
+        result
     }
 
     pub fn parse_guard(&mut self) -> Result<Vec<Node>, Refusal> {

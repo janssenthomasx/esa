@@ -1,0 +1,9 @@
+-module(q_fn_guard_case_boundary).
+-export([main/0]).
+main() ->
+    N = 2,
+    Value = case N of
+        X when X =:= 1; X =:= 2 -> 11;
+        _ -> 22
+    end,
+    io:format("case-guard=~p~n", [Value]).

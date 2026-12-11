@@ -1,0 +1,7 @@
+-module(q_fn_guard_plain_mixed).
+-export([main/0]).
+choose(N) when N =:= 7 -> 17;
+choose(N) when N =:= 1; N =:= 2 -> 11;
+choose(_) -> 22.
+main() ->
+    io:format("plain-mixed=~p,~p,~p~n", [choose(7), choose(2), choose(0)]).
