@@ -1,0 +1,17 @@
+-module(q_case_bound_int_guard_return).
+-export([main/0]).
+seen(N) ->
+    io:format("seen(~p)~n", [N]),
+    N.
+choose() ->
+    Wanted = -2,
+    case seen(2) of
+        Wanted when Wanted < 0 -> 10;
+        Wanted when Wanted >= 0 -> 20;
+        Fresh when Fresh > 0 ->
+            io:format("fresh=~p wanted=~p~n", [Fresh, Wanted]),
+            30;
+        _ -> 0
+    end.
+main() ->
+    io:format("chosen=~p~n", [choose()]).

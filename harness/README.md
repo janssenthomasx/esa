@@ -396,3 +396,19 @@ The control covers a previously bound integer and a literal.
 This changes sequencing only. Clause matching, guard predicates,
 non-integer and actor scrutinees, and existing value layouts are not
 extended by this change.
+
+### Match an already bound integer in an ordinary case clause
+
+Run the portable raw gate with `--corpus harness/probes/case-bound-integer`
+(and `--sla-bin` for the standalone toolchain). All five controls must
+exit successfully with identical runtime bytes. A bare variable already
+bound before a plain scalar `case` is an equality test when both values
+are proved integers with stable scalar code. It does not rebind the name.
+The test runs before the clause guard; a failed test or guard can select
+a later fresh binder or wildcard clause. Guards, the body, and later code
+continue to see the original binding. An effectful integer scrutinee is
+still evaluated once using the existing scrutinee path.
+
+This is not a general runtime type comparison or a change to compound
+patterns. Other or unknown scalar classes, actor lowering, and exception
+behavior are outside this change.

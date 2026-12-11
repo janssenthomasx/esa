@@ -602,3 +602,41 @@ fn integer_case_keeps_plain_values_and_literal_controls_in_place() {
     assert!(main.contains("= pick(4);"), "{main}");
     assert!(main.contains("if 1 == 1"), "{main}");
 }
+
+#[test]
+fn bound_integer_case_pattern_checks_exact_sign_before_its_arm() {
+    let sla = emit_fixture("case-bound-integer", "q_case_bound_int_stmt");
+    let body = main_body(&sla);
+    assert!(body.contains("if (-2 == -2)"), "{body}");
+    let pattern = body.find("if (2 == -2)").unwrap();
+    let wrong_arm = body.find("println(\"unexpected=").unwrap();
+    let fallback = body.find("println(\"fallback=").unwrap();
+    assert!(pattern < wrong_arm && wrong_arm < fallback, "{body}");
+}
+
+#[test]
+fn bound_integer_case_reuses_one_evaluated_input_and_keeps_the_original_guard_binding() {
+    let sla = emit_fixture("case-bound-integer", "q_case_bound_int_guard_value");
+    let body = main_body(&sla);
+    assert_eq!(body.matches("seen(5)").count(), 1, "{body}");
+    let evaluated = body.lines().find(|line| line.contains("= seen(5);")).unwrap().trim();
+    let actual = evaluated.strip_prefix("let ").unwrap().split_once(" =").unwrap().0;
+    let bound_pattern = format!("if ({} == 3) && (3 < 9)", actual);
+    let new_guard = format!("else if ({} == 5)", actual);
+    assert!(body.find(evaluated).unwrap() < body.find(&bound_pattern).unwrap(), "{body}");
+    assert!(body.find(&bound_pattern).unwrap() < body.find(&new_guard).unwrap(), "{body}");
+}
+
+#[test]
+fn equal_prebound_case_can_fall_through_a_false_guard_without_rebinding() {
+    let sla = emit_fixture("case-bound-integer", "q_case_bound_int_equal_guard");
+    let body = main_body(&sla);
+    let names: Vec<_> = body.lines().filter_map(|line| {
+        if !line.contains("= seen(-2);") { return None; }
+        line.trim().strip_prefix("let ").and_then(|line| line.split_once(" =")).map(|(name, _)| name)
+    }).collect();
+    assert_eq!(names.len(), 2, "{body}");
+    let cond = format!("({} == {})", names[1], names[0]);
+    assert!(body.contains(&format!("if {} && ({} > 0)", cond, names[0])), "{body}");
+    assert!(body.contains(&format!("else if {} && ({} < 0)", cond, names[0])), "{body}");
+}

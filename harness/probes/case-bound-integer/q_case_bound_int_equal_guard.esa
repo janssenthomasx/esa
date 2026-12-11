@@ -1,0 +1,12 @@
+-module(q_case_bound_int_equal_guard).
+-export([main/0]).
+seen(N) ->
+    io:format("seen(~p)~n", [N]),
+    N.
+main() ->
+    Wanted = seen(-2),
+    case seen(-2) of
+        Wanted when Wanted > 0 -> io:format("early~n", []);
+        Wanted when Wanted < 0 -> io:format("selected=~p~n", [Wanted]);
+        _ -> io:format("missed~n", [])
+    end.

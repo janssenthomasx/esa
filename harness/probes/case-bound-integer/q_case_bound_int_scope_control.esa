@@ -1,0 +1,14 @@
+-module(q_case_bound_int_scope_control).
+-export([main/0]).
+seen(N) ->
+    io:format("seen(~p)~n", [N]),
+    N.
+main() ->
+    Wanted = -2,
+    case seen(4) of
+        Fresh when Fresh > 0 -> io:format("fresh=~p wanted=~p~n", [Fresh, Wanted]);
+        _ -> io:format("other~n", [])
+    end,
+    case -2 of
+        _ -> io:format("wild=~p~n", [Wanted])
+    end.

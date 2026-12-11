@@ -6,6 +6,20 @@ use esa_ast::{ CaseClause, Code, FnInfo, Node, Refusal, Ty, Val, Value };
 use esa_ast::ty::{ float_lit };
 use std::collections::{ HashMap };
 
+// An i64 physical carrier alone does not prove an Erlang integer.
+// Integer provenance gates admission; the comparison uses actual
+// already-evaluated operands, not the evaluator's numbers.
+fn known_case_integer(value: &Val) -> Option<&str> {
+    match (&value.ty, &value.code, &value.statik) {
+        (Ty::I64, Code::Str(code), Some(Value::Int(_)))
+            if code.parse::<i64>().is_ok() || crate::is_simple_path(code) =>
+        {
+            Some(code)
+        }
+        _ => None,
+    }
+}
+
 impl Translator {
     pub(crate) fn lower_case_scrutinee(
         &mut self,
@@ -188,7 +202,21 @@ impl Translator {
         match pat {
             Node::Var(v) => {
                 if v != "_" {
-                    env2.insert(v.clone(), scr.clone());
+                    let already_bound = if matches!(info.kind.as_str(), "main" | "scalar")
+                        && !self.mb_uses && self.spawn_map.is_empty() && self.spawn_pids.is_empty()
+                    {
+                        env.get(v).and_then(known_case_integer).zip(known_case_integer(scr))
+                    } else {
+                        None
+                    };
+                    if let Some((bound, actual)) = already_bound {
+                        // A prior binding is a clause test, not a new
+                        // assignment. Leave its binding for the guard
+                        // and body and test it before existing guards.
+                        conds.push(format!("({} == {})", actual, bound));
+                    } else {
+                        env2.insert(v.clone(), scr.clone());
+                    }
                 }
             }
             Node::Atom(a) if scr.ty == Ty::Bool && (a == "true" || a == "false") => {
@@ -588,5 +616,21 @@ impl Translator {
             self.case_value_pattern(pat, &elem_code, et.clone(), statik, conds, env2)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prebound_integer_proof_requires_a_stable_carrier_and_source_integer_tag() {
+        let make = |code: &str, ty, statik| Val::new(Code::Str(code.to_string()), ty, statik);
+        assert_eq!(known_case_integer(&make("t1", Ty::I64, Some(Value::Int(-2)))), Some("t1"));
+        assert_eq!(known_case_integer(&make("-2", Ty::I64, Some(Value::Int(-2)))), Some("-2"));
+        assert_eq!(known_case_integer(&make("seen(-2)", Ty::I64, Some(Value::Int(-2)))), None);
+        assert_eq!(known_case_integer(&make("t1", Ty::I64, None)), None);
+        assert_eq!(known_case_integer(&make("1", Ty::I64, Some(Value::Atom("true".into())))), None);
+        assert_eq!(known_case_integer(&make("-0.0", Ty::F64, Some(Value::Float(-0.0)))), None);
     }
 }

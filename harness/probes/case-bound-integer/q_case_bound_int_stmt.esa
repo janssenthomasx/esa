@@ -1,0 +1,13 @@
+-module(q_case_bound_int_stmt).
+-export([main/0]).
+main() ->
+    Wanted = -2,
+    case -2 of
+        Wanted -> io:format("equal=~p~n", [Wanted]);
+        _ -> io:format("missed~n", [])
+    end,
+    case 2 of
+        Wanted -> io:format("unexpected=~p~n", [Wanted]);
+        _ -> io:format("fallback=~p~n", [Wanted])
+    end,
+    io:format("outside=~p~n", [Wanted]).
