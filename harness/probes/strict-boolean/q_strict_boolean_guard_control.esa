@@ -1,0 +1,6 @@
+-module(q_strict_boolean_guard_control).
+-export([main/0]).
+choose(N) when ((N > 0) and (N < 5)) =:= true -> 11;
+choose(_) -> 22.
+main() ->
+    io:format("guard=~p,~p~n", [choose(2), choose(6)]).

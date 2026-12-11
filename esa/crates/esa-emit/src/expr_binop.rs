@@ -17,6 +17,9 @@ impl Translator {
         w: &mut Writer,
         atoms: Option<&[(String, i64)]>,
     ) -> Result<Val, Refusal> {
+        if matches!(op, "and" | "or") && self.ordinary_strict_boolean_scope() {
+            return self.lower_strict_boolean(op, l_node, r_node, env, w, atoms);
+        }
         if matches!(op, "andalso" | "orelse" | "and" | "or") {
             let l = self.lower_expr(l_node, env, w, atoms, None)?;
             // G41 C: the right operand of andalso/orelse is
@@ -34,9 +37,9 @@ impl Translator {
             // correct for short-circuit operators (the right side
             // must not run when the left decides) and also fixes
             // eager evaluation of any side-effecting right side.
-            // `and`/`or` evaluate both sides, so they stay eager.
-            // The guard_unsafe field and the expr.rs refusal below
-            // stay as a defensive backstop.
+            // The ordinary strict value operators use the separate
+            // eager lowering above. Keep the legacy actor and other
+            // specialized paths unchanged here.
             if matches!(op, "andalso" | "orelse") {
                 let mut w_r = Writer::new();
                 let r = self.lower_expr(r_node, env, &mut w_r, atoms, None)?;

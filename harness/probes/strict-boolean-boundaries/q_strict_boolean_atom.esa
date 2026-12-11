@@ -1,0 +1,5 @@
+-module(q_strict_boolean_atom).
+-export([main/0]).
+main() ->
+    V = ready or false,
+    io:format("~p~n", [V]).

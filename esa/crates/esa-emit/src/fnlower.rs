@@ -283,6 +283,18 @@ impl Translator {
         env: &mut VEnv,
         dual: &HashMap<String, String>,
     ) -> Result<String, Refusal> {
+        let previous = std::mem::replace(&mut self.lowering_guard, true);
+        let result = self.lower_guard_expr(node, env, dual);
+        self.lowering_guard = previous;
+        result
+    }
+
+    fn lower_guard_expr(
+        &mut self,
+        node: &Node,
+        env: &mut VEnv,
+        dual: &HashMap<String, String>,
+    ) -> Result<String, Refusal> {
         if let Node::Call { module, name, args } = node {
             // G16 (K9): is_number joins is_integer/is_float on the
             // dual-aware path. A dual param is always a number, so

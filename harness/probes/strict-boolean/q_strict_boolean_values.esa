@@ -1,0 +1,7 @@
+-module(q_strict_boolean_values).
+-export([main/0]).
+main() ->
+    A = ((1 < 2) and true) and not false,
+    B = false or (3 =:= 4),
+    C = B or A,
+    io:format("A=~p B=~p C=~p~n", [A, B, C]).

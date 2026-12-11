@@ -1,0 +1,14 @@
+-module(q_strict_boolean_short_control).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+main() ->
+    case (observe(1) =:= 0) andalso (observe(2) =:= 2) of
+        true -> io:format("unexpected andalso~n", []);
+        _ -> io:format("andalso=false~n", [])
+    end,
+    case (observe(3) =:= 3) orelse (observe(4) =:= 0) of
+        true -> io:format("orelse=true~n", []);
+        _ -> io:format("unexpected orelse~n", [])
+    end.

@@ -1,0 +1,12 @@
+-module(q_strict_boolean_helper).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+pick() ->
+    case (observe(5) =:= 0) and (observe(6) =:= 6) of
+        true -> 11;
+        _ -> 22
+    end.
+main() ->
+    io:format("picked=~p~n", [pick()]).

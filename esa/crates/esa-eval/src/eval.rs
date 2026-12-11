@@ -413,15 +413,18 @@ impl Evaluator {
                 let r = self.ev(&rnode, env)?;
                 Ok(atom(if is_true(&r) { "true" } else { "false" }))
             }
-            "and" => {
+            "and" | "or" => {
                 let l = self.ev(&lnode, env)?;
                 let r = self.ev(&rnode, env)?;
-                Ok(atom(if is_true(&l) && is_true(&r) { "true" } else { "false" }))
-            }
-            "or" => {
-                let l = self.ev(&lnode, env)?;
-                let r = self.ev(&rnode, env)?;
-                Ok(atom(if is_true(&l) || is_true(&r) { "true" } else { "false" }))
+                let boolean = |v: &Value| match v {
+                    Value::Atom(name) if name == "true" => Ok(true),
+                    Value::Atom(name) if name == "false" => Ok(false),
+                    _ => refusal("4012", "strict Boolean operator requires proven Boolean operands".to_string()),
+                };
+                let l = boolean(&l)?;
+                let r = boolean(&r)?;
+                let result = if op == "and" { l && r } else { l || r };
+                Ok(atom(if result { "true" } else { "false" }))
             }
             "==" | "/=" | "=:= " | "=:=" | "=/=" | "=<" | "<" | ">" | ">=" => {
                 let l = self.ev(&lnode, env)?;
@@ -631,5 +634,28 @@ mod list_subtract_eval_tests {
                 "{result:?}");
         }
         assert_eq!(bindings["L"], Value::List(vec![Value::Int(65), Value::Int(66)]));
+    }
+}
+
+
+#[cfg(test)]
+mod strict_boolean_eval_tests {
+    use super::*;
+
+    #[test]
+    fn strict_boolean_never_classifies_a_non_boolean_as_false() {
+        let mut ev = Evaluator::new(Module {
+            name: None, exports: vec![], has_opaque_attributes: false, funcs: vec![], records: vec![],
+        });
+        for (op, boolean) in [("and", "false"), ("or", "true")] {
+            let expression = Node::BinOp {
+                op: op.into(),
+                l: Box::new(Node::Atom(boolean.into())),
+                r: Box::new(Node::Int(7)),
+            };
+            let result = ev.ev(&expression, &mut Env::new());
+            assert!(matches!(result, Err(EvalErr::Ref(ref r))
+                if r.code == "4012" && r.msg.contains("requires proven Boolean operands")), "{result:?}");
+        }
     }
 }

@@ -74,6 +74,7 @@ pub mod slice_mat;
 pub mod slice_tri;
 pub mod stmt;
 pub mod stmt_tri;
+mod strict_boolean;
 pub mod structfn;
 pub mod testassert;
 mod unary_plus;
@@ -132,6 +133,9 @@ pub struct Translator {
     /// an unguarded Dual arithmetic refuses 4011 instead of
     /// emitting its float-form guard.
     pub guard_unsafe: usize,
+    /// Guard expression lowering can reuse value lowering with a scratch
+    /// writer. Keep value-only eager Boolean materialization out of it.
+    lowering_guard: bool,
     /// Exact float matches and comparisons may distinguish the two zeros.
     pub(crate) needs_exact_float_math: bool,
     /// Sequencing context for ordinary calls that would otherwise
@@ -227,6 +231,7 @@ impl Translator {
             tri_out_structs: Vec::new(),
             hetero_out_structs: Vec::new(),
             guard_unsafe: 0,
+            lowering_guard: false,
             needs_exact_float_math: false,
             eager_value_calls: false,
             private_select_symbol: None,

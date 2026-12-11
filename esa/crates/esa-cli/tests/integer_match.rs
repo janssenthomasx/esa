@@ -971,3 +971,52 @@ fn nested_closed_list_operands_use_the_existing_typed_literal_paths() {
         assert!(body.contains(fragment), "{body}");
     }
 }
+
+
+#[test]
+fn strict_boolean_commits_both_operands_in_source_order_before_branching() {
+    for case in ["q_strict_boolean_inline", "q_strict_boolean_prelude"] {
+        let sla = emit_fixture("strict-boolean", case);
+        let body = main_body(&sla);
+        let position = |n| {
+            let call = format!("observe({n})");
+            assert_eq!(body.matches(&call).count(), 1, "{case}: {body}");
+            body.find(&call).unwrap()
+        };
+        let and_branch = body.find(" && ").unwrap();
+        let or_branch = body.find(" || ").unwrap();
+        assert!(position(1) < position(2) && position(2) < and_branch,
+                "{case}: {body}");
+        assert!(position(3) < position(4) && position(4) < or_branch,
+                "{case}: {body}");
+        assert_eq!(body.matches(": bool =").count(), 4, "{case}: {body}");
+    }
+}
+
+#[test]
+fn strict_boolean_rejects_non_boolean_results_before_emitting_target() {
+    for case in [
+        "q_strict_boolean_integer", "q_strict_boolean_atom",
+        "q_strict_boolean_unknown", "q_strict_boolean_list",
+    ] {
+        let input = fixture_path("strict-boolean-boundaries", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        assert!(stderr.contains("strict Boolean operator requires proven Boolean operands"), "{case}: {stderr}");
+        assert!(!out.exists(), "{case}: produced target for an unsupported operand");
+    }
+}
+
+
+#[test]
+fn strict_boolean_value_lowering_does_not_emit_statements_into_guards() {
+    let sla = emit_fixture("strict-boolean", "q_strict_boolean_guard_control");
+    let (_, choose) = sla.split_once("fn choose(").unwrap();
+    let body = choose.split_once("\n}").unwrap().0;
+    assert!(body.contains("&&") && body.contains("== true"), "{body}");
+    assert!(!body.contains(": bool ="), "{body}");
+}

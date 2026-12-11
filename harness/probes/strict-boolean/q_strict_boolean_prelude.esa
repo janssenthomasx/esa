@@ -1,0 +1,14 @@
+-module(q_strict_boolean_prelude).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+main() ->
+    case (observe(1) =:= 1) and (begin A = observe(2), A =:= 2 end) of
+        true -> io:format("and=true~n", []);
+        _ -> io:format("unexpected and~n", [])
+    end,
+    case (observe(3) =:= 0) or (begin B = observe(4), B =:= 4 end) of
+        true -> io:format("or=true~n", []);
+        _ -> io:format("unexpected or~n", [])
+    end.

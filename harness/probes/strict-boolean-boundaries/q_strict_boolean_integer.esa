@@ -1,0 +1,5 @@
+-module(q_strict_boolean_integer).
+-export([main/0]).
+main() ->
+    V = true and 7,
+    io:format("~p~n", [V]).

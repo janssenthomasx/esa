@@ -1,0 +1,5 @@
+-module(q_strict_boolean_list).
+-export([main/0]).
+main() ->
+    V = [1] and true,
+    io:format("~p~n", [V]).
