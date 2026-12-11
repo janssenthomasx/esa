@@ -1,0 +1,5 @@
+-module(q_unary_plus_boolean).
+-export([main/0]).
+main() ->
+    X = +true,
+    io:format("unexpected ~p~n", [X]).

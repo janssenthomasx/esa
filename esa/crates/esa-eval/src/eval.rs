@@ -171,6 +171,10 @@ impl Evaluator {
             Node::UnOp { op, e } => {
                 let v = self.ev(e, env)?;
                 match op.as_str() {
+                    "+" => match ev_num(&v)? {
+                        Value::Int(n) => Ok(Value::Int(n)),
+                        _ => refusal("4012", "nonliteral float unary plus is outside the proven subset".to_string()),
+                    },
                     "-" => {
                         let n = ev_num(&v)?;
                         Ok(match n {

@@ -1,0 +1,18 @@
+-module(q_unary_plus_effect).
+-export([main/0]).
+observe_int(N) ->
+    io:format("int(~p)~n", [N]),
+    N.
+main() ->
+    X = +observe_int(5),
+    io:format("x=~p y=~p z=~p~n", [X, +observe_int(-8), +(-0.0)]),
+    A = (X =:= 0) andalso (+observe_int(1) =:= 1),
+    B = (X =:= 5) andalso (+observe_int(2) =:= 2),
+    case A of
+        true -> io:format("unexpected A~n", []);
+        _ -> io:format("A=false~n", [])
+    end,
+    case B of
+        true -> io:format("B=true~n", []);
+        _ -> io:format("unexpected B~n", [])
+    end.

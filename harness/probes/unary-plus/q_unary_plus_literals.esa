@@ -1,0 +1,15 @@
+-module(q_unary_plus_literals).
+-export([main/0]).
+main() ->
+    I = +5,
+    Fold = 1 + +2 * 3,
+    Z = +(-0.0),
+    io:format("integer=~p expression=~p zero=~p~n", [I, Fold, Z]),
+    case +(-0.0) =:= -0.0 andalso +0.0 =/= -0.0 of
+        true -> io:format("signs preserved~n", []);
+        _ -> io:format("unexpected signs~n", [])
+    end,
+    case 0 =:= +0.0 of
+        true -> io:format("unexpected kind~n", []);
+        _ -> io:format("float kind preserved~n", [])
+    end.

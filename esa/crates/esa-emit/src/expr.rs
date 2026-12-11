@@ -318,6 +318,7 @@ impl Translator {
             Node::UnOp { op, e } => {
                 let v = self.lower_expr(e, env, w, atoms, None)?;
                 match op.as_str() {
+                    "+" => self.checked_unary_plus(e, v),
                     "-" => {
                         let static_neg = match &v.statik {
                             Some(Value::Int(n)) => Some(Value::Int(-n)),

@@ -61,6 +61,17 @@ impl Parser {
     }
 
     pub fn parse_unary(&mut self) -> Result<Node, Refusal> {
+        if self.at_op("+") {
+            self.next();
+            let operand = self.parse_unary()?;
+            return Ok(match operand {
+                // Numeric literals need no validation or target operation.
+                // Retain the original float, including its zero sign.
+                Node::Int(_) => operand,
+                Node::Float(f) if f.is_finite() => operand,
+                _ => Node::UnOp { op: "+".to_string(), e: Box::new(operand) },
+            });
+        }
         if self.at_op("-") {
             self.next();
             let e = self.parse_unary()?;

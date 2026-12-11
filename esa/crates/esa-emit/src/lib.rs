@@ -76,6 +76,7 @@ pub mod stmt;
 pub mod stmt_tri;
 pub mod structfn;
 pub mod testassert;
+mod unary_plus;
 pub mod union;
 pub mod writer;
 

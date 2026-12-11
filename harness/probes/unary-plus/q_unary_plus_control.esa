@@ -1,0 +1,5 @@
+-module(q_unary_plus_control).
+-export([main/0]).
+unchanged(N) -> (N + 2) * 3.
+main() ->
+    io:format("negative=~p binary=~p~n", [-2, unchanged(-1)]).

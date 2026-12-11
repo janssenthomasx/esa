@@ -79,6 +79,10 @@ impl Translator {
         if !matches!(info.kind.as_str(), "main" | "scalar") {
             return None;
         }
+        // Both callers have already lowered and validated the operands.
+        // A checked nonliteral unary plus preserves the integer.
+        let left_node = crate::unary_plus::strip_checked_plus(left_node);
+        let right_node = crate::unary_plus::strip_checked_plus(right_node);
         let left_kind = settled_number_kind(left_node, left)?;
         let right_kind = settled_number_kind(right_node, right)?;
         // OTP exact comparison distinguishes the two float zeros even

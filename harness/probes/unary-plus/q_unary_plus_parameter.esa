@@ -1,0 +1,6 @@
+-module(q_unary_plus_parameter).
+-export([main/0]).
+keep_integer(N) -> + +N.
+literal_float() -> +(-0.0).
+main() ->
+    io:format("integer=~p float=~p~n", [keep_integer(-7), literal_float()]).

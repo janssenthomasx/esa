@@ -1,0 +1,5 @@
+-module(q_unary_plus_atom).
+-export([main/0]).
+main() ->
+    X = +ready,
+    io:format("unexpected ~p~n", [X]).

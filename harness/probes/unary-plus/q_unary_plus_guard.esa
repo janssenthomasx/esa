@@ -1,0 +1,6 @@
+-module(q_unary_plus_guard).
+-export([main/0]).
+classify(N) when +N > 0 -> 30;
+classify(_) -> 40.
+main() ->
+    io:format("positive=~p negative=~p~n", [classify(3), classify(-3)]).

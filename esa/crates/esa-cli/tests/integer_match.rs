@@ -830,3 +830,49 @@ fn stored_zero_comparison_never_introduces_a_shadowed_math_import() {
         assert!(!sla.contains("sa_std/core/num/math.sai") && !sla.contains(", -1.0)"), "{sla}");
     }
 }
+
+
+#[test]
+fn unary_plus_preserves_native_numeric_literals_and_monomorphic_parameter_slots() {
+    let sla = emit_fixture("unary-plus", "q_unary_plus_parameter");
+    assert!(sla.contains("fn keep_integer(n: i64) -> i64 {\n    return n;"), "{sla}");
+    assert!(sla.contains("fn literal_float() -> f64 {\n    return -0.0;"), "{sla}");
+    let sla = emit_fixture("unary-plus", "q_unary_plus_literals");
+    let body = main_body(&sla);
+    assert!(body.contains("if ((-0.0 == -0.0) && true)") && body.contains("if false {"), "{body}");
+}
+
+#[test]
+fn checked_plus_retains_exact_comparison_and_single_evaluation() {
+    let sla = emit_fixture("unary-plus", "q_unary_plus_exact_integer");
+    let body = main_body(&sla);
+    for call in ["integer_value(0)", "float_value(0.0)"] {
+        assert_eq!(body.matches(call).count(), 1, "{body}");
+    }
+    assert!(body.contains("if false {") && body.contains("if true {"), "{body}");
+    let sla = emit_fixture("unary-plus", "q_unary_plus_effect");
+    let body = main_body(&sla);
+    for call in ["observe_int(5)", "observe_int(-8)", "observe_int(1)", "observe_int(2)"] {
+        assert_eq!(body.matches(call).count(), 1, "{body}");
+    }
+}
+
+#[test]
+fn unary_plus_refuses_nonnumeric_unproven_and_nonliteral_float_operands() {
+    for case in ["q_unary_plus_atom", "q_unary_plus_boolean", "q_unary_plus_unproved", "q_unary_plus_exact"] {
+        let input = fixture_path("unary-plus-boundaries", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        let diagnostic = if case == "q_unary_plus_exact" {
+            "nonliteral float unary plus is outside the proven subset"
+        } else {
+            "nonliteral unary plus requires a proven integer operand"
+        };
+        assert!(stderr.contains(diagnostic), "{case}: {stderr}");
+        assert!(!out.exists(), "{case}: emitted SLA for unsupported unary plus");
+    }
+}

@@ -1,0 +1,5 @@
+-module(q_unary_plus_unproved).
+-export([main/0]).
+main() ->
+    X = +(2 * 3),
+    io:format("computed ~p~n", [X]).

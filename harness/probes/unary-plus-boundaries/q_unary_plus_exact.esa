@@ -1,0 +1,20 @@
+-module(q_unary_plus_exact).
+-export([main/0]).
+integer_value(N) ->
+    io:format("integer(~p)~n", [N]),
+    N.
+float_value(N) ->
+    io:format("float(~p)~n", [N]),
+    N.
+main() ->
+    I = integer_value(0),
+    P = float_value(0.0),
+    N = float_value(-0.0),
+    case (+I =:= P) orelse (+N =:= P) of
+        true -> io:format("unexpected exact~n", []);
+        _ -> io:format("distinct~n", [])
+    end,
+    case 1 of
+        _ when +N =/= +P -> io:format("guard different~n", []);
+        _ -> io:format("unexpected guard~n", [])
+    end.
