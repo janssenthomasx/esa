@@ -1,0 +1,13 @@
+-module(q_bool_match_rhs_order).
+-export([main/0]).
+observe(N) ->
+    io:format("rhs=~p~n", [N]),
+    N.
+checked(N) ->
+    true = (observe(N) > 0),
+    io:format("checked~n", []),
+    N.
+main() ->
+    checked(1),
+    checked(0),
+    io:format("continued~n", []).

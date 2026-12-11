@@ -299,6 +299,7 @@ impl Translator {
                     }
                 }
                 let checked_match = matches!(&**pat, Node::Int(_))
+                    || (self.checks_atom_literal_matches() && matches!(&**pat, Node::Atom(_)))
                     || matches!(&**pat, Node::Var(name) if env.contains_key(name));
                 let atoms = info.atom_codes.clone();
                 let v = if matches!(&**expr, Node::Case { .. }) {

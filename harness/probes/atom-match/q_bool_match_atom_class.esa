@@ -1,0 +1,5 @@
+-module(q_bool_match_atom_class).
+-export([main/0]).
+main() ->
+    true = pending,
+    io:format("continued~n", []).

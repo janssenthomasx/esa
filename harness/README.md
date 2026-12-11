@@ -280,3 +280,27 @@ input, the original value-dependent int/float case, a guard-dispatched
 atom/int result, and flat heterogeneous exact-list comparison. These
 are deliberate limits, not expected native-runtime successes. The
 specialization adds no boxed or dynamic list layout.
+
+### Atom/Boolean literal expression matches
+
+Collect raw results with `--corpus harness/probes/atom-match`, then run:
+
+```bash
+python3 harness/tests/check_integer_match.py --suite atom-match /path/to/census-artifacts
+```
+
+The two positive programs must be byte-exact. The other six must stop at
+the failed match, preserving effects before it and emitting none after it.
+The strict census still distinguishes BEAM badmatch from native panic;
+no failure is waived. The checks cover known atom identities, the
+typed Boolean carrier, numeric versus atom classes, and one-time RHS
+evaluation in a statement or return. They are ordinary scalar expression
+matches, not compound patterns, clause dispatch, or actor matching.
+
+The two legal programs in `harness/probes/atom-match-boundaries` now
+explicitly refuse at ESA emission: neither a general runtime atom code
+nor a Boolean term returned in that atom-coded layout may be compared
+using the current literal's numbering. The typed runtime probes instead
+use a Boolean comparison (with an effectful numeric operand). The
+boundary programs are not expected native successes and have no native
+output.

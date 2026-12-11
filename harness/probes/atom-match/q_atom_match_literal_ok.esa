@@ -1,0 +1,9 @@
+-module(q_atom_match_literal_ok).
+-export([main/0]).
+main() ->
+    ready = ready,
+    true = true,
+    false = false,
+    A = open,
+    open = A,
+    io:format("kept~n", []).

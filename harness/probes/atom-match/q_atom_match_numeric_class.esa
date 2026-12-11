@@ -1,0 +1,8 @@
+-module(q_atom_match_numeric_class).
+-export([main/0]).
+observe() ->
+    io:format("rhs~n", []),
+    1.
+main() ->
+    ready = observe(),
+    io:format("continued~n", []).

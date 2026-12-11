@@ -1,0 +1,5 @@
+-module(q_atom_match_literal_fail).
+-export([main/0]).
+main() ->
+    ready = pending,
+    io:format("continued ~p~n", [5]).

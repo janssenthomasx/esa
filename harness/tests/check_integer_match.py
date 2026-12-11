@@ -37,7 +37,28 @@ FORMAT_MATCH = {
     "q_format_static_chars": b'char 65\nchar 66\nchar 67\ntext\nAB | "C" | done\n',
 }
 FORMAT_BADMATCH = {"q_format_failed_arg": b"eval(1)\n"}
+ATOM_MATCH = {
+    "q_atom_match_literal_ok": b"kept\n",
+    "q_bool_match_return": b"rhs=4\nmatch=true\n",
+}
+ATOM_BADMATCH = {
+    "q_atom_match_bool_class": b"",
+    "q_atom_match_literal_fail": b"",
+    "q_atom_match_numeric_class": b"rhs\n",
+    "q_bool_match_atom_class": b"",
+    "q_bool_match_literal_fail": b"",
+    "q_bool_match_rhs_order": b"rhs=1\nchecked\nrhs=0\n",
+}
+ATOM_BADMATCH_TERM = {
+    "q_atom_match_bool_class": b"false",
+    "q_atom_match_literal_fail": b"pending",
+    "q_atom_match_numeric_class": b"1",
+    "q_bool_match_atom_class": b"pending",
+    "q_bool_match_literal_fail": b"false",
+    "q_bool_match_rhs_order": b"false",
+}
 SUITES = {
+    "atom-match": (ATOM_MATCH, ATOM_BADMATCH),
     "format-order": (FORMAT_MATCH, FORMAT_BADMATCH),
     "integer-match": (MATCH, BADMATCH),
     "repeated-match": (REPEATED_MATCH, REPEATED_BADMATCH),
@@ -89,6 +110,9 @@ def main():
         else:
             require(b"badmatch" in beam_stdout + beam_stderr, f"{name}: BEAM did not raise badmatch")
             require(b"PANIC" in exe_stdout + exe_stderr, f"{name}: target did not panic")
+            if name in ATOM_BADMATCH_TERM:
+                expected = b"{badmatch," + ATOM_BADMATCH_TERM[name] + b"}"
+                require(expected in beam_stdout + beam_stderr, f"{name}: wrong BEAM badmatch term")
             require(exe_stdout == bad[name] and beam_stdout.startswith(bad[name])
                     and b"continued" not in beam_stdout and b"outer:" not in beam_stdout,
                     f"{name}: wrong effects before or after badmatch")

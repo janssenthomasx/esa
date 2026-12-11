@@ -1,0 +1,5 @@
+-module(q_atom_match_bool_class).
+-export([main/0]).
+main() ->
+    ready = false,
+    io:format("continued~n", []).

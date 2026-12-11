@@ -1,0 +1,10 @@
+-module(q_bool_match_return).
+-export([main/0]).
+observe(N) ->
+    io:format("rhs=~p~n", [N]),
+    N.
+checked(N) ->
+    true = (observe(N) > 0).
+main() ->
+    B = checked(4),
+    io:format("match=~p~n", [B]).

@@ -405,3 +405,67 @@ fn unproven_map_shapes_and_flat_heterogeneous_equality_are_still_refused() {
         assert!(!out.exists(), "{case}: emitted a partial map lowering");
     }
 }
+
+#[test]
+fn ordinary_exact_atom_and_boolean_matches_keep_the_success_path() {
+    let sla = emit_fixture("atom-match", "q_atom_match_literal_ok");
+    assert!(main_body(&sla).contains("println(\"kept\");"));
+    assert!(!main_body(&sla).contains("badmatch"));
+}
+
+#[test]
+fn mismatched_literal_atoms_and_booleans_stop_before_later_effects() {
+    for case in [
+        "q_atom_match_literal_fail", "q_bool_match_literal_fail",
+        "q_atom_match_bool_class", "q_bool_match_atom_class",
+    ] {
+        let sla = emit_fixture("atom-match", case);
+        let main = main_body(&sla);
+        assert!(main.find("// badmatch").unwrap() < main.find("continued").unwrap(), "{main}");
+        assert!(!sla.contains("@test"), "{case}: no positive replay after known failure");
+    }
+}
+
+#[test]
+fn dynamic_bool_rhs_is_run_once_before_check_and_return() {
+    for case in ["q_bool_match_rhs_order", "q_bool_match_return"] {
+        let sla = emit_fixture("atom-match", case);
+        let (_, checked) = sla.split_once("fn checked(").unwrap();
+        let body = checked.split_once("\n}").unwrap().0;
+        assert_eq!(body.matches("observe(").count(), 1, "{body}");
+        let effect = body.find("observe(").unwrap();
+        let check = body.find("!= true { panic(").unwrap();
+        assert!(effect < check && check < body.find("return ").unwrap(), "{body}");
+    }
+}
+
+#[test]
+fn a_wrong_numeric_rhs_class_does_not_discard_evaluation() {
+    let sla = emit_fixture("atom-match", "q_atom_match_numeric_class");
+    let main = main_body(&sla);
+    assert_eq!(main.matches("observe()").count(), 1, "{main}");
+    assert!(main.find("observe()").unwrap() < main.find("// badmatch").unwrap(), "{main}");
+}
+
+#[test]
+fn an_unproven_runtime_atom_encoding_does_not_bypass_the_match() {
+    for case in ["q_atom_match_dynamic_layout", "q_bool_match_encoded_rhs_boundary"] {
+        let input = fixture_path("atom-match-boundaries", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa"))
+            .arg(input)
+            .arg("-o")
+            .arg(&out)
+            .current_dir(&scratch.0)
+            .output()
+            .expect("run ESA");
+        assert_eq!(result.status.code(), Some(2), "{case}");
+        assert_eq!(
+            String::from_utf8_lossy(&result.stderr),
+            "[ERLSA-4012] atom literal match requires proven atom identity for RHS\n",
+            "{case}",
+        );
+        assert!(!out.exists(), "{case}: must not emit an unchecked runtime atom match");
+    }
+}

@@ -1,0 +1,8 @@
+-module(q_atom_match_dynamic_layout).
+-export([main/0]).
+choose() ->
+    io:format("rhs~n", []),
+    ready.
+main() ->
+    ready = choose(),
+    io:format("kept~n", []).

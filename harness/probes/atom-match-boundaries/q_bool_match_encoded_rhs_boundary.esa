@@ -1,0 +1,13 @@
+-module(q_bool_match_encoded_rhs_boundary).
+-export([main/0]).
+observe(N) ->
+    io:format("rhs=~p~n", [N]),
+    N > 0.
+checked(N) ->
+    true = observe(N),
+    io:format("checked~n", []),
+    N.
+main() ->
+    checked(1),
+    checked(0),
+    io:format("continued~n", []).

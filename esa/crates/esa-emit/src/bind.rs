@@ -11,6 +11,7 @@ impl Translator {
     /// RHS, performing the check, and returning that same value are
     /// separate steps. Do not trust the trace's `statik` as proof.
     ///
+    /// Known ordinary atom/Boolean literals also require exact matching.
     /// An already-bound scalar variable is an equality pattern, not a
     /// new binding. Compound and clause-head patterns still use their
     /// existing paths.
@@ -27,6 +28,11 @@ impl Translator {
                 if let Some(bound) = env.get(name) {
                     return self.check_repeated_scalar(bound, val, w);
                 }
+            }
+        }
+        if self.checks_atom_literal_matches() {
+            if let Node::Atom(want) = pat {
+                return self.check_atom_literal_match(want, val, w, atoms);
             }
         }
         let Node::Int(want) = pat else {
@@ -71,6 +77,63 @@ impl Translator {
                     "integer literal match RHS is not a supported scalar".to_string(),
                 ));
             }
+        }
+        Ok(val)
+    }
+
+    pub(crate) fn checks_atom_literal_matches(&self) -> bool {
+        !self.mb_uses && self.spawn_pids.is_empty() && self.spawn_map.is_empty()
+    }
+
+    /// Use source identity for a proven atom literal, never an arbitrary
+    /// runtime atom number. Known Boolean carriers are ordinary Erlang
+    /// atoms too, but have their own explicit SLA type.
+    fn check_atom_literal_match(
+        &mut self,
+        want: &str,
+        mut val: Val,
+        w: &mut Writer,
+        atoms: Option<&[(String, i64)]>,
+    ) -> Result<Val, Refusal> {
+        let unsupported = || Refusal::new(
+            "4012", "atom literal match RHS is not a supported scalar".to_string(),
+        );
+        let Code::Str(code) = &val.code else { return Err(unsupported()); };
+        let known = match val.ty {
+            Ty::Bool if matches!(code.as_str(), "true" | "false") => Some(code == want),
+            Ty::Atom => {
+                let unknown_encoding = || Refusal::new(
+                    "4012", "atom literal match requires proven atom identity for RHS".to_string(),
+                );
+                let Some(Value::Atom(name)) = &val.statik else { return Err(unknown_encoding()); };
+                let literal_code = code.parse::<i64>().map_err(|_| unknown_encoding())?;
+                let scope_code = atoms.and_then(|table|
+                    table.iter().find_map(|(atom, n)| (atom == name).then_some(*n)));
+                let known_code = scope_code.or_else(||
+                    self.global_atoms.iter().find_map(|(atom, n)| (atom == name).then_some(*n)));
+                if known_code != Some(literal_code) {
+                    return Err(unknown_encoding());
+                }
+                Some(name == want)
+            }
+            Ty::Bool | Ty::I64 | Ty::F64 => None,
+            _ => return Err(unsupported()),
+        };
+        if let Some(equal) = known {
+            if !equal {
+                w.w(&format!("panic({}); // badmatch", self.panic()));
+            }
+        } else {
+            // Calls and other RHS expressions must finish even when
+            // the source term's type already makes the match fail.
+            let once = self.tmp();
+            w.w(&format!("let {} = {};", once, code));
+            if val.ty == Ty::Bool && matches!(want, "true" | "false") {
+                w.w(&format!("if {} != {} {{ panic({}); }}; // badmatch", once, want, self.panic()));
+            } else {
+                w.w(&format!("panic({}); // badmatch", self.panic()));
+            }
+            val.code = Code::Str(once);
         }
         Ok(val)
     }
