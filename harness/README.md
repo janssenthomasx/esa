@@ -228,3 +228,16 @@ and `~s` spellings are unchanged; empty, nonprintable and scalar operands
 retain their existing paths. The new lowering needs an ordinary fixed
 `i64` list pair with consistent known length and sufficient capacity. It does not add a general
 Erlang write printer for nested terms or dynamically sized charlists.
+
+### Write format inside literal tuples
+
+Run the portable raw gate with `--corpus harness/probes/format-write-tuple`.
+All four cases must match the BEAM oracle byte for byte with successful
+exits. Inline tuple literals pass their print style on to fields, including
+inside another inline tuple; known printable ASCII charlists therefore
+use numeric list spelling under `~w`. Controls cover `~p` and `~s`,
+literal braces and the empty tuple, ordinary scalar fields, and the
+one-time source order of effectful fields. This uses the existing checked
+charlist paths without reading any tuple layout. Returning or binding a
+tuple as a single term, nested lists, and dynamic charlist values do not
+gain new formatting support.

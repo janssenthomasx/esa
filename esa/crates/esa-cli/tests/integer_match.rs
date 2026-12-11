@@ -282,3 +282,25 @@ fn literal_and_bound_charlists_have_known_write_shape_in_local_functions() {
     let body = render.split_once("\n}").unwrap().0;
     assert!(body.contains("println(\"inner [{},{}] [{}]\""), "{body}");
 }
+
+#[test]
+fn write_format_keeps_numeric_charlists_inside_literal_tuples() {
+    let sla = emit_fixture("format-write-tuple", "q_fmt_write_tuple_literals");
+    let main = main_body(&sla);
+    assert!(main.contains("println(\"p={tag,\\\"ab\\\",\\\"CD\\\"}\");"), "{main}");
+    assert!(main.contains("println(\"w={tag,[{},{}],[{},{}]}\""), "{main}");
+    assert!(main.contains("println(\"s=ab\");"), "{main}");
+}
+
+#[test]
+fn write_format_keeps_effect_order_inside_literal_tuples() {
+    let sla = emit_fixture("format-write-tuple", "q_fmt_write_tuple_effects");
+    let main = main_body(&sla);
+    let mut previous = 0;
+    for marker in ["word()", "mark(67)", "mark(68)", "mark(3)", "println(\"outer:"] {
+        assert_eq!(main.matches(marker).count(), 1, "{main}");
+        let position = main.find(marker).unwrap();
+        assert!(previous <= position, "{main}");
+        previous = position;
+    }
+}

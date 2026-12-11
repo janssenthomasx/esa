@@ -7,6 +7,7 @@ use esa_ast::value::Env;
 use esa_ast::{Code, FnKey, Node, Refusal, Ty, Val, Value};
 use esa_ast::ty::{ sla_type };
 
+#[derive(Clone, Copy)]
 enum PrintStyle {
     Pretty,
     Write,
@@ -378,8 +379,9 @@ impl Translator {
             let mut eenv2 = eenv.clone();
             static_v = self.ev.ev(node, &mut eenv2).ok();
         }
-        // Write format only differs here for a known ordinary top-level
-        // printable charlist. Compound and actor formatting is unchanged.
+        // Write format only differs here for a known printable charlist,
+        // including one reached through literal tuple fields. Other
+        // compound layouts and actor formatting are unchanged.
         if matches!(style, PrintStyle::Write) && self.eager_value_calls {
             if let Some(n) = Self::known_write_charlist_len(node, env, static_v.as_ref()) {
                 return self.render_write_charlist(node, env, w, info, n);
@@ -448,9 +450,11 @@ impl Translator {
         if let Node::Tuple(items) = node {
             let mut parts: Vec<String> = Vec::new();
             let mut codes: Vec<String> = Vec::new();
+            // Literal tuples are rendered directly from their source
+            // fields, without a tuple layout. Keep the caller's style
+            // when a field reaches the checked charlist renderer.
             for item in items {
-                let (f, c) =
-                    self.render_print_arg(item, env, w, info, eval_env, PrintStyle::Pretty)?;
+                let (f, c) = self.render_print_arg(item, env, w, info, eval_env, style)?;
                 parts.push(f);
                 codes.extend(c);
             }
