@@ -343,7 +343,7 @@ mod tests {
         assert!(!ev_exact(&list, &map));
 
         let mut ev = Evaluator::new(Module {
-            name: None, exports: vec![], funcs: vec![], records: vec![],
+            name: None, exports: vec![], has_opaque_attributes: false, funcs: vec![], records: vec![],
         });
         let mut env = Env::from([("L".to_owned(), list.clone()), ("M".to_owned(), map),
                                  ("E".to_owned(), empty)]);

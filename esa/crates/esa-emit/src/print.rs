@@ -19,6 +19,7 @@ impl Translator {
         self.collect_input_atoms();
         self.collect_spawns();
         self.collect_mb()?;
+        self.private_select_symbol = self.allocate_private_select_symbol();
         // G7 item B: the trace cannot see through a receive-as-value
         // (the evaluator refuses actor constructs), so a scalar
         // mb-client whose traced return type is Unknown gets i64 — a

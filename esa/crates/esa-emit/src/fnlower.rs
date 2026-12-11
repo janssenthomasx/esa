@@ -230,7 +230,7 @@ impl Translator {
             .map(|(n, t)| format!("{}: {}", n, t))
             .collect::<Vec<_>>()
             .join(", ");
-        out.open(&format!("fn {}({}) -> {}", key.0, sig, ret));
+        out.open(&format!("fn {}({}) -> {}", self.sla_function_symbol(info), sig, ret));
         for (ci, cl) in clauses.iter().enumerate() {
             let (mut env, dual, tails) = self.scalar_clause_env(key, info, cl, &names)?;
             let conds = self.scalar_clause_conds(key, info, cl, &mut env, &dual, &names)?;

@@ -1,0 +1,5 @@
+-module(q_public_select_export_all).
+-compile(export_all).
+-export([main/0]).
+select() -> 28.
+main() -> io:format("implicitly exported=~p~n", [select()]).

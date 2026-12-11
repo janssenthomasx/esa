@@ -1,0 +1,17 @@
+-module(q_private_select_collision).
+-export([main/0, retained/1]).
+select() ->
+    io:format("private body~n", []),
+    9.
+select_() ->
+    io:format("neighbor body~n", []),
+    4.
+'__erlsa_private_select_0'() ->
+    io:format("user symbol body~n", []),
+    2.
+retained(__ERLSA_PRIVATE_SELECT_1) ->
+    Chosen = select(),
+    Chosen + __ERLSA_PRIVATE_SELECT_1.
+main() ->
+    io:format("selected=~p neighbor=~p user=~p~n",
+              [retained(5), select_(), '__erlsa_private_select_0'()]).

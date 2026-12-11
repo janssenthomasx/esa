@@ -1,0 +1,8 @@
+-module(q_private_select).
+-export([main/0]).
+select() ->
+    io:format("select body~n", []),
+    19.
+main() ->
+    Chosen = select(),
+    io:format("picked=~p~n", [Chosen]).

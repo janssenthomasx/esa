@@ -756,3 +756,43 @@ fn zero_sign_fix_preserves_loose_equality_and_deferred_effects() {
         previous = call;
     }
 }
+
+
+#[test]
+fn private_select_uses_one_target_symbol_for_declaration_and_call() {
+    let sla = emit_fixture("private-function-name", "q_private_select");
+    assert!(sla.contains("fn __erlsa_private_select_0() -> i64"), "{sla}");
+    assert!(!sla.contains("fn select("), "{sla}");
+    assert!(sla.contains("fn main("), "{sla}");
+    let body = main_body(&sla);
+    assert_eq!(body.matches("__erlsa_private_select_0()").count(), 1, "{body}");
+}
+
+#[test]
+fn private_select_leaves_source_functions_and_parameters_unshadowed() {
+    let sla = emit_fixture("private-function-name", "q_private_select_collision");
+    for decl in [
+        "fn __erlsa_private_select_2() -> i64",
+        "fn __erlsa_private_select_0() -> i64",
+        "fn select_() -> i64",
+        "fn retained(__erlsa_private_select_1: i64) -> i64",
+    ] {
+        assert!(sla.contains(decl), "{sla}");
+    }
+    let (_, retained) = sla.split_once("fn retained(").unwrap();
+    let retained = retained.split_once("\n}").unwrap().0;
+    assert!(retained.contains("__erlsa_private_select_2()"), "{retained}");
+    let body = main_body(&sla);
+    assert!(body.contains("retained(5)") && body.contains("select_()")
+            && body.contains("__erlsa_private_select_0()"), "{body}");
+}
+
+#[test]
+fn explicit_or_possible_indirect_exports_are_not_renamed() {
+    for case in ["q_public_select_explicit", "q_public_select_export_all"] {
+        let sla = emit_fixture("private-function-name-boundaries", case);
+        assert!(sla.contains("fn select() -> i64"), "{case}: {sla}");
+        assert!(main_body(&sla).contains("select()"), "{case}: {sla}");
+        assert!(!sla.contains("__erlsa_private_select_"), "{case}: {sla}");
+    }
+}

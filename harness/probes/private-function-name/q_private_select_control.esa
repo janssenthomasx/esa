@@ -1,0 +1,10 @@
+-module(q_private_select_control).
+-export([main/0, retained/1]).
+select_() ->
+    io:format("ordinary body~n", []),
+    11.
+retained(N) ->
+    Chosen = select_(),
+    Chosen + N.
+main() ->
+    io:format("selected=~p~n", [retained(2)]).

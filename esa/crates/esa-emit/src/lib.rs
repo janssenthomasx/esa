@@ -65,6 +65,7 @@ pub mod outlayout;
 pub mod outlayout_shapes;
 pub mod print;
 pub mod print_render;
+mod private_symbols;
 pub mod records;
 pub mod retderive;
 pub mod scalarpat;
@@ -135,6 +136,8 @@ pub struct Translator {
     /// Sequencing context for ordinary calls that would otherwise
     /// remain as inline SLA expressions.
     pub(crate) eager_value_calls: bool,
+    /// The private target symbol for a proven ordinary select/0, if needed.
+    private_select_symbol: Option<String>,
     /// G44 (A): guard string-comparison helpers synthesized while
     /// lowering (one per var-vs-var guard site): the .sla text of
     /// each `__erlsa_guard_str_ord_N` helper fn, emitted into the
@@ -225,6 +228,7 @@ impl Translator {
             guard_unsafe: 0,
             needs_float_match_math: false,
             eager_value_calls: false,
+            private_select_symbol: None,
             guard_str_helpers: Vec::new(),
             guard_str_helper_n: 0,
             mb_servers: std::collections::HashSet::new(),

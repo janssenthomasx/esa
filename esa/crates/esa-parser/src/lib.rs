@@ -124,7 +124,13 @@ impl Parser {
 
     // ---- module ----
     pub fn parse_module(&mut self) -> Result<Module, Refusal> {
-        let mut module = Module { name: None, exports: Vec::new(), funcs: Vec::new(), records: Vec::new() };
+        let mut module = Module {
+            name: None,
+            exports: Vec::new(),
+            has_opaque_attributes: false,
+            funcs: Vec::new(),
+            records: Vec::new(),
+        };
         while !self.at_eof() {
             if self.at_op("-") {
                 self.next();
@@ -171,7 +177,10 @@ impl Parser {
                     self.records.push(def.clone());
                     module.records.push(def);
                 } else {
-                    // other attributes: skip to '.'
+                    // Other attributes may change which functions are
+                    // public (e.g. -compile(export_all) or an include).
+                    // Keep skipping them, but do not infer privacy.
+                    module.has_opaque_attributes = true;
                     let mut depth = 0i64;
                     loop {
                         let tk = self.next();

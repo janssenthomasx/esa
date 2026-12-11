@@ -152,6 +152,8 @@ pub struct FnClause {
 pub struct Module {
     pub name: Option<String>,
     pub exports: Vec<(String, i64)>,
+    /// An uninspected source attribute could export additional functions.
+    pub has_opaque_attributes: bool,
     /// Functions in source order.
     pub funcs: Vec<(FnKey, Vec<FnClause>)>,
     /// G14 (C3): record definitions from `-record(...)`, in

@@ -334,6 +334,9 @@ impl Translator {
         };
         let static_v = self.ev.ev(&call_node, &mut Env::new()).ok();
         let ret = info.ret_type.clone();
+        // Keep the source key for inference and constant evaluation. Only
+        // the emitted call shares the declaration's private target name.
+        let name = self.sla_function_symbol(info).to_owned();
         // G7 item B: a call to an mb-client passes the caller's
         // mailbox as an extra trailing argument (mb_caller_var is
         // "mb_main" in main/0, "mb_caller" in an mb-client body).
