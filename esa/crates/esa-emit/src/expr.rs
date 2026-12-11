@@ -12,23 +12,21 @@ use std::collections::HashMap;
 pub type VEnv = HashMap<String, Val>;
 
 /// Python str() of an evaluator value (used for cons tails).
-pub(crate) fn py_str_value(v: &Value) -> String {
-    match v {
+pub(crate) fn py_str_value(v: &Value) -> Result<String, Refusal> {
+    Ok(match v {
         Value::Int(n) => n.to_string(),
         Value::Float(f) => py_repr_f64(*f),
         Value::Atom(a) => format!("('atom', '{}')", a),
         Value::Tuple(items) => {
-            let inner: Vec<String> = items.iter().map(py_str_value).collect();
+            let inner = items.iter().map(py_str_value).collect::<Result<Vec<_>, _>>()?;
             format!("('tuple', [{}])", inner.join(", "))
         }
         Value::List(items) => {
-            let inner: Vec<String> = items.iter().map(py_str_value).collect();
+            let inner = items.iter().map(py_str_value).collect::<Result<Vec<_>, _>>()?;
             format!("[{}]", inner.join(", "))
         }
         Value::Bytes(bs) => {
-            // G31: no Bytes literal exists in SLA (an int array does
-            // not coerce to Bytes); render as a bytes_push chain over
-            // bytes_new(), verified by /home/ctyun/g31-probe/pushchain.sla.
+            // No Bytes literal exists in SLA. Render a bytes_push chain.
             let mut s = "bytes_new()".to_string();
             for b in bs {
                 s = format!("bytes_push(&{}, {})", s, b);
@@ -36,7 +34,10 @@ pub(crate) fn py_str_value(v: &Value) -> String {
             s
         }
         Value::Fun(_, _, _) => "<fun>".to_string(),
-    }
+        Value::Map(_) => {
+            return Err(Refusal::new("4012", "map requires a MapOut layout".to_string()));
+        }
+    })
 }
 
 

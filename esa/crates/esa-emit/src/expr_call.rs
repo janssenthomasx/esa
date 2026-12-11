@@ -8,6 +8,21 @@ use crate::{ Translator, Writer };
 use esa_ast::{ Code, FnKey, Node, Refusal, Ty, Val, Value };
 use std::collections::HashMap;
 
+/// Literal terms (including the parser's desugared map literal) can
+/// be classified without materializing their layout. Other operands
+/// may have effects or fail, and must be lowered normally.
+fn is_literal_term(node: &Node) -> bool {
+    match node {
+        Node::Int(_) | Node::Float(_) | Node::Atom(_) | Node::Str(_) | Node::BinStr(_) => true,
+        Node::Tuple(items) | Node::List { items, tail: None } => {
+            items.iter().all(is_literal_term)
+        }
+        Node::Call { module, name, args } if module.as_deref() == Some("maps")
+            && name == "from_list" && args.len() == 1 => is_literal_term(&args[0]),
+        _ => false,
+    }
+}
+
 impl Translator {
     pub(crate) fn lower_call(
         &mut self,
@@ -166,13 +181,31 @@ impl Translator {
                     format!("{}/1 takes exactly one argument", name),
                 ));
             }
-            let r = self.guard_type_pred(name, &args[0], env, &HashMap::new())?;
-            let (code, statik) = if r == "true" {
-                ("true".to_string(), Some(Value::Atom("true".to_string())))
+            let arg = &args[0];
+            let r = if name == "is_map" && !matches!(arg, Node::Var(_)) && !is_literal_term(arg) {
+                let v = self.lower_expr(arg, env, w, atoms, None)?;
+                // A scalar call may still be represented as an inline
+                // expression. Evaluate it before folding the type check.
+                match &v.code {
+                    Code::Str(s) => { self.materialize(s, w); }
+                    Code::Pair(a, n) => { self.materialize(a, w); self.materialize(n, w); }
+                    Code::Slice(a, off, n) => {
+                        self.materialize(a, w); self.materialize(off, w); self.materialize(n, w);
+                    }
+                }
+                if matches!(v.ty, Ty::Union(..)) {
+                    self.union_type_pred(name, &v)?
+                } else if v.ty == Ty::Unknown {
+                    return Err(Refusal::new("4011", "is_map/1 on an unknown type".to_string()));
+                } else {
+                    self.is_map_out_ty(&v.ty).to_string()
+                }
             } else {
-                ("false".to_string(), Some(Value::Atom("false".to_string())))
+                self.guard_type_pred(name, arg, env, &HashMap::new())?
             };
-            return Ok(Val::new(Code::Str(code), Ty::Bool, statik));
+            let statik = matches!(r.as_str(), "true" | "false")
+                .then(|| Value::Atom(r.clone()));
+            return Ok(Val::new(Code::Str(r), Ty::Bool, statik));
         }
         if name == "self" {
             return Err(Refusal::new(

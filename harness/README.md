@@ -135,3 +135,14 @@ also checks the emitted paths without requiring BEAM or SA. This regression
 covers top-level integer literal patterns in ordinary matches, not
 repeated variables, compound patterns, or the representation of target
 exceptions as Erlang terms.
+
+### Map kind regression
+
+Run the portable raw gate with `--corpus harness/probes/map-kind`
+to exercise literal lists versus maps, an empty map across a function
+return, and an `is_map/1` test on a runtime MapOut/scalar union. The
+runtime case also checks that a call used as the operand is evaluated
+exactly once. All three cases must pass with identical output and no
+exceptions; no divergence allowance is needed. The existing MapOut
+array layout is unchanged. Unsupported list-of-pair transport and
+other unrepresentable shapes still require separate work.

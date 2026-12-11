@@ -280,7 +280,10 @@ impl Translator {
                 }
                 Ok(())
             }
-            Value::List(items) => {
+            Value::List(items) | Value::Map(items) => {
+                if matches!(sv, Value::Map(_)) && !self.is_map_out_ty(&v.ty) {
+                    return Err(Refusal::new("4012", "map assertion without MapOut layout".to_string()));
+                }
                 if let Ty::Struct(_) = v.ty {
                     *counter += 1;
                     w.w(&format!(

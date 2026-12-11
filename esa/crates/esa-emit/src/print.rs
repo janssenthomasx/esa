@@ -415,6 +415,12 @@ impl Translator {
         }
         let atoms = info.atom_codes.clone();
         let v = self.lower_expr(node, env, w, Some(&atoms), None)?;
+        // A type test may be a runtime tag check, not a static fact.
+        // In a direct is_map print, use that result instead of letting
+        // the evaluator choose a different boolean.
+        if matches!(node, Node::Call { module: None, name, .. } if name == "is_map") {
+            static_v = v.statik.clone();
+        }
         if static_v.is_none() {
             if matches!(v.ty, Ty::I64 | Ty::F64 | Ty::Bool) {
                 return Ok(("{}".to_string(), vec![v.code.as_str().to_string()]));
