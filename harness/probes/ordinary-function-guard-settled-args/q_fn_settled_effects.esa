@@ -1,0 +1,16 @@
+-module(q_fn_settled_effects).
+-export([main/0]).
+choose(N) when N =:= 2; N =:= 3 ->
+    io:format("choose(~p)~n", [N]),
+    N;
+choose(_) ->
+    io:format("fallback~n", []),
+    0.
+main() ->
+    io:format("before~n", []),
+    X = 2,
+    Y = X,
+    Chosen = choose(Y),
+    io:format("between~n", []),
+    Other = choose(0),
+    io:format("effects=~p,~p,~p~n", [Chosen,Other,Chosen]).

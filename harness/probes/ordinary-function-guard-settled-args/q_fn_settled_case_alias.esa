@@ -1,0 +1,9 @@
+-module(q_fn_settled_case_alias).
+-export([main/0]).
+choose(N) when N =:= 2; N =:= 3 -> 11;
+choose(_) -> 22.
+main() ->
+    X = 2,
+    N = 1,
+    R = case N of 1 -> choose(X); _ -> 0 end,
+    io:format("case-alias=~p~n", [R]).

@@ -1,0 +1,14 @@
+-module(q_fn_settled_scopes).
+-export([main/0]).
+choose(N) when N =:= 2; N =:= 4 -> N;
+choose(_) -> -1.
+left(Other) ->
+    X = 2,
+    io:format("left(~p)~n", [Other]),
+    choose(X).
+right() ->
+    X = 8,
+    choose(X).
+main() ->
+    X = 4,
+    io:format("scopes=~p,~p,~p~n", [left(7),right(),choose(X)]).

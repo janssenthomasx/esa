@@ -1,0 +1,11 @@
+-module(q_fn_settled_unchosen_branch).
+-export([main/0]).
+choose(N) when N =:= 2; N =:= 3 -> 11;
+choose(_) -> 22.
+value(N) ->
+    case N of
+        1 -> choose(2);
+        _ -> X = 2, choose(X)
+    end.
+main() ->
+    io:format("unchosen=~p~n", [value(1)]).

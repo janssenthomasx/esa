@@ -1414,7 +1414,6 @@ fn function_guard_alternatives_promote_the_archived_case_and_keep_group_order() 
 #[test]
 fn function_guard_alternatives_require_private_simple_total_functions() {
     for (case, needle) in [
-        ("q_fn_guard_alias", "literal arguments at every direct call site"),
         ("q_fn_guard_case_boundary", "guard or (;) not supported"),
         ("q_fn_guard_float_test", "require simple integer comparisons"),
         ("q_fn_guard_mixed", "literal arguments at every direct call site"),
@@ -1458,4 +1457,52 @@ main() ->
     assert_eq!(result.status.code(), Some(2), "{stderr}");
     assert!(stderr.contains("literal arguments at every direct call site"));
     assert!(!out.exists());
+}
+
+#[test]
+fn function_guard_calls_reuse_literal_backed_locals_in_their_own_sequential_scope() {
+    let archived = emit_fixture("ordinary-function-guard-alternatives", "q_fn_guard_alias");
+    assert!(main_body(&archived).contains("choose(2)"), "{archived}");
+
+    let chain = emit_fixture("ordinary-function-guard-settled-args", "q_fn_settled_chain");
+    assert!(main_body(&chain).contains("choose(-9007199254740993)"), "{chain}");
+
+    let scopes = emit_fixture("ordinary-function-guard-settled-args", "q_fn_settled_scopes");
+    for (helper, expected) in [("left", "choose(2)"), ("right", "choose(8)")] {
+        let (_, code) = scopes.split_once(&format!("fn {helper}(")).unwrap();
+        let code = code.split_once("\n}").unwrap().0;
+        assert!(code.contains(expected), "{code}");
+    }
+    assert!(main_body(&scopes).contains("choose(4)"), "{scopes}");
+
+    let effects = emit_fixture("ordinary-function-guard-settled-args", "q_fn_settled_effects");
+    let main = main_body(&effects);
+    for call in ["choose(2)", "choose(0)"] {
+        assert_eq!(main.matches(call).count(), 1, "{main}");
+    }
+    let order = ["println(\"before\")", "choose(2)", "println(\"between\")", "choose(0)"];
+    assert!(order.windows(2).all(|pair| main.find(pair[0]).unwrap() < main.find(pair[1]).unwrap()), "{main}");
+}
+
+#[test]
+fn function_guard_calls_never_infer_aliases_from_repeated_patterns_formals_or_a_trace() {
+    for case in [
+        "q_fn_settled_call_rhs",
+        "q_fn_settled_case_alias",
+        "q_fn_settled_float_alias",
+        "q_fn_settled_parameter",
+        "q_fn_settled_pattern",
+        "q_fn_settled_pattern_rebind",
+        "q_fn_settled_repeated",
+        "q_fn_settled_unchosen_branch",
+    ] {
+        let input = fixture_path("ordinary-function-guard-settled-args", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        assert!(stderr.contains("dominating fresh i64 local") && !out.exists(), "{case}: {stderr}");
+    }
 }

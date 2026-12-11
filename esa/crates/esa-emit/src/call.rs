@@ -15,6 +15,7 @@ impl Translator {
         w: &mut Writer,
         atoms: Option<&[(String, i64)]>,
     ) -> Result<Val, Refusal> {
+        self.check_function_guard_argument_slots(info, args, env)?;
         let name = info.key.0.clone();
         let mut sla_args: Vec<String> = Vec::new();
         for (j, a) in args {

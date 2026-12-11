@@ -1,0 +1,12 @@
+-module(q_fn_settled_chain).
+-export([main/0]).
+choose(N) when N =:= 2; N =:= -9007199254740993 -> N;
+choose(_) -> 0.
+main() ->
+    X = 2,
+    Y = X,
+    K = -9007199254740993,
+    W = K,
+    Noise = 17,
+    Noise = 17,
+    io:format("chain=~p,~p,~p,original=~p,~p~n", [choose(Y),choose(W),choose(0),X,Noise]).

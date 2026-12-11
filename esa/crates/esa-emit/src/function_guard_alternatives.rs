@@ -1,7 +1,7 @@
 //! Source and scalar-slot admission for ordinary function guard groups.
-use crate::Translator;
+use crate::{expr::VEnv, Translator};
 use esa_ast::guarded_if::integer_if_test;
-use esa_ast::{FnClause, FnKey, Module, Node, Refusal, Ty};
+use esa_ast::{Code, FnClause, FnInfo, FnKey, Module, Node, Refusal, Ty};
 use std::collections::HashSet;
 
 const MAX_ARITY: usize = 4;
@@ -75,53 +75,150 @@ fn check_clause(key: &FnKey, clause: &FnClause) -> Result<(), Refusal> {
     Ok(())
 }
 
-fn check_call_sites(
-    node: &Node, keys: &[&FnKey], module_name: Option<&str>, budget: &mut usize, depth: usize,
-) -> Result<(), Refusal> {
-    if depth == MAX_SOURCE_DEPTH {
-        return Err(refuse("exceed the supported source proof depth"));
+#[derive(Default)]
+struct SiteFacts<'a> {
+    mentioned: HashSet<&'a str>,
+    aliases: Vec<&'a str>,
+    barrier: bool,
+}
+
+struct SourceScan<'a> {
+    keys: Vec<&'a FnKey>,
+    module_name: Option<&'a str>,
+    remaining: usize,
+}
+
+impl<'a> SourceScan<'a> {
+    fn visit(
+        &mut self, node: &'a Node, facts: &mut SiteFacts<'a>, depth: usize, top_statement: bool,
+    ) -> Result<(), Refusal> {
+        if depth == MAX_SOURCE_DEPTH {
+            return Err(refuse("exceed the supported source proof depth"));
+        }
+        self.remaining = self.remaining.checked_sub(1)
+            .ok_or_else(|| refuse("exceed the supported source proof budget"))?;
+        match node {
+            Node::Call { module, name, args } => {
+                let is_marked = self.keys.iter().any(|(n, a)| n == name && *a == args.len());
+                if matches!(name.as_str(), "apply" | "spawn" | "spawn_link" | "spawn_monitor" | "spawn_opt")
+                    || (module.is_none() && name.starts_with(|c: char| c.is_ascii_uppercase() || c == '_'))
+                    || (is_marked && module.is_some() && module.as_deref() == self.module_name)
+                {
+                    return Err(refuse("require ordinary direct local integer calls"));
+                }
+                if is_marked && module.is_none() {
+                    for arg in args {
+                        match arg {
+                            Node::Int(n) if *n != i64::MIN => {}
+                            Node::Var(name) if name != "_" => facts.aliases.push(name),
+                            _ => return Err(refuse("require i64 literal arguments at every direct call site")),
+                        }
+                    }
+                }
+                self.children(args, facts, depth)?;
+            }
+            Node::UnOp { e, .. } => self.visit(e, facts, depth + 1, false)?,
+            Node::BinOp { l, r, .. } => {
+                self.visit(l, facts, depth + 1, false)?;
+                self.visit(r, facts, depth + 1, false)?;
+            }
+            Node::Match { pat, expr } => {
+                // Only a direct expression statement with a bare
+                // target can contribute to the sequential proof.
+                if !top_statement || !matches!(&**pat, Node::Var(_)) {
+                    facts.barrier = true;
+                }
+                self.visit(pat, facts, depth + 1, false)?;
+                self.visit(expr, facts, depth + 1, false)?;
+            }
+            Node::Tuple(items) => self.children(items, facts, depth)?,
+            Node::Begin { body } => {
+                facts.barrier = true;
+                self.children(body, facts, depth)?;
+            }
+            Node::List { items, tail } => {
+                self.children(items, facts, depth)?;
+                if let Some(tail) = tail { self.visit(tail, facts, depth + 1, false)?; }
+            }
+            Node::Case { expr, clauses } => {
+                facts.barrier = true;
+                self.visit(expr, facts, depth + 1, false)?;
+                for cl in clauses {
+                    self.visit(&cl.pat, facts, depth + 1, false)?;
+                    for t in cl.guard.iter().flatten().chain(&cl.body) {
+                        self.visit(t, facts, depth + 1, false)?;
+                    }
+                }
+            }
+            Node::Var(name) => { facts.mentioned.insert(name); }
+            Node::Int(_) | Node::Float(_) | Node::Atom(_) | Node::Str(_) => {}
+            // Reject any call-bearing AST shape not handled above instead
+            // of using a favorable trace to prove a private entry site.
+            _ => return Err(refuse("require direct ordinary scalar call sites without captures or mailbox forms")),
+        }
+        Ok(())
     }
-    *budget = (*budget).checked_sub(1).ok_or_else(|| refuse("exceed the supported source proof budget"))?;
-    let mut child = |node: &Node| check_call_sites(node, keys, module_name, budget, depth + 1);
-    match node {
-        Node::Call { module, name, args } => {
-            let is_marked = keys.iter().any(|(n, a)| n == name && *a == args.len());
-            if matches!(name.as_str(), "apply" | "spawn" | "spawn_link" | "spawn_monitor" | "spawn_opt")
-                || (module.is_none() && name.starts_with(|c: char| c.is_ascii_uppercase() || c == '_'))
-                || (is_marked && module.is_some() && module.as_deref() == module_name)
-            {
-                return Err(refuse("require ordinary direct local integer calls"));
-            }
-            if is_marked && module.is_none()
-                && !args.iter().all(|arg| matches!(arg, Node::Int(n) if *n != i64::MIN))
-            {
-                return Err(refuse("require i64 literal arguments at every direct call site"));
-            }
-            for arg in args { child(arg)?; }
-        }
-        Node::UnOp { e, .. } => child(e)?,
-        Node::BinOp { l, r, .. } => { child(l)?; child(r)?; }
-        Node::Match { pat, expr } => { child(pat)?; child(expr)?; }
-        Node::Tuple(items) | Node::Begin { body: items } => {
-            for item in items { child(item)?; }
-        }
-        Node::List { items, tail } => {
-            for item in items { child(item)?; }
-            if let Some(tail) = tail { child(tail)?; }
-        }
-        Node::Case { expr, clauses } => {
-            child(expr)?;
-            for cl in clauses {
-                child(&cl.pat)?;
-                for t in cl.guard.iter().flatten().chain(&cl.body) { child(t)?; }
-            }
-        }
-        Node::Int(_) | Node::Var(_) | Node::Float(_) | Node::Atom(_) | Node::Str(_) => {}
-        // Reject any call-bearing AST shape not handled above instead
-        // of using a favorable trace to prove a private entry site.
-        _ => return Err(refuse("require direct ordinary scalar call sites without captures or mailbox forms")),
+
+    fn children(&mut self, nodes: &'a [Node], facts: &mut SiteFacts<'a>, depth: usize) -> Result<(), Refusal> {
+        for node in nodes { self.visit(node, facts, depth + 1, false)?; }
+        Ok(())
     }
-    Ok(())
+
+    fn clause(&mut self, clause: &'a FnClause, can_declare: bool) -> Result<(), Refusal> {
+        let mut mentioned = HashSet::new();
+        let mut settled = HashSet::new();
+        for node in clause.args.iter().chain(clause.guard.iter().flatten()) {
+            let mut facts = SiteFacts::default();
+            self.visit(node, &mut facts, 0, false)?;
+            if !facts.aliases.is_empty() { return Err(alias_refusal()); }
+            mentioned.extend(facts.mentioned);
+        }
+        for stmt in &clause.body {
+            let binding = match stmt {
+                Node::Match { pat, expr } => match &**pat {
+                    Node::Var(name) => Some((name.as_str(), &**expr)),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let mut facts = SiteFacts::default();
+            self.visit(stmt, &mut facts, 0, true)?;
+            if !facts.aliases.is_empty() && (facts.barrier
+                || facts.aliases.iter().any(|&name|
+                    !settled.contains(name) || binding.is_some_and(|(target, _)| target == name)))
+            {
+                return Err(alias_refusal());
+            }
+            if facts.barrier {
+                // No assumptions about binding export or evaluation
+                // order across a nested match/control-flow boundary.
+                settled.clear();
+            } else if let Some((name, rhs)) = binding {
+                let fresh = can_declare && name != "_" && !mentioned.contains(name)
+                    && source_int(rhs, &settled);
+                // A repeated match is not a new proof, even if it
+                // happens to succeed. Only retire the affected name.
+                settled.remove(name);
+                if fresh { settled.insert(name); }
+            }
+            mentioned.extend(facts.mentioned);
+        }
+        Ok(())
+    }
+}
+
+fn alias_refusal() -> Refusal {
+    refuse("require a dominating fresh i64 local or a literal at every direct call site")
+}
+
+fn ordinary_sequential_caller(module: &Module, key: &FnKey, clauses: &[FnClause]) -> bool {
+    let [clause] = clauses else { return false; };
+    let exported = module.exports.iter()
+        .any(|(name, arity)| name == &key.0 && *arity == key.1 as i64);
+    let mut names = HashSet::new();
+    clause.guard.is_none() && (!exported || (key.0 == "main" && key.1 == 0))
+        && clause.args.iter().all(|arg| matches!(arg, Node::Var(name)
+            if name == "_" || names.insert(name.as_str())))
 }
 
 pub(crate) fn check_function_guard_source(module: &Module) -> Result<(), Refusal> {
@@ -144,18 +241,47 @@ pub(crate) fn check_function_guard_source(module: &Module) -> Result<(), Refusal
     }
     // Verify each possible source entry, including calls not exercised
     // by the tracer. This happens before constant evaluation.
-    let mut budget = MAX_SOURCE_NODES;
-    for (_, clauses) in &module.funcs {
+    let mut scan = SourceScan {
+        keys, module_name: module.name.as_deref(), remaining: MAX_SOURCE_NODES,
+    };
+    for (key, clauses) in &module.funcs {
+        let ordinary = ordinary_sequential_caller(module, key, clauses);
         for cl in clauses {
-            for node in cl.args.iter().chain(cl.guard.iter().flatten()).chain(&cl.body) {
-                check_call_sites(node, &keys, module.name.as_deref(), &mut budget, 0)?;
-            }
+            scan.clause(cl, ordinary)?;
         }
     }
     Ok(())
 }
 
 impl Translator {
+    pub(crate) fn check_function_guard_argument_slots(
+        &self, info: &FnInfo, args: &[(usize, Node)], env: &VEnv,
+    ) -> Result<(), Refusal> {
+        if !args.iter().any(|(_, arg)| matches!(arg, Node::Var(_)))
+            || !self.module.get_func(&info.key).is_some_and(|clauses| marked(clauses))
+        {
+            return Ok(());
+        }
+        let ordinary = self.cur_fn.as_ref().is_some_and(|key|
+            matches!(self.fn_info(key).kind.as_str(), "main" | "scalar"));
+        let slots = args.iter().all(|(_, arg)| match arg {
+            Node::Int(n) => *n != i64::MIN,
+            Node::Var(name) => env.get(name).is_some_and(|value|
+                value.ty == Ty::I64 && matches!(&value.code, Code::Str(code)
+                    if code.parse::<i64>().is_ok()
+                        || (crate::is_simple_path(code) && !code.contains('.')))),
+            _ => false,
+        });
+        // The source proof already established integer provenance. At
+        // emission merely check the existing slot, never coerce it or
+        // rely on the tracer's static value.
+        if ordinary && slots {
+            Ok(())
+        } else {
+            Err(refuse("require already settled ordinary i64 argument slots"))
+        }
+    }
+
     pub(crate) fn check_function_guard_layout(&self) -> Result<(), Refusal> {
         for (key, _) in self.module.funcs.iter().filter(|(_, clauses)| marked(clauses)) {
             let info = self.fn_info(key);

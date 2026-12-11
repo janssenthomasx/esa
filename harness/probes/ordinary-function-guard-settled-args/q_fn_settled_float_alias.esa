@@ -1,0 +1,7 @@
+-module(q_fn_settled_float_alias).
+-export([main/0]).
+choose(N) when N =:= 2; N =:= 3 -> 11;
+choose(_) -> 22.
+main() ->
+    X = 2.0,
+    io:format("float-alias=~p~n", [choose(X)]).

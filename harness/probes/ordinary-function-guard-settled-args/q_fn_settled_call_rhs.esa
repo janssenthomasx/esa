@@ -1,0 +1,10 @@
+-module(q_fn_settled_call_rhs).
+-export([main/0]).
+choose(N) when N =:= 2; N =:= 3 -> 11;
+choose(_) -> 22.
+observed() ->
+    io:format("observed~n", []),
+    2.
+main() ->
+    X = observed(),
+    io:format("call-rhs=~p~n", [choose(X)]).

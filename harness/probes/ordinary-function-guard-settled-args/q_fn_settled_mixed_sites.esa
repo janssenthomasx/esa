@@ -1,0 +1,10 @@
+-module(q_fn_settled_mixed_sites).
+-export([main/0]).
+choose(N,M) when N =:= 2, M =:= 7; N =:= 7, M =:= 2 -> 11;
+choose(_,_) -> 0.
+main() ->
+    A = 2,
+    B = A,
+    R = choose(A,7),
+    S = choose(7,B),
+    io:format("mixed-sites=~p,~p,~p,~p~n", [R,S,choose(B,0),choose(0,7)]).

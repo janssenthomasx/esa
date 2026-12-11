@@ -1,0 +1,7 @@
+-module(q_fn_settled_literal_control).
+-export([main/0]).
+choose(N) when N =:= 2; N =:= 3 -> 11;
+choose(_) -> 22.
+main() ->
+    X = 2,
+    io:format("literal-control=~p,~p,original=~p~n", [choose(2),choose(0),X]).
