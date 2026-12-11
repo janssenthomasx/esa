@@ -466,7 +466,7 @@ impl Translator {
                     "comparison on lists not supported in guard".to_string(),
                 ));
             }
-            if let Some(exact) = self.exact_mixed_numeric_guard(op, left_node, &l, right_node, &r) {
+            if let Some(exact) = self.exact_mixed_numeric_comparison(op, left_node, &l, right_node, &r) {
                 return Ok(exact.to_string());
             }
             if matches!(l.ty, Ty::I64 | Ty::F64) && matches!(r.ty, Ty::I64 | Ty::F64) {

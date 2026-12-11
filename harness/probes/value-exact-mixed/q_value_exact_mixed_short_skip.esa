@@ -1,0 +1,20 @@
+-module(q_value_exact_mixed_short_skip).
+-export([main/0]).
+right(N) ->
+    io:format("right(~p)~n", [N]),
+    N.
+main() ->
+    Seed = right(9),
+    io:format("seed=~p~n", [Seed]),
+    I = 5,
+    F = 5.0,
+    A = (I =:= F) andalso (right(1) =:= 1),
+    B = (F =/= I) orelse (right(2) =:= 0),
+    case A of
+        true -> io:format("andalso true~n", []);
+        _ -> io:format("andalso false~n", [])
+    end,
+    case B of
+        true -> io:format("orelse true~n", []);
+        _ -> io:format("orelse false~n", [])
+    end.

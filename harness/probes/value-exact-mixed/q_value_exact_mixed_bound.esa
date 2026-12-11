@@ -1,0 +1,21 @@
+-module(q_value_exact_mixed_bound).
+-export([main/0]).
+integer_value(N) ->
+    io:format("integer(~p)~n", [N]),
+    N.
+float_value(N) ->
+    io:format("float(~p)~n", [N]),
+    N.
+main() ->
+    I = integer_value(6),
+    F = float_value(6.0),
+    Eq = I =:= F,
+    Ne = F =/= I,
+    case Eq of
+        true -> io:format("exact~n", []);
+        _ -> io:format("different kinds~n", [])
+    end,
+    case Ne of
+        true -> io:format("not exact~n", []);
+        _ -> io:format("unexpected equal~n", [])
+    end.

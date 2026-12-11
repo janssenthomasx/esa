@@ -1,0 +1,18 @@
+-module(q_value_exact_mixed_short_take).
+-export([main/0]).
+right(N) ->
+    io:format("right(~p)~n", [N]),
+    N.
+main() ->
+    I = 5,
+    F = 5.0,
+    A = (I =/= F) andalso (right(3) =:= 3),
+    B = (F =:= I) orelse (right(4) =:= 4),
+    case A of
+        true -> io:format("andalso true~n", []);
+        _ -> io:format("andalso false~n", [])
+    end,
+    case B of
+        true -> io:format("orelse true~n", []);
+        _ -> io:format("orelse false~n", [])
+    end.

@@ -203,6 +203,12 @@ impl Translator {
                     None,
                 ));
             }
+            if let Some(exact) = self.exact_mixed_numeric_comparison(op, l_node, &l, r_node, &r) {
+                // Both operands are literals or already-stored scalar
+                // values. Their source kind decides the exact result;
+                // any preceding lowering stays in its original writer.
+                return Ok(Val::new(Code::Str(exact.to_string()), Ty::Bool, None));
+            }
             if matches!(lt, Ty::I64 | Ty::F64) && matches!(rt, Ty::I64 | Ty::F64) {
                 let t = if lt == Ty::F64 || rt == Ty::F64 {
                     Ty::F64

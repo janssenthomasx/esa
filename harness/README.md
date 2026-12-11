@@ -428,3 +428,18 @@ The guard rule requires matching scalar type and source-number
 evidence. It does not skip computation or handle unknown or projected
 operands, same-kind signed-zero identity, non-guard comparisons, actor
 code, or a new exception path.
+
+### Exact value comparisons distinguish settled integer and float operands
+
+Run the portable raw gate with `--corpus harness/probes/value-exact-mixed`
+(and `--sla-bin` for the standalone toolchain). The six programs must
+exit normally with byte-identical output. The same settled scalar proof
+as in ordinary guards now applies to `=:=` and `=/=` in ordinary value
+expressions, before any loose numeric coercion. Operand lowering and
+the existing `andalso` and `orelse` writers are unchanged. The suite
+checks ordering of earlier effects and checks both invoking and
+skipping their right operands.
+
+This does not elide inline calls or unfinished computations, or add
+support for unknown classes, same-kind signed-zero equality, actors,
+container representations, or exception equivalence.

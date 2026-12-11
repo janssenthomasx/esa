@@ -677,3 +677,47 @@ fn differently_typed_bound_guard_values_keep_evaluation_and_short_circuit_struct
         last = index;
     }
 }
+
+#[test]
+fn mixed_exact_value_comparison_preserves_numeric_source_kinds() {
+    let sla = emit_fixture("value-exact-mixed", "q_value_exact_mixed_literals");
+    let body = main_body(&sla);
+    assert!(body.contains("if false {") && body.contains("if true {"), "{body}");
+    assert!(!body.contains("as f64"), "{body}");
+
+    let sla = emit_fixture("value-exact-mixed", "q_value_exact_mixed_return");
+    let (_, select) = sla.split_once("fn choose_number(").unwrap();
+    assert!(select.split_once("\n}").unwrap().0.contains("if false {"), "{sla}");
+}
+
+#[test]
+fn mixed_exact_value_comparison_reuses_operands_in_evaluation_order() {
+    let sla = emit_fixture("value-exact-mixed", "q_value_exact_mixed_bound");
+    let body = main_body(&sla);
+    let mut last = 0;
+    for marker in ["integer_value(6)", "float_value(6.0)", "if false", "if true"] {
+        assert_eq!(body.matches(marker).count(), 1, "{body}");
+        let index = body.find(marker).unwrap();
+        assert!(last <= index, "{body}");
+        last = index;
+    }
+}
+
+#[test]
+fn exact_value_result_does_not_hoist_a_short_circuit_rhs() {
+    for (case, first, second, call1, call2) in [
+        ("q_value_exact_mixed_short_skip", "if (false)", "if ((!true))", "right(1)", "right(2)"),
+        ("q_value_exact_mixed_short_take", "if (true)", "if ((!false))", "right(3)", "right(4)"),
+    ] {
+        let sla = emit_fixture("value-exact-mixed", case);
+        let body = main_body(&sla);
+        let first_cond = body.find(first).unwrap();
+        let second_cond = body.find(second).unwrap();
+        assert_eq!(body.matches(call1).count(), 1, "{body}");
+        assert_eq!(body.matches(call2).count(), 1, "{body}");
+        let first_call = body.find(call1).unwrap();
+        let second_call = body.find(call2).unwrap();
+        assert!(first_cond < first_call && first_call < second_cond && second_cond < second_call,
+                "{body}");
+    }
+}

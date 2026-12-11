@@ -1,0 +1,22 @@
+-module(q_value_exact_mixed_control).
+-export([main/0]).
+integer_value(N) ->
+    io:format("integer(~p)~n", [N]),
+    N.
+float_value(N) ->
+    io:format("float(~p)~n", [N]),
+    N.
+main() ->
+    Loose = integer_value(4) == float_value(4.0),
+    case Loose of
+        true -> io:format("loose~n", []);
+        _ -> io:format("unexpected loose result~n", [])
+    end,
+    case 2 =:= 2 of
+        true -> io:format("same integer~n", []);
+        _ -> io:format("unexpected integer result~n", [])
+    end,
+    case 2.0 =:= 2.0 of
+        true -> io:format("same float~n", []);
+        _ -> io:format("unexpected float result~n", [])
+    end.

@@ -1,0 +1,9 @@
+-module(q_value_exact_mixed_return).
+-export([main/0]).
+choose_number() ->
+    case 2.0 =:= 2 of
+        true -> 70;
+        _ -> 80
+    end.
+main() ->
+    io:format("selected=~p~n", [choose_number()]).
