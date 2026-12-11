@@ -1,0 +1,5 @@
+-module(q_list_subtract_concat_control).
+-export([main/0]).
+main() ->
+    Out = [4, 1] ++ ([] ++ [3]),
+    io:format("unchanged=~p len=~p~n", [Out, length(Out)]).

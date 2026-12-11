@@ -1,0 +1,8 @@
+-module(q_list_subtract_concat_nested).
+-export([main/0]).
+sum(L) -> lists:sum(L).
+main() ->
+    A = ([3] ++ ([1, 2, 3] -- [3])) -- ([1] ++ [9]),
+    B = ([0] ++ ([] ++ [0, -1])) -- ([] ++ [0, 0]),
+    io:format("nested=~p signed=~p sum=~p padded=~p~n",
+              [A, B, sum(([1, 2] ++ [3]) -- [2]), sum(([4] ++ []) -- [4])]).

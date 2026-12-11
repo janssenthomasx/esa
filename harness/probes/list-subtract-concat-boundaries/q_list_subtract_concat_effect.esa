@@ -1,0 +1,9 @@
+-module(q_list_subtract_concat_effect).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+main() ->
+    Seed = observe(7),
+    Out = ([observe(1)] ++ [2]) -- [1],
+    io:format("~p ~p~n", [Seed, Out]).

@@ -1,0 +1,7 @@
+-module(q_list_subtract_concat_right).
+-export([main/0]).
+main() ->
+    Source = [1, 2, 1] -- [1] ++ [2],
+    ExplicitLeft = ([1, 2, 1] -- [1]) ++ [2],
+    Empty = [1, 2] -- [1] ++ [2],
+    io:format("right=~p left=~p empty=~p~n", [Source, ExplicitLeft, Empty]).

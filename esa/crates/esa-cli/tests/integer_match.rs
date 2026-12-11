@@ -928,18 +928,46 @@ fn folded_list_subtraction_preserves_zero_length_and_existing_argument_padding()
 
 #[test]
 fn unproved_list_subtraction_never_reaches_target_or_static_formatting() {
-    for case in [
-        "q_list_subtract_mixed_text", "q_list_subtract_variable",
-        "q_list_subtract_effectful", "q_list_subtract_cons", "q_list_subtract_wide",
+    for (suite, cases) in [
+        ("list-subtract-boundaries", [
+            "q_list_subtract_mixed_text", "q_list_subtract_variable", "q_list_subtract_effectful",
+            "q_list_subtract_cons", "q_list_subtract_wide",
+        ]),
+        ("list-subtract-concat-boundaries", [
+            "q_list_subtract_concat_mixed", "q_list_subtract_concat_variable", "q_list_subtract_concat_effect",
+            "q_list_subtract_concat_cons", "q_list_subtract_concat_wide",
+        ]),
     ] {
-        let input = fixture_path("list-subtract-boundaries", case);
-        let scratch = Scratch::new();
-        let out = scratch.0.join("case.sla");
-        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
-            .current_dir(&scratch.0).output().expect("run ESA");
-        let stderr = String::from_utf8_lossy(&result.stderr);
-        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
-        assert!(stderr.contains("-- requires bounded proper integer literal lists"), "{case}: {stderr}");
-        assert!(!out.exists(), "{case}: emitted SLA for unsupported subtraction");
+        for case in cases {
+            let input = fixture_path(suite, case);
+            let scratch = Scratch::new();
+            let out = scratch.0.join("case.sla");
+            let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+                .current_dir(&scratch.0).output().expect("run ESA");
+            let stderr = String::from_utf8_lossy(&result.stderr);
+            assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+            assert!(stderr.contains("-- requires bounded proper integer literal lists"), "{case}: {stderr}");
+            assert!(!out.exists(), "{case}: emitted SLA for unsupported subtraction");
+        }
+    }
+}
+
+
+#[test]
+fn subtraction_proves_closed_concat_on_either_side_and_preserves_grouping() {
+    let left = emit_fixture("list-subtract-concat", "q_list_subtract_concat_left");
+    let body = main_body(&left);
+    assert!(body.contains("[2]") && body.contains("[2, 3, 1]"), "{body}");
+    let right = emit_fixture("list-subtract-concat", "q_list_subtract_concat_right");
+    let body = main_body(&right);
+    assert!(body.contains("[1]") && body.contains("[2, 1, 2]") && body.contains("[0; 0]"), "{body}");
+}
+
+#[test]
+fn nested_closed_list_operands_use_the_existing_typed_literal_paths() {
+    let sla = emit_fixture("list-subtract-concat", "q_list_subtract_concat_nested");
+    let body = main_body(&sla);
+    for fragment in ["[3, 2]", "[-1]", "sum([1, 3], 2)", "sum([0, 0], 0)"] {
+        assert!(body.contains(fragment), "{body}");
     }
 }

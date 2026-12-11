@@ -49,24 +49,38 @@ fn checked_closed_integer(node: &Node) -> Option<Result<i64, ()>> {
     }
 }
 
-// Fold only flat, proper source integer lists. The operands cannot
+// Fold only closed, proper flat integer lists. The operands cannot
 // refer to variables, evaluate calls, or depend on a carrier layout.
 const MAX_SUBTRACTION_LIST_ITEMS: usize = 16;
+// Both operands share this budget; empty ++ trees still cost proof work.
+const MAX_SUBTRACTION_PROOF_NODES: usize = 64;
 
-fn literal_integer_list(node: &Node) -> Option<Vec<i64>> {
-    let Node::List { items, tail: None } = node else { return None; };
-    if items.len() > MAX_SUBTRACTION_LIST_ITEMS {
-        return None;
-    }
-    items.iter().map(|item| match item {
-        Node::Int(n) => Some(*n),
+fn closed_integer_list(node: &Node, remaining: &mut usize) -> Option<Vec<i64>> {
+    *remaining = (*remaining).checked_sub(1)?;
+    match node {
+        Node::List { items, tail: None } if items.len() <= MAX_SUBTRACTION_LIST_ITEMS => {
+            items.iter().map(|item| match item {
+                Node::Int(n) => Some(*n),
+                _ => None,
+            }).collect()
+        }
+        Node::BinOp { op, l, r } if op == "++" => {
+            let mut left = closed_integer_list(l, remaining)?;
+            let right = closed_integer_list(r, remaining)?;
+            if right.len() > MAX_SUBTRACTION_LIST_ITEMS - left.len() {
+                return None;
+            }
+            left.extend(right);
+            Some(left)
+        }
         _ => None,
-    }).collect()
+    }
 }
 
-fn subtract_integer_literals(left: &Node, right: &Node) -> Option<Node> {
-    let mut remainder = literal_integer_list(left)?;
-    for item in literal_integer_list(right)? {
+fn subtract_closed_integer_lists(left: &Node, right: &Node) -> Option<Node> {
+    let mut remaining = MAX_SUBTRACTION_PROOF_NODES;
+    let mut remainder = closed_integer_list(left, &mut remaining)?;
+    for item in closed_integer_list(right, &mut remaining)? {
         if let Some(index) = remainder.iter().position(|n| *n == item) {
             // Remove at most one occurrence and keep every survivor in
             // its original position relative to the other survivors.
@@ -105,7 +119,7 @@ impl Parser {
             let rhs_min = if matches!(op.as_str(), "++" | "--") { prec } else { prec + 1 };
             let rhs = self.parse_expr(rhs_min)?;
             if op == "--" {
-                if let Some(reduced) = subtract_integer_literals(&lhs, &rhs) {
+                if let Some(reduced) = subtract_closed_integer_lists(&lhs, &rhs) {
                     lhs = reduced;
                     continue;
                 }
@@ -811,11 +825,35 @@ mod list_subtract_tests {
 
     #[test]
     fn bounded_integer_subtraction_removes_first_only_and_preserves_order() {
-        assert_eq!(subtract_integer_literals(&list(&[2, 1, 2, 3, 1]), &list(&[2, 1, 8])),
+        assert_eq!(subtract_closed_integer_lists(&list(&[2, 1, 2, 3, 1]), &list(&[2, 1, 8])),
                    Some(list(&[2, 3, 1])));
-        assert_eq!(subtract_integer_literals(&list(&[1, 1]), &list(&[1, 1, 1])), Some(list(&[])));
-        assert_eq!(subtract_integer_literals(&list(&[]), &list(&[1])), Some(list(&[])));
-        assert_eq!(subtract_integer_literals(&list(&[-3, 0]), &list(&[])), Some(list(&[-3, 0])));
+        assert_eq!(subtract_closed_integer_lists(&list(&[1, 1]), &list(&[1, 1, 1])), Some(list(&[])));
+        assert_eq!(subtract_closed_integer_lists(&list(&[]), &list(&[1])), Some(list(&[])));
+        assert_eq!(subtract_closed_integer_lists(&list(&[-3, 0]), &list(&[])), Some(list(&[-3, 0])));
+    }
+
+    fn concat(l: Node, r: Node) -> Node {
+        Node::BinOp { op: "++".into(), l: Box::new(l), r: Box::new(r) }
+    }
+
+    #[test]
+    fn closed_concatenation_checks_combined_size_before_subtraction() {
+        let left = concat(list(&[1; 8]), list(&[2; 8]));
+        assert_eq!(subtract_closed_integer_lists(&left, &concat(list(&[1; 8]), list(&[2; 8]))),
+                   Some(list(&[])));
+        let oversized = concat(list(&[1; 8]), list(&[2; 9]));
+        // Even if the subtraction would shrink the result, the left
+        // or right operand must fit after its own concatenation.
+        assert_eq!(subtract_closed_integer_lists(&oversized, &list(&[2; 2])), None);
+        assert_eq!(subtract_closed_integer_lists(&list(&[2; 2]), &oversized), None);
+    }
+
+    #[test]
+    fn closed_concatenation_uses_a_shared_work_budget_even_for_empty_lists() {
+        let within = (0..(MAX_SUBTRACTION_PROOF_NODES / 2 - 1))
+            .fold(list(&[]), |tree, _| concat(tree, list(&[])));
+        assert_eq!(subtract_closed_integer_lists(&within, &list(&[])), Some(list(&[])));
+        assert_eq!(subtract_closed_integer_lists(&within, &concat(list(&[]), list(&[]))), None);
     }
 
     #[test]
@@ -828,8 +866,8 @@ mod list_subtract_tests {
             Node::List { items: vec![Node::Call { module: None, name: "side".into(), args: vec![] }], tail: None },
             list(&[0; MAX_SUBTRACTION_LIST_ITEMS + 1]),
         ] {
-            assert_eq!(subtract_integer_literals(&valid, &unsupported), None);
-            assert_eq!(subtract_integer_literals(&unsupported, &valid), None);
+            assert_eq!(subtract_closed_integer_lists(&valid, &unsupported), None);
+            assert_eq!(subtract_closed_integer_lists(&unsupported, &valid), None);
         }
     }
 }

@@ -1,0 +1,6 @@
+-module(q_list_subtract_concat_variable).
+-export([main/0]).
+main() ->
+    Left = [1],
+    Out = (Left ++ [2]) -- [1],
+    io:format("~p~n", [Out]).

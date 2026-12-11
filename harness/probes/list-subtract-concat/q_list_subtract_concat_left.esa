@@ -1,0 +1,6 @@
+-module(q_list_subtract_concat_left).
+-export([main/0]).
+main() ->
+    C = ([1] ++ [2]) -- [1],
+    Repeated = ([2, 1] ++ [2, 3, 1]) -- [2, 1],
+    io:format("closed=~p repeated=~p~n", [C, Repeated]).
