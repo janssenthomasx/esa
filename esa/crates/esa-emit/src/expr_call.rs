@@ -102,7 +102,14 @@ impl Translator {
             return self.lower_length_value(v, w);
         }
         if name == "byte_size" {
+            if args.len() != 1 {
+                return Err(Refusal::new("4012", "byte_size/1 takes exactly one argument".to_string()));
+            }
             let v = self.lower_expr(&args[0], env, w, atoms, None)?;
+            if let (Code::Pair(_, _), Some(Value::Bytes(bytes))) = (&v.code, &v.statik) {
+                let n = bytes.len() as i64;
+                return Ok(Val::new(Code::Str(n.to_string()), Ty::I64, Some(Value::Int(n))));
+            }
             if v.ty == Ty::Bytes {
                 return Ok(Val::new(
                     Code::Str(format!("bytes_len(&{})", v.code.as_str())),
@@ -123,7 +130,10 @@ impl Translator {
             ));
         }
         if name == "binary_to_list" {
-            let v = self.lower_expr(&args[0], env, w, atoms, None)?;
+            if args.len() != 1 {
+                return Err(Refusal::new("4012", "binary_to_list/1 takes exactly one argument".to_string()));
+            }
+            let mut v = self.lower_expr(&args[0], env, w, atoms, None)?;
             if let Ty::ByteSlice(_, len_opt) = v.ty {
                 let (arr, off, ln) = match &v.code {
                     Code::Slice(a, o, l) => (a.clone(), o.clone(), l.clone()),
@@ -141,12 +151,13 @@ impl Translator {
                     v.statik.clone(),
                 ));
             }
-            if matches!(v.ty, Ty::List(_, _)) {
+            if let (Code::Pair(_, _), Some(Value::Bytes(bytes))) = (&v.code, &v.statik) {
+                v.statik = Some(Value::List(bytes.iter().map(|&b| Value::Int(b as i64)).collect()));
                 return Ok(v);
             }
             return Err(Refusal::new(
                 "4012",
-                "binary_to_list/1 on unsupported value".to_string(),
+                "binary_to_list/1 needs a supported binary value".to_string(),
             ));
         }
         // G14 (C7): the five guard predicates in guard_type_pred

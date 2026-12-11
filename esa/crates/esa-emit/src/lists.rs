@@ -54,6 +54,9 @@ impl Translator {
         v: Val,
         w: &mut Writer,
     ) -> Result<Val, Refusal> {
+        if matches!(v.statik, Some(Value::Bytes(_))) {
+            return Err(Refusal::new("4012", "length/1 on non-list binary".to_string()));
+        }
         if let Some((_, ln, _, _)) = self.as_list_pair(&v, w) {
             // G11 Item 5: the static value is only the true
             // length when the length code is a plain integer

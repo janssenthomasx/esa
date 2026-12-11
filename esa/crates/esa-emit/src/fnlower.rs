@@ -599,8 +599,9 @@ impl Translator {
             return self.union_type_pred(name, &v);
         }
         let r = match name {
-            "is_list" => matches!(v.ty, Ty::List(..))
-                || (!self.is_map_out_ty(&v.ty) && self.is_list_out_struct(&v.ty)),
+            "is_list" => !matches!(v.statik, Some(Value::Bytes(_)))
+                && (matches!(v.ty, Ty::List(..))
+                    || (!self.is_map_out_ty(&v.ty) && self.is_list_out_struct(&v.ty))),
             "is_tuple" => {
                 matches!(v.ty, Ty::TupleVal(_) | Ty::Res) || self.is_tuple_struct(&v.ty)
             }

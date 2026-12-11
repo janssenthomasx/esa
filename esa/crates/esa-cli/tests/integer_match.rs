@@ -117,3 +117,42 @@ fn repeated_dynamic_rhs_is_materialized_before_matching() {
     assert_eq!(body.matches("observe(").count(), 1, "{body}");
     assert!(body.find("observe(").unwrap() < body.find("// badmatch").unwrap());
 }
+
+fn literal_boolean_branches(body: &str) -> Vec<bool> {
+    body.lines()
+        .filter_map(|line| match line.trim() {
+            "if true {" => Some(true),
+            "if false {" => Some(false),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn array_storage_is_not_an_erlang_list_tag() {
+    let binary = emit_fixture("binary-kind", "q_binary_bound_predicates");
+    assert_eq!(
+        literal_boolean_branches(main_body(&binary)),
+        [true, false, false, true]
+    );
+    let converted = emit_fixture("binary-kind", "q_binary_conversion");
+    assert_eq!(
+        literal_boolean_branches(main_body(&converted)),
+        [false, true]
+    );
+}
+
+#[test]
+fn bound_and_empty_binary_byte_sizes_are_supported() {
+    let sla = emit_fixture("binary-kind", "q_binary_byte_size");
+    assert!(main_body(&sla).contains("println(\"{} {}\", 2, 0);"));
+}
+
+#[test]
+fn bound_nonprintable_binary_uses_binary_argument_slot() {
+    let sla = emit_fixture("binary-kind", "q_binary_guard_order");
+    let body = main_body(&sla);
+    assert!(body.contains("classify(false,"));
+    assert!(body.contains("classify(true,"));
+    assert!(body.contains(", 255u8);"));
+}

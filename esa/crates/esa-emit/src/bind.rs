@@ -188,7 +188,7 @@ impl Translator {
                 Ok(())
             }
             Node::List { items, tail } => {
-                if !matches!(val.ty, Ty::List(_, _)) {
+                if !matches!(val.ty, Ty::List(_, _)) || matches!(val.statik, Some(Value::Bytes(_))) {
                     return Err(Refusal::new(
                         "4012",
                         "list pattern on non-list value".to_string(),

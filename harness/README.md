@@ -165,3 +165,15 @@ and evaluating a dynamic RHS once. Repeated non-scalar or unstable
 prior bindings and dynamic float-to-float equality are refused rather
 than guessed. This does not implement full compound-pattern matching
 or make the native panic ABI identical to Erlang exceptions.
+
+### Constant binary kind regression
+
+Run the portable raw gate with `--corpus harness/probes/binary-kind`.
+Its six finite programs cover predicates on a bound literal and a
+charlist, explicit conversion to a list, byte size (including zero),
+binary-versus-list formatting, a fully in-range two-byte binary match,
+and both call-site orders for a binary/list guard. All six must pass
+with identical stdout/stderr and successful exits; no waiver is needed.
+Binary literals retain their Erlang tag even while using flat array
+storage. This does not change binary-slice validation or the native
+exception ABI.
