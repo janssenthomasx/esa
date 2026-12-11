@@ -1,0 +1,7 @@
+-module(q_tuple_int_pattern_unknown_boundary).
+-export([main/0]).
+pick(Key) ->
+    {2,_,Value} = {Key,7,9},
+    Value.
+main() ->
+    io:format("unknown=~p~n", [pick(2)]).

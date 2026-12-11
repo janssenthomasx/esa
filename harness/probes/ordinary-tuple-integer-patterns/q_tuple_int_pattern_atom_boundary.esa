@@ -1,0 +1,5 @@
+-module(q_tuple_int_pattern_atom_boundary).
+-export([main/0]).
+main() ->
+    {tag,_,X} = {tag,7,9},
+    io:format("atom-literal=~p~n", [X]).

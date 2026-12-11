@@ -1,0 +1,5 @@
+-module(q_tuple_int_pattern_fresh_control).
+-export([main/0]).
+main() ->
+    {_,X,Other} = {7,9,2},
+    io:format("fresh=~p,~p~n", [X,Other]).

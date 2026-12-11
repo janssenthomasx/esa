@@ -1,0 +1,6 @@
+-module(q_tuple_int_pattern_no_new).
+-export([main/0]).
+main() ->
+    io:format("before~n", []),
+    {2,_} = {2,7},
+    io:format("after=1~n", []).

@@ -35,6 +35,7 @@ fn plan_fresh(name: &str, value: Val, env: &VEnv, plan: &mut VEnv) -> Option<()>
 }
 
 enum TupleOwner<'a> {
+    Literal(i64),
     Existing(&'a str),
     FirstField(&'a Node),
 }
@@ -44,6 +45,7 @@ struct TuplePlan<'a> {
     bindings: VEnv,
     first_fields: HashMap<&'a str, &'a Node>,
     checks: Vec<(TupleOwner<'a>, &'a Node)>,
+    has_wildcard: bool,
 }
 
 fn bare_binding(node: &Node) -> Option<(&str, &Node)> {
@@ -145,6 +147,7 @@ impl TuplePlan<'_> {
         let facts = prior_literal_owners(clause, index).ok_or_else(unsupported)?;
         for (owner, field) in &self.checks {
             let want = match owner {
+                TupleOwner::Literal(n) => Some(*n),
                 TupleOwner::Existing(name) => known_literal_slot(name, env, &facts),
                 TupleOwner::FirstField(first) => {
                     if matches!((first, field), (Node::Var(l), Node::Var(r)) if l == r) {
@@ -179,24 +182,28 @@ impl Translator {
                 }
                 Some(())
             }
-            (Node::Var(name), value) => {
-                // Every field, even one matched by a wildcard or
-                // prior owner, must be effect-free before eliminating
-                // the tuple. Checks cannot mutate actual bindings.
+            (Node::Var(_) | Node::Int(_), value) => {
+                // Even discarded fields must be effect-free, settled
+                // source integers before eliminating this tuple.
                 let slot = match value {
                     Node::Int(n) => literal_integer(*n),
                     Node::Var(source) if self.proven_settled_integer(value, env, info) => env.get(source)?.clone(),
                     _ => return None,
                 };
-                if name != "_" {
-                    if env.contains_key(name) {
-                        plan.checks.push((TupleOwner::Existing(name), value));
-                    } else if let Some(first) = plan.first_fields.get(name.as_str()) {
-                        plan.checks.push((TupleOwner::FirstField(first), value));
-                    } else {
-                        plan.first_fields.insert(name, value);
-                        plan.bindings.insert(name.clone(), slot);
+                match pat {
+                    Node::Int(n) => plan.checks.push((TupleOwner::Literal(*n), value)),
+                    Node::Var(name) if name == "_" => plan.has_wildcard = true,
+                    Node::Var(name) => {
+                        if env.contains_key(name) {
+                            plan.checks.push((TupleOwner::Existing(name), value));
+                        } else if let Some(first) = plan.first_fields.get(name.as_str()) {
+                            plan.checks.push((TupleOwner::FirstField(first), value));
+                        } else {
+                            plan.first_fields.insert(name, value);
+                            plan.bindings.insert(name.clone(), slot);
+                        }
                     }
+                    _ => unreachable!("only integer literal and variable patterns reach this arm"),
                 }
                 Some(())
             }
@@ -278,7 +285,7 @@ impl Translator {
                 self.plan_closed_list_tail(items, tail, expr, env, &mut plan.bindings, &mut list_checks),
             _ => None,
         };
-        if proved.is_none() || (plan.bindings.is_empty() && plan.checks.is_empty()) {
+        if proved.is_none() || (plan.bindings.is_empty() && plan.checks.is_empty() && !plan.has_wildcard) {
             return Ok(false);
         }
         let mut prefix = MAX_PREFIX_NODES;

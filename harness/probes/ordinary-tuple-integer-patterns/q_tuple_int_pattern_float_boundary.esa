@@ -1,0 +1,5 @@
+-module(q_tuple_int_pattern_float_boundary).
+-export([main/0]).
+main() ->
+    {2,_,X} = {2,2.0,9},
+    io:format("mixed-field=~p~n", [X]).

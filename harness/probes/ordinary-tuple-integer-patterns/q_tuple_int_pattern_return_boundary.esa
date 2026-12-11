@@ -1,0 +1,6 @@
+-module(q_tuple_int_pattern_return_boundary).
+-export([main/0]).
+make() -> {2,_,X} = {2,7,9}.
+main() ->
+    A = element(3, make()),
+    io:format("result=~p~n", [A]).

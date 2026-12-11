@@ -1,0 +1,8 @@
+-module(q_tuple_int_pattern_effect_boundary).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+main() ->
+    {2,_,X} = {2,observe(7),9},
+    io:format("wild-effect=~p~n", [X]).

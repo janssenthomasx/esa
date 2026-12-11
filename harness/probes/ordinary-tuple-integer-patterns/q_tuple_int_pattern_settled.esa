@@ -1,0 +1,15 @@
+-module(q_tuple_int_pattern_settled).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+pick(Skip) ->
+    Key = 2,
+    Alias = Key,
+    {2,_,Picked} = {Alias,Skip,9},
+    io:format("picked=~p~n", [Picked]),
+    Picked.
+main() ->
+    Skip = observe(7),
+    Result = pick(Skip),
+    io:format("settled=~p~n", [Result]).

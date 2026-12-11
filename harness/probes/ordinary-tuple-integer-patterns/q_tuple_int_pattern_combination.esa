@@ -1,0 +1,6 @@
+-module(q_tuple_int_pattern_combination).
+-export([main/0]).
+main() ->
+    A = 7,
+    {A,2,_,B,B} = {7,2,9,4,4},
+    io:format("combination=~p,~p~n", [A,B]).

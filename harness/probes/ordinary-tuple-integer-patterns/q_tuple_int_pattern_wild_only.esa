@@ -1,0 +1,9 @@
+-module(q_tuple_int_pattern_wild_only).
+-export([main/0]).
+observe(N) ->
+    io:format("observe(~p)~n", [N]),
+    N.
+main() ->
+    Ignore = observe(4),
+    {_,_} = {Ignore,5},
+    io:format("wild=~p~n", [Ignore]).

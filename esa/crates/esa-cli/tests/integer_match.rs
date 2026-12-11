@@ -1688,3 +1688,63 @@ main() -> io:format("value=~p~n", [choose(1)]).
     assert_eq!(result.status.code(), Some(2), "{stderr}");
     assert!(stderr.contains("bounded simple integer comparisons") && !out.exists(), "{stderr}");
 }
+
+#[test]
+fn static_tuple_integer_patterns_and_wildcards_do_not_create_tuple_storage() {
+    let archived = emit_fixture("ordinary-tuple-integer-patterns", "probe");
+    let body = main_body(&archived);
+    assert!(body.contains("println(\"tuple={}\", 9)"), "{body}");
+    assert!(!body.contains(".f0") && !body.contains("panic("), "{body}");
+
+    let settled = emit_fixture("ordinary-tuple-integer-patterns", "q_tuple_int_pattern_settled");
+    let main = main_body(&settled);
+    assert_eq!(main.matches("observe(7)").count(), 1, "{main}");
+    let (_, pick) = settled.split_once("fn pick(").unwrap();
+    let pick = pick.split_once("\n}").unwrap().0;
+    assert!(pick.contains("return 9;") && !pick.contains(".f0") && !pick.contains("panic("), "{pick}");
+
+    let wildcard = emit_fixture("ordinary-tuple-integer-patterns", "q_tuple_int_pattern_wild_only");
+    let main = main_body(&wildcard);
+    assert_eq!(main.matches("observe(4)").count(), 1, "{main}");
+    assert!(!main.contains(".f0") && !main.contains("panic("), "{main}");
+}
+
+#[test]
+fn static_tuple_integer_patterns_preserve_noninteger_layout_and_effect_boundaries() {
+    for (case, needle) in [
+        ("q_tuple_int_pattern_atom_boundary", "tuple literal without a target struct"),
+        ("q_tuple_int_pattern_effect_boundary", "tuple literal without a target struct"),
+        ("q_tuple_int_pattern_float_boundary", "tuple literal without a target struct"),
+        ("q_tuple_int_pattern_owner_boundary", "tuple literal without a target struct"),
+        ("q_tuple_int_pattern_return_boundary", "cannot render type TupleVal"),
+        ("q_tuple_int_pattern_unknown_boundary", "requires proven equal i64 operands"),
+    ] {
+        let input = fixture_path("ordinary-tuple-integer-patterns", case);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{case}: {stderr}");
+        assert!(stderr.contains(needle) && !out.exists(), "{case}: {stderr}");
+    }
+}
+
+#[test]
+fn static_tuple_integer_literal_mismatch_refuses_target_without_an_exception_run() {
+    let scratch = Scratch::new();
+    let input = scratch.0.join("q_tuple_int_pattern_mismatch.esa");
+    fs::write(&input, r#"
+-module(q_tuple_int_pattern_mismatch).
+-export([main/0]).
+main() ->
+    {9007199254740992,_,X} = {9007199254740993,7,9},
+    io:format("after=~p~n", [X]).
+"#).unwrap();
+    let out = scratch.0.join("case.sla");
+    let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+        .current_dir(&scratch.0).output().expect("run ESA");
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert_eq!(result.status.code(), Some(2), "{stderr}");
+    assert!(stderr.contains("proven integer tuple mismatch") && !out.exists(), "{stderr}");
+}

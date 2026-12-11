@@ -1,0 +1,9 @@
+-module(q_tuple_int_pattern_owner_boundary).
+-export([main/0]).
+main() ->
+    case 1 of
+        1 -> X = 9;
+        _ -> X = 9
+    end,
+    {2,_,X} = {2,7,9},
+    io:format("owner=~p~n", [X]).
