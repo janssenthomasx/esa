@@ -86,7 +86,7 @@ impl Translator {
             }
             body.w("");
         }
-        if self.needs_float_match_math {
+        if self.needs_exact_float_math {
             out.w("@import \"sa_std/core/num/math.sai\"");
         }
         out.w("");

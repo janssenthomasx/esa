@@ -242,7 +242,7 @@ impl Translator {
                 "4012", "source function sa_math_atan2 conflicts with exact float match".to_string(),
             ));
         }
-        self.needs_float_match_math = true;
+        self.needs_exact_float_math = true;
         let panic = self.panic();
         w.open(&format!("if {} != {}", old, once));
         w.w(&format!("panic({}); // badmatch", panic));

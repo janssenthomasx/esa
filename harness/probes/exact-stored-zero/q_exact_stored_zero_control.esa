@@ -1,0 +1,29 @@
+-module(q_exact_stored_zero_control).
+-export([main/0]).
+sample(N) ->
+    io:format("sample(~p)~n", [N]),
+    N.
+main() ->
+    P1 = sample(0.0),
+    P2 = sample(0.0),
+    N1 = sample(-0.0),
+    N2 = sample(-0.0),
+    U = sample(2.5),
+    V = sample(2.5),
+    W = sample(-2.5),
+    case (P1 =:= P2) andalso (N1 =:= N2) andalso (U =:= V) of
+        true -> io:format("same~n", []);
+        _ -> io:format("unexpected difference~n", [])
+    end,
+    case (P1 =/= P2) orelse (N1 =/= N2) orelse (U =/= V) of
+        true -> io:format("unexpected exact inequality~n", []);
+        _ -> io:format("no exact inequality~n", [])
+    end,
+    case 1 of
+        _ when P1 == N1 andalso U =/= W -> io:format("loose zero and different nonzero~n", []);
+        _ -> io:format("unexpected comparison~n", [])
+    end,
+    case P1 /= N1 of
+        true -> io:format("unexpected loose inequality~n", []);
+        _ -> io:format("not loosely unequal~n", [])
+    end.

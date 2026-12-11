@@ -1,0 +1,13 @@
+-module(q_exact_stored_zero_param).
+-export([main/0]).
+sample(N) ->
+    io:format("sample(~p)~n", [N]),
+    N.
+choose(SA_MATH_ATAN2) ->
+    P = sample(0.0),
+    Q = sample(0.0),
+    case P =:= Q of
+        true -> SA_MATH_ATAN2;
+        _ -> 0
+    end.
+main() -> io:format("local parameter=~p~n", [choose(13)]).

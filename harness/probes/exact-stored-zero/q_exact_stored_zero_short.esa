@@ -1,0 +1,25 @@
+-module(q_exact_stored_zero_short).
+-export([main/0]).
+sample(N) ->
+    io:format("sample(~p)~n", [N]),
+    N.
+mark(N) ->
+    io:format("mark(~p)~n", [N]),
+    N.
+main() ->
+    P = sample(0.0),
+    N = sample(-0.0),
+    Seed = mark(9),
+    io:format("seed=~p~n", [Seed]),
+    A = (P =:= N) andalso (mark(1) =:= 1),
+    B = (N =/= P) orelse (mark(2) =:= 0),
+    C = (N =/= P) andalso (mark(3) =:= 3),
+    D = (P =:= N) orelse (mark(4) =:= 4),
+    case A of
+        true -> io:format("unexpected A~n", []);
+        _ -> io:format("A=false~n", [])
+    end,
+    case B andalso C andalso D of
+        true -> io:format("B,C,D=true~n", []);
+        _ -> io:format("unexpected B,C,D~n", [])
+    end.

@@ -467,7 +467,7 @@ impl Translator {
                 ));
             }
             if let Some(exact) = self.exact_settled_numeric_comparison(op, left_node, &l, right_node, &r) {
-                return Ok(exact.to_string());
+                return Ok(exact);
             }
             if matches!(l.ty, Ty::I64 | Ty::F64) && matches!(r.ty, Ty::I64 | Ty::F64) {
                 let t = if l.ty == Ty::F64 || r.ty == Ty::F64 {

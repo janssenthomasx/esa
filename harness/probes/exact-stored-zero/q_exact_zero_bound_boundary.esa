@@ -1,0 +1,16 @@
+-module(q_exact_zero_bound_boundary).
+-export([main/0]).
+float_value(N) ->
+    io:format("value(~p)~n", [N]),
+    N.
+main() ->
+    P = float_value(0.0),
+    N = float_value(-0.0),
+    case P =:= N of
+        true -> io:format("exact~n", []);
+        _ -> io:format("not exact~n", [])
+    end,
+    case 1 of
+        _ when N =/= P -> io:format("guard different~n", []);
+        _ -> io:format("guard equal~n", [])
+    end.

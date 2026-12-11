@@ -1,0 +1,14 @@
+-module(q_exact_stored_zero_scalar).
+-export([main/0]).
+identity(N) ->
+    io:format("identity(~p)~n", [N]),
+    N.
+choose() ->
+    A = identity(-0.0),
+    B = identity(0.0),
+    case 2 of
+        _ when A =:= B -> 10;
+        _ when B =/= A -> 20;
+        _ -> 30
+    end.
+main() -> io:format("chosen=~p~n", [choose()]).

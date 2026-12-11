@@ -1,4 +1,4 @@
-//! Exact comparisons of settled operands with proven distinct numeric values.
+//! Exact comparisons of settled, proven native numeric operands.
 use crate::Translator;
 use esa_ast::{Code, Node, Ty, Val, Value};
 
@@ -8,14 +8,25 @@ enum NumericKind {
     Float,
 }
 
+fn is_stored_name(code: &str) -> bool {
+    crate::is_simple_path(code) && !code.contains('.') && !matches!(code, "true" | "false")
+}
+
+fn stored_variable_slot<'a>(node: &Node, value: &'a Val) -> Option<&'a str> {
+    if !matches!(node, Node::Var(_)) {
+        return None;
+    }
+    let Code::Str(code) = &value.code else { return None; };
+    is_stored_name(code).then_some(code.as_str())
+}
+
 fn settled_number_kind(node: &Node, value: &Val) -> Option<NumericKind> {
     // An expression can fail even if its eventual result type is
     // known. Only an immediate literal or a value already stored in
     // a variable can be omitted when the exact classes differ.
     let Code::Str(code) = &value.code else { return None; };
     let bare = code.strip_prefix('(').and_then(|s| s.strip_suffix(')')).unwrap_or(code);
-    let stored = crate::is_simple_path(code) && !code.contains('.')
-        && !matches!(code.as_str(), "true" | "false");
+    let stored = is_stored_name(code);
     match (node, &value.ty, &value.statik) {
         (Node::Int(_) | Node::Var(_), Ty::I64, Some(Value::Int(_)))
             if stored || bare.parse::<i64>().is_ok() =>
@@ -48,13 +59,13 @@ fn literal_zero_is_negative(node: &Node, value: &Val) -> Option<bool> {
 
 impl Translator {
     pub(crate) fn exact_settled_numeric_comparison(
-        &self,
+        &mut self,
         op: &str,
         left_node: &Node,
         left: &Val,
         right_node: &Node,
         right: &Val,
-    ) -> Option<&'static str> {
+    ) -> Option<String> {
         let answer = match op {
             "=:=" | "=:= " => "false",
             "=/=" => "true",
@@ -77,7 +88,41 @@ impl Translator {
                 && literal_zero_is_negative(left_node, left)
                     .zip(literal_zero_is_negative(right_node, right))
                     .is_some_and(|(a, b)| a != b));
-        differs.then_some(answer)
+        if differs {
+            return Some(answer.to_owned());
+        }
+        if left_kind != NumericKind::Float {
+            return None;
+        }
+        // Only the already stored typed values may be referenced twice.
+        // Their trace values prove the semantic kind, never their signs.
+        let l = stored_variable_slot(left_node, left)?;
+        let r = stored_variable_slot(right_node, right)?;
+        if l == r || self.has_comparison_math_name_conflict() {
+            return None;
+        }
+        self.needs_exact_float_math = true;
+        // Existing typed math contract: atan2(±0, -1) returns ±pi. Only
+        // invoke it for two runtime zeros, and otherwise use the same
+        // native comparison as before, including its inequality behavior.
+        let lsign = format!("sa_math_atan2({l}, -1.0)");
+        let rsign = format!("sa_math_atan2({r}, -1.0)");
+        Some(if op == "=/=" {
+            format!("(({l} != {r}) || (({l} == 0.0) && ({r} == 0.0) && ({lsign} != {rsign})))")
+        } else {
+            // The numeric equality means r is zero whenever l is zero.
+            format!("(({l} == {r}) && (({l} != 0.0) || ({lsign} == {rsign})))")
+        })
+    }
+
+    fn has_comparison_math_name_conflict(&self) -> bool {
+        // The existing import declares the sa_math_* namespace. Do not
+        // enable this path if source functions or lowered parameters
+        // already use it; keep the unsupported shape on its old path.
+        self.module.funcs.iter().any(|((name, _), clauses)| {
+            name.starts_with("sa_math_") || clauses.iter().flat_map(|cl| &cl.args).any(|arg|
+                matches!(arg, Node::Var(name) if name.to_lowercase().starts_with("sa_math_")))
+        })
     }
 }
 
@@ -94,6 +139,18 @@ mod tests {
         assert_eq!(literal_zero_is_negative(&Node::Float(-0.0), &lowered("0.0", -0.0)), None);
         assert_eq!(literal_zero_is_negative(&Node::Float(-0.5), &lowered("-0.5", -0.5)), None);
         assert_eq!(literal_zero_is_negative(&Node::Var("Z".into()), &lowered("t1", -0.0)), None);
+    }
+
+    #[test]
+    fn runtime_zero_comparison_requires_a_plain_stored_variable_slot() {
+        let lowered = |code: &str| Val::new(Code::Str(code.into()), Ty::F64, Some(Value::Float(-0.0)));
+        let variable = Node::Var("Z".into());
+        assert_eq!(stored_variable_slot(&variable, &lowered("t1")), Some("t1"));
+        for code in ["rec.field", "float_value(-0.0)", "-0.0", "arr[0]", "true"] {
+            assert_eq!(stored_variable_slot(&variable, &lowered(code)), None, "{code}");
+        }
+        let inline = Node::Call { module: None, name: "value".into(), args: vec![Node::Float(-0.0)] };
+        assert_eq!(stored_variable_slot(&inline, &lowered("t1")), None);
     }
 
     #[test]

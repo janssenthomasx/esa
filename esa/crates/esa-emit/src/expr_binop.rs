@@ -204,10 +204,9 @@ impl Translator {
                 ));
             }
             if let Some(exact) = self.exact_settled_numeric_comparison(op, l_node, &l, r_node, &r) {
-                // The settled operands have distinct source numeric
-                // kinds or distinct literal zero signs. Any preceding
-                // lowering stays in its original writer.
-                return Ok(Val::new(Code::Str(exact.to_string()), Ty::Bool, None));
+                // Keep preceding lowering in its original writer;
+                // any runtime sign check only reads already stored values.
+                return Ok(Val::new(Code::Str(exact), Ty::Bool, None));
             }
             if matches!(lt, Ty::I64 | Ty::F64) && matches!(rt, Ty::I64 | Ty::F64) {
                 let t = if lt == Ty::F64 || rt == Ty::F64 {

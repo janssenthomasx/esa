@@ -796,3 +796,37 @@ fn explicit_or_possible_indirect_exports_are_not_renamed() {
         assert!(!sla.contains("__erlsa_private_select_"), "{case}: {sla}");
     }
 }
+
+
+#[test]
+fn exact_stored_floats_read_signs_only_behind_both_runtime_zero_checks() {
+    let sla = emit_fixture("exact-stored-zero", "q_exact_zero_bound_boundary");
+    assert_eq!(sla.matches("@import \"sa_std/core/num/math.sai\"").count(), 1, "{sla}");
+    let body = main_body(&sla);
+    for call in ["float_value(0.0)", "float_value(-0.0)"] {
+        assert_eq!(body.matches(call).count(), 1, "{body}");
+    }
+    assert!(body.contains("((t1 == t2) && ((t1 != 0.0) || (sa_math_atan2(t1, -1.0) == sa_math_atan2(t2, -1.0))))"), "{body}");
+    assert!(body.contains("((t2 != t1) || ((t2 == 0.0) && (t1 == 0.0) && (sa_math_atan2(t2, -1.0) != sa_math_atan2(t1, -1.0))))"), "{body}");
+}
+
+#[test]
+fn stored_zero_guards_do_not_use_trace_signs_or_change_loose_comparisons() {
+    let sla = emit_fixture("exact-stored-zero", "q_exact_stored_zero_scalar");
+    let (_, choose) = sla.split_once("fn choose(").unwrap();
+    let body = choose.split_once("\n}").unwrap().0;
+    assert!(body.contains("let t1 = identity(-0.0);") && body.contains("let t2 = identity(0.0);"), "{body}");
+    assert!(body.contains("if ((t1 == t2) &&") && body.contains("else if ((t2 != t1) ||"), "{body}");
+    let sla = emit_fixture("exact-stored-zero", "q_exact_stored_zero_control");
+    let body = main_body(&sla);
+    assert!(body.contains("(t1 == t3)") && body.contains("(t1 != t3)"), "{body}");
+    assert!(!body.contains("sa_math_atan2(float_value"), "{body}");
+}
+
+#[test]
+fn stored_zero_comparison_never_introduces_a_shadowed_math_import() {
+    for case in ["q_exact_stored_zero_shadow", "q_exact_stored_zero_param"] {
+        let sla = emit_fixture("exact-stored-zero", case);
+        assert!(!sla.contains("sa_std/core/num/math.sai") && !sla.contains(", -1.0)"), "{sla}");
+    }
+}

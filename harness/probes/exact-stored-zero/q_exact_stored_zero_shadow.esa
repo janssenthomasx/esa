@@ -1,0 +1,20 @@
+-module(q_exact_stored_zero_shadow).
+-export([main/0]).
+sa_math_atan2() ->
+    io:format("local atan2~n", []),
+    11.
+sa_math_cos() ->
+    io:format("local cos~n", []),
+    12.
+sample(N) ->
+    io:format("sample(~p)~n", [N]),
+    N.
+main() ->
+    First = sa_math_atan2(),
+    Second = sa_math_cos(),
+    P = sample(-0.0),
+    Q = sample(-0.0),
+    case P =:= Q of
+        true -> io:format("same=~p,~p~n", [First, Second]);
+        _ -> io:format("unexpected difference~n", [])
+    end.

@@ -131,8 +131,8 @@ pub struct Translator {
     /// an unguarded Dual arithmetic refuses 4011 instead of
     /// emitting its float-form guard.
     pub guard_unsafe: usize,
-    /// An exact dynamic float match may have to distinguish the two zeros.
-    pub(crate) needs_float_match_math: bool,
+    /// Exact float matches and comparisons may distinguish the two zeros.
+    pub(crate) needs_exact_float_math: bool,
     /// Sequencing context for ordinary calls that would otherwise
     /// remain as inline SLA expressions.
     pub(crate) eager_value_calls: bool,
@@ -226,7 +226,7 @@ impl Translator {
             tri_out_structs: Vec::new(),
             hetero_out_structs: Vec::new(),
             guard_unsafe: 0,
-            needs_float_match_math: false,
+            needs_exact_float_math: false,
             eager_value_calls: false,
             private_select_symbol: None,
             guard_str_helpers: Vec::new(),
