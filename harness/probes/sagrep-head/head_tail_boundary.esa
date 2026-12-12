@@ -1,0 +1,5 @@
+-module(head_tail_boundary).
+-export([main/0]).
+pick([X|T], [X|T]) -> 1;
+pick(_, _) -> 0.
+main() -> io:format("~p~n", [pick("ab", "ac")]).

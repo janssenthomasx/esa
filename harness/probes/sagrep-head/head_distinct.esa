@@ -1,0 +1,10 @@
+-module(head_distinct).
+-export([main/0]).
+independent([X|_], [Y|_]) -> X + Y;
+independent(_, _) -> 0.
+any([_|_], [_|_]) -> 1;
+any(_, _) -> 0.
+main() ->
+    io:format("~p~n", [independent("a", "b")]),
+    io:format("~p~n", [any("a", "b")]),
+    io:format("~p~n", [any("a", "")]).

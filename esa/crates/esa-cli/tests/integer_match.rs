@@ -1891,3 +1891,42 @@ fn singleton_maps_get_evaluates_entry_then_default_once_and_uses_the_chosen_slot
         assert!(!main.contains("MapOut") && !main.contains(".vals"), "{main}");
     }
 }
+
+#[test]
+fn sagrep_repeated_heads_compare_real_elements_and_correct_the_oracle() {
+    const CHECK: &str = "p0_len >= 1 && p1_len >= 1 && p0[0] == p1[0]";
+    for name in ["core2", "head_pairs", "head_overlap", "head_effect"] {
+        let sla = emit_fixture("sagrep-head", name);
+        let (program, assertions) = sla.split_once("@test ").unwrap();
+        assert!(program.contains(CHECK), "{name}: {program}");
+        if name == "core2" {
+            assert!(assertions.contains(" != 2 { panic(101); }"), "{assertions}");
+        }
+        if name == "head_effect" {
+            assert_eq!(main_body(&sla).matches(" = step(").count(), 2);
+            assert!(assertions.contains(" != 2 { panic(101); }"), "{assertions}");
+        }
+    }
+    let guarded = emit_fixture("sagrep-head", "head_guard");
+    let first = guarded.find(&format!("{CHECK} && (p0[0] > 97)")).unwrap();
+    let second = guarded.rfind(CHECK).unwrap();
+    assert!(first < second && second < guarded.find("return 30;").unwrap(), "{guarded}");
+    assert_eq!(guarded.matches(" != 30 {").count(), 2);
+    let independent = emit_fixture("sagrep-head", "head_distinct");
+    assert!(!independent.contains("p0[0] == p1[0]"), "{independent}");
+}
+
+#[test]
+fn sagrep_repeated_heads_refuse_unproved_shapes_without_a_target() {
+    for name in ["head_atom_boundary", "head_float_boundary", "head_tail_boundary",
+                 "head_arity_boundary", "head_wide_boundary", "head_link_boundary"] {
+        let input = fixture_path("sagrep-head", name);
+        let scratch = Scratch::new();
+        let out = scratch.0.join("case.sla");
+        let result = Command::new(env!("CARGO_BIN_EXE_esa")).arg(input).arg("-o").arg(&out)
+            .current_dir(&scratch.0).output().expect("run ESA");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{name}: {stderr}");
+        assert!(stderr.contains("[ERLSA-4014]") && !out.exists(), "{name}: {stderr}");
+    }
+}

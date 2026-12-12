@@ -1,0 +1,10 @@
+-module(head_pairs).
+-export([main/0]).
+pick([X|_], [X|_]) -> X;
+pick(_, _) -> 0.
+main() ->
+    io:format("~p~n", [pick("ax", "ay")]),
+    io:format("~p~n", [pick("ax", "bx")]),
+    io:format("~p~n", [pick("", "a")]),
+    io:format("~p~n", [pick("a", "")]),
+    io:format("~p~n", [pick("", "")]).

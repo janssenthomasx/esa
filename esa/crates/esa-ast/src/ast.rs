@@ -154,6 +154,47 @@ pub struct FnClause {
     pub body: Vec<Node>,
 }
 
+impl FnClause {
+    /// In f([H | T], [H | U]), the second H is a match, not a new
+    /// binding. The anonymous variable _ is fresh at every occurrence.
+    /// This profile does not compare list tails or nested patterns.
+    pub fn paired_list_heads(&self) -> Result<bool, crate::Refusal> {
+        if let [
+            Node::List { items: xs, tail: xt },
+            Node::List { items: ys, tail: yt },
+        ] = self.args.as_slice() {
+            if let ([Node::Var(x)], [Node::Var(y)], Some(Node::Var(t)), Some(Node::Var(u))) =
+                (xs.as_slice(), ys.as_slice(), xt.as_deref(), yt.as_deref())
+            {
+                if x != "_" && x == y && t != x && u != x && (t == "_" || t != u) {
+                    return Ok(true);
+                }
+            }
+        }
+
+        // Outside the proved pair, do not silently rebind a direct
+        // list variable to a second head, tail or whole parameter.
+        let unsupported = || crate::Refusal::new("4014",
+            "repeated list variables need two single heads and independent variable tails".into());
+        let mut bound = std::collections::HashSet::new();
+        for arg in &self.args {
+            if let Node::List { items, tail } = arg {
+                for part in items.iter().chain(tail.as_deref()) {
+                    if let Node::Var(v) = part {
+                        if v != "_" && !bound.insert(v) {
+                            return Err(unsupported());
+                        }
+                    }
+                }
+            }
+        }
+        if self.args.iter().any(|p| matches!(p, Node::Var(v) if bound.contains(v))) {
+            return Err(unsupported());
+        }
+        Ok(false)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Module {
     pub name: Option<String>,

@@ -1,0 +1,10 @@
+-module(head_guard).
+-export([main/0]).
+choose([X|_], [X|_]) when X > 97 -> 10;
+choose([X|_], [X|_]) -> 20;
+choose(_, _) -> 30.
+main() ->
+    io:format("~p~n", [choose("bx", "by")]),
+    io:format("~p~n", [choose("ax", "ay")]),
+    io:format("~p~n", [choose("ax", "bx")]),
+    io:format("~p~n", [choose("bx", "ax")]).

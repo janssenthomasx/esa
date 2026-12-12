@@ -1,0 +1,5 @@
+-module(head_atom_boundary).
+-export([main/0]).
+pick([X|_], [X|_]) -> 1;
+pick(_, _) -> 0.
+main() -> io:format("~p~n", [pick([red], [green])]).

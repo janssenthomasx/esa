@@ -1,0 +1,11 @@
+-module(head_effect).
+-export([main/0]).
+step([H|_], [H|_]) ->
+    io:format("~p~n", [H]),
+    1;
+step(_, _) ->
+    io:format("~p~n", [0]),
+    2.
+main() ->
+    io:format("~p~n", [step("a", "b")]),
+    io:format("~p~n", [step("a", "a")]).

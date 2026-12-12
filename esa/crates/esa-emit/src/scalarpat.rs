@@ -165,6 +165,7 @@ impl Translator {
         let mut env: VEnv = HashMap::new();
         let mut dual: HashMap<String, String> = HashMap::new();
         let mut tails: Vec<TailCopy> = Vec::new();
+        let paired = cl.paired_list_heads()?;
         for (j, p) in cl.args.iter().enumerate() {
             let nm = &names[j];
             // G25: a Tri param (three-form, or is_number + trace
@@ -352,7 +353,8 @@ impl Translator {
                 for (j2, item) in items.iter().enumerate() {
                     match item {
                         Node::Var(v) => {
-                            if v != "_" {
+                            // The second head tests the first binding.
+                            if v != "_" && !(paired && j == 1) {
                                 env.insert(
                                     v.clone(),
                                     Val::new(
@@ -592,6 +594,11 @@ impl Translator {
                     ));
                 }
             }
+        }
+        if cl.paired_list_heads()? {
+            // Both lengths must succeed before either array read;
+            // a mismatched pair must not reach guards or the body.
+            conds.push(format!("{}[0] == {}[0]", names[0], names[1]));
         }
         if let Some(guard) = &cl.guard {
             let checked_integer = self.function_uses_integer_guard_groups(key);

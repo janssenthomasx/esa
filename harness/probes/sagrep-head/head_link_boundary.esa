@@ -1,0 +1,5 @@
+-module(head_link_boundary).
+-export([main/0]).
+pick([X|_], X) -> 1;
+pick(_, _) -> 0.
+main() -> io:format("~p~n", [pick("a", 98)]).

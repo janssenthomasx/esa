@@ -1,0 +1,17 @@
+-module(head_overlap).
+-export([main/0]).
+prefix(_, []) -> true;
+prefix([], _) -> false;
+prefix([H|Left], [H|Right]) -> prefix(Left, Right);
+prefix(_, _) -> false.
+scan([], _, N) -> N;
+scan([H|T], P, N) ->
+    case prefix([H|T], P) of
+        true -> scan(T, P, N + 1);
+        false -> scan(T, P, N)
+    end.
+main() ->
+    io:format("~p~n", [scan("aabaa", "aa", 0)]),
+    io:format("~p~n", [scan("aaa", "aa", 0)]),
+    io:format("~p~n", [scan("bba", "ab", 0)]),
+    io:format("~p~n", [scan("a", "aa", 0)]).

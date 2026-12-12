@@ -39,6 +39,16 @@ impl Translator {
         // port refuses binary patterns as 4014 here.)
         if let Some(clauses) = self.module.get_func(key) {
             for cl in clauses {
+                // Do not compare raw representations of atoms, mixed
+                // elements, zero-capacity arrays or structures.
+                if cl.paired_list_heads()? && !(info.kind == "scalar"
+                    && info.param_types.len() == 2
+                    && info.param_types.iter().all(|t| matches!(t,
+                        Ty::List(elem, cap) if **elem == Ty::I64 && *cap > 0)))
+                {
+                    return Err(Refusal::new("4014",
+                        "repeated list heads require two integer-list parameters".into()));
+                }
                 for stmt in &cl.body {
                     Self::check_case_patterns(stmt)?;
                 }

@@ -306,8 +306,12 @@ impl Evaluator {
             for cl in &clauses {
                 let mut b: Env = Env::new();
                 let mut ok = true;
+                // Only the paired-head profile shares bindings across
+                // arguments. ev_match performs Erlang exact equality.
+                let paired = cl.paired_list_heads()?;
+                let empty = Env::new();
                 for (p, v) in cl.args.iter().zip(arg_vals.iter()) {
-                    match ev_match(p, v, &Env::new())? {
+                    match ev_match(p, v, if paired { &b } else { &empty })? {
                         Some(bb) => b.extend(bb),
                         None => {
                             ok = false;

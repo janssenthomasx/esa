@@ -1,0 +1,5 @@
+-module(head_arity_boundary).
+-export([main/0]).
+pick([X|_], [X|_], N) -> N;
+pick(_, _, _) -> 0.
+main() -> io:format("~p~n", [pick("a", "b", 9)]).
