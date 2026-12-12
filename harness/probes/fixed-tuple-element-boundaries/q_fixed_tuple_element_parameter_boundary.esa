@@ -1,0 +1,6 @@
+-module(q_fixed_tuple_element_parameter_boundary).
+-export([main/0]).
+pick(N) -> element(1, {N, 7}).
+main() ->
+    R = pick(5),
+    io:format("parameter=~p~n", [R]).

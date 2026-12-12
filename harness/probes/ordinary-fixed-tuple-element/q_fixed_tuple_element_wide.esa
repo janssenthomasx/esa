@@ -1,0 +1,7 @@
+-module(q_fixed_tuple_element_wide).
+-export([main/0]).
+observe(N) -> io:format("wide-own=~p~n", [N]), N.
+main() ->
+    N = observe(9007199254740993),
+    A = element(8, {1, 2, 3, 4, 5, 6, 9007199254740992, N}),
+    io:format("wide-picked=~p~n", [A]).

@@ -1,0 +1,7 @@
+-module(q_fixed_tuple_element_index_boundary).
+-export([main/0]).
+observe(N) -> io:format("index=~p~n", [N]), N.
+main() ->
+    I = observe(2),
+    R = element(I, {7, 9}),
+    io:format("indexed=~p~n", [R]).

@@ -1,0 +1,6 @@
+-module(q_fixed_tuple_element_qualified).
+-export([main/0]).
+main() ->
+    N = -7, Alias = N,
+    R = erlang:element(1, {Alias, 5}),
+    io:format("qualified=~p~n", [R]).

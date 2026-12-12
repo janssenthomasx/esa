@@ -41,6 +41,40 @@ impl Translator {
         ))
     }
 
+    fn fixed_integer_tuple_field(&self, args: &[Node], env: &VEnv) -> Option<Val> {
+        let [Node::Int(index), Node::Tuple(fields)] = args else { return None; };
+        let index = usize::try_from(*index).ok()?.checked_sub(1)?;
+        let selected = fields.get(index)?;
+        if fields.len() > 8 || self.lowering_guard || self.mb_uses
+            || !self.spawn_pids.is_empty() || !self.spawn_map.is_empty()
+        {
+            return None;
+        }
+        let key = self.cur_fn.as_ref()?;
+        let info = self.fns.iter().find_map(|(k, info)| (k == key).then_some(info))?;
+        if self.funref_only.contains(key) || !matches!(info.kind.as_str(), "main" | "scalar") {
+            return None;
+        }
+        // Erlang evaluates every tuple field, not just the selected
+        // one. Omit the tuple only when each field is an effect-free
+        // integer literal or a read of an already settled scalar.
+        // Static values establish the class, not the selected value.
+        if !fields.iter().all(|field| match field {
+            Node::Int(n) => *n != i64::MIN,
+            Node::Var(name) if name != "_" => env.get(name).is_some_and(|v|
+                matches!(&v.statik, Some(Value::Int(_)))
+                    && self.proven_settled_integer(field, env, info)),
+            _ => false,
+        }) {
+            return None;
+        }
+        match selected {
+            Node::Int(n) => Some(Val::new(Code::Str(n.to_string()), Ty::I64, Some(Value::Int(*n)))),
+            Node::Var(name) => env.get(name).cloned(),
+            _ => None,
+        }
+    }
+
     pub(crate) fn lower_element(
         &mut self,
         args: &[Node],
@@ -48,6 +82,12 @@ impl Translator {
         w: &mut Writer,
         atoms: Option<&[(String, i64)]>,
     ) -> Result<Val, Refusal> {
+        // The static-first BIF path already handled closed tuples.
+        // This fallback can use the existing slot for a settled field
+        // without requiring a target tuple struct or a runtime index.
+        if let Some(value) = self.fixed_integer_tuple_field(args, env) {
+            return Ok(value);
+        }
         // The index must be static (1-based).
         let idx_v = self.lower_expr(&args[0], env, w, atoms, None)?;
         let n = match idx_v.statik {

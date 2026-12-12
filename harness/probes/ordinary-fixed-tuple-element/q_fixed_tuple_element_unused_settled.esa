@@ -1,0 +1,7 @@
+-module(q_fixed_tuple_element_unused_settled).
+-export([main/0]).
+observe(N) -> io:format("prior=~p~n", [N]), N.
+main() ->
+    A = observe(3), B = observe(5),
+    R = element(3, {A, B, 2}),
+    io:format("literal-picked=~p~n", [R]).

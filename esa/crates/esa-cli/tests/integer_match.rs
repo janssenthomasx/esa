@@ -679,6 +679,17 @@ fn differently_typed_bound_guard_values_keep_evaluation_and_short_circuit_struct
 }
 
 #[test]
+fn direct_fixed_tuple_element_reads_the_existing_integer_slot() {
+    let sla = emit_fixture("ordinary-fixed-tuple-element", "q_fixed_tuple_element_settled");
+    let body = main_body(&sla);
+    let call = body.lines().find(|line| line.contains(" = observe(9);")).unwrap();
+    let slot = call.trim().strip_prefix("let ").unwrap().split_once(" = ").unwrap().0;
+    assert_eq!(body.matches("observe(9)").count(), 1, "{body}");
+    assert!(body.contains(&format!("println(\"picked={{}}\", {slot});")), "{body}");
+    assert!(!body.contains(".f0") && !body.contains(".f1"), "{body}");
+}
+
+#[test]
 fn bounded_print_prefix_keeps_existing_callee_and_short_circuit_effects() {
     let sla = emit_fixture("ordinary-printed-bool-short", "q_short_bool_body_dynamic_case");
     let (_, function) = sla.split_once("fn tap(n: i64, v: i64) -> i64 {").unwrap();

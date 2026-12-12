@@ -1,0 +1,7 @@
+-module(q_fixed_tuple_element_settled).
+-export([main/0]).
+observe(N) -> io:format("own=~p~n", [N]), N.
+main() ->
+    N = observe(9),
+    A = element(2, {8, N, 3}),
+    io:format("picked=~p~n", [A]).

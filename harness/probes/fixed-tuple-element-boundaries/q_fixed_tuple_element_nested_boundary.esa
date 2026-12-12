@@ -1,0 +1,6 @@
+-module(q_fixed_tuple_element_nested_boundary).
+-export([main/0]).
+main() ->
+    N = 3,
+    R = element(2, {{N, 2}, 7}),
+    io:format("nested=~p~n", [R]).

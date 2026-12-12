@@ -1,0 +1,6 @@
+-module(q_fixed_tuple_element_mixed_boundary).
+-export([main/0]).
+main() ->
+    N = 7,
+    R = element(2, {tag, N}),
+    io:format("mixed=~p~n", [R]).

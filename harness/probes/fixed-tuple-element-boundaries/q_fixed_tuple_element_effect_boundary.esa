@@ -1,0 +1,7 @@
+-module(q_fixed_tuple_element_effect_boundary).
+-export([main/0]).
+observe(N) -> io:format("field=~p~n", [N]), N.
+main() ->
+    N = 3,
+    R = element(2, {observe(N), 9}),
+    io:format("effect=~p~n", [R]).

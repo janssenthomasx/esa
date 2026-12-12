@@ -1,0 +1,6 @@
+-module(q_fixed_tuple_element).
+-export([main/0]).
+main() ->
+    A = element(2, {4, 7, 9}),
+    B = element(1, {2}),
+    io:format("element=~p,~p~n", [A, B]).

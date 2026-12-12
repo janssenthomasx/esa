@@ -1,0 +1,6 @@
+-module(q_fixed_tuple_element_wide_shape_boundary).
+-export([main/0]).
+main() ->
+    N = 9,
+    R = element(9, {1, 2, 3, 4, 5, 6, 7, 8, N}),
+    io:format("wide-shape=~p~n", [R]).
