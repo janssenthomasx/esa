@@ -679,6 +679,27 @@ fn differently_typed_bound_guard_values_keep_evaluation_and_short_circuit_struct
 }
 
 #[test]
+fn private_bool_short_circuit_reads_the_actual_scalar_return() {
+    let sla = emit_fixture("ordinary-private-bool-short", "q_short_bool_pure_arg_effect");
+    assert!(sla.contains("fn identity(_tag: i64, v: i64) -> i64 {\n    return v;"));
+    let body = main_body(&sla);
+    for n in 1..=8 {
+        assert_eq!(body.matches(&format!("observe({n})")).count(), 1, "{body}");
+    }
+    assert!(body.contains("println(\"ordered={},{},{},{}\""), "{body}");
+    assert!(body.find("if (").unwrap() < body.find("observe(2)").unwrap(), "{body}");
+
+    let sla = emit_fixture("ordinary-private-bool-short", "q_short_bool_pure_prior_atom");
+    let body = main_body(&sla);
+    for (literal, operator) in [(2, "!="), (3, "==")] {
+        let call = format!(" = identity({literal});");
+        let line = body.lines().find(|line| line.contains(&call)).unwrap();
+        let slot = line.trim().strip_prefix("let ").unwrap().split_once(" = ").unwrap().0;
+        assert!(body.contains(&format!("({slot} {operator} {literal})")), "{body}");
+    }
+}
+
+#[test]
 fn generated_signed_integer_arithmetic_assertions_use_erlang_quotients_and_remainders() {
     let sla = emit_fixture("ordinary-c02-scalar", "q_c02_signed_arithmetic");
     let body = main_body(&sla);

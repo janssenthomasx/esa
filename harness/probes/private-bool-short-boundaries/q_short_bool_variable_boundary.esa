@@ -1,0 +1,8 @@
+-module(q_short_bool_variable_boundary).
+-export([main/0]).
+identity(V) -> V.
+main() ->
+    Flag = true,
+    A = identity(Flag) andalso identity(true),
+    R = case A of true -> 1; _ -> 0 end,
+    io:format("var-boundary=~p~n", [R]).

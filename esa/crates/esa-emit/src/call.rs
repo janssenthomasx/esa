@@ -14,6 +14,7 @@ impl Translator {
         env: &mut VEnv,
         w: &mut Writer,
         atoms: Option<&[(String, i64)]>,
+        bool_arg: Option<(usize, bool)>,
     ) -> Result<Val, Refusal> {
         self.check_function_guard_argument_slots(info, args, env)?;
         let name = info.key.0.clone();
@@ -504,6 +505,20 @@ impl Translator {
             // outer println can begin streaming its format chunks.
             // A result projected into multiple fields is also evaluated once.
             code = self.materialize(&code, w);
+        }
+        if let Some((index, literal)) = bool_arg {
+            // Decode the actual call result, not its trace or the
+            // supplied source literal. The producer returns this
+            // parameter unchanged, and its atom encoding above is
+            // the same tag used for the comparison here.
+            let tag = sla_args.get(index).and_then(|code| code.parse::<i64>().ok());
+            let Some(tag) = tag.filter(|_| info.kind == "scalar" && ret == Some(Ty::Atom)
+                && sla_args.len() == info.key.1)
+            else {
+                return Err(Refusal::new("4012", "Boolean operand lost its scalar literal tag".into()));
+            };
+            let test = if literal { "==" } else { "!=" };
+            return Ok(Val::new(Code::Str(format!("({code} {test} {tag})")), Ty::Bool, None));
         }
         Ok(Val::new(Code::Str(code), ret.unwrap_or(Ty::Unknown), static_v))
     }

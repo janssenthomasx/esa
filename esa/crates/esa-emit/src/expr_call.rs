@@ -33,6 +33,7 @@ impl Translator {
         env: &mut VEnv,
         w: &mut Writer,
         atoms: Option<&[(String, i64)]>,
+        short_bool_operand: bool,
     ) -> Result<Val, Refusal> {
         let (module, name, args) = match node {
             Node::Call { module, name, args } => (module, name, args),
@@ -320,7 +321,12 @@ impl Translator {
         let info = self.fn_info(&key).clone();
         let arg_pairs: Vec<(usize, Node)> =
             args.iter().enumerate().map(|(j, a)| (j, a.clone())).collect();
-        self.lower_local_call(&info, &arg_pairs, env, w, atoms)
+        let bool_arg = short_bool_operand.then(|| self.private_bool_operand_argument(&info, args)).flatten();
+        if bool_arg.is_some() {
+            self.with_eager_value_calls(|tr| tr.lower_local_call(&info, &arg_pairs, env, w, atoms, bool_arg))
+        } else {
+            self.lower_local_call(&info, &arg_pairs, env, w, atoms, None)
+        }
     }
 
     /// G14 (C2): apply a link-helper's bookkeeping at a main/0

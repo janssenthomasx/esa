@@ -1,0 +1,11 @@
+-module(q_short_bool_pure_prior_atom).
+-export([main/0]).
+identity(V) -> V.
+main() ->
+    Label = ready,
+    io:format("prior=~p~n", [Label]),
+    X = identity(false) orelse identity(true),
+    Y = identity(true) andalso identity(false),
+    A = case X of true -> 1; _ -> 0 end,
+    B = case Y of true -> 1; _ -> 0 end,
+    io:format("after-prior=~p,~p~n", [A, B]).

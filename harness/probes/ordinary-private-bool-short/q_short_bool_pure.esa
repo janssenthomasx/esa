@@ -1,0 +1,13 @@
+-module(q_short_bool_pure).
+-export([main/0]).
+identity(V) -> V.
+main() ->
+    A = identity(false) andalso identity(true),
+    B = identity(true) orelse identity(false),
+    C = identity(true) andalso identity(false),
+    D = identity(false) orelse identity(true),
+    RA = case A of true -> 1; _ -> 0 end,
+    RB = case B of true -> 1; _ -> 0 end,
+    RC = case C of true -> 1; _ -> 0 end,
+    RD = case D of true -> 1; _ -> 0 end,
+    io:format("pure=~p,~p,~p,~p~n", [RA, RB, RC, RD]).

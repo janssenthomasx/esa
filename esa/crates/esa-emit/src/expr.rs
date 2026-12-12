@@ -350,7 +350,7 @@ impl Translator {
                     _ => Err(Refusal::new("4012", "bad unary op".to_string())),
                 }
             }
-            Node::Call { .. } => self.lower_call(node, env, w, atoms),
+            Node::Call { .. } => self.lower_call(node, env, w, atoms, false),
             Node::Match { pat, expr } => {
                 let v = self.lower_match_rhs(pat, expr, env, w, atoms)?;
                 self.match_value(pat, v, env, w, atoms)

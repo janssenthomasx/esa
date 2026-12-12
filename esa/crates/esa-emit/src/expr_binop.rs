@@ -29,7 +29,12 @@ impl Translator {
             ));
         }
         if matches!(op, "andalso" | "orelse" | "and" | "or") {
-            let l = self.lower_expr(l_node, env, w, atoms, None)?;
+            let short = matches!(op, "andalso" | "orelse");
+            let l = if short && matches!(l_node, Node::Call { .. }) {
+                self.lower_call(l_node, env, w, atoms, true)?
+            } else {
+                self.lower_expr(l_node, env, w, atoms, None)?
+            };
             // G41 C: the right operand of andalso/orelse is
             // short-circuited at runtime, so lowering it eagerly
             // into the same statement block would run its
@@ -50,7 +55,11 @@ impl Translator {
             // specialized paths unchanged here.
             if matches!(op, "andalso" | "orelse") {
                 let mut w_r = Writer::new();
-                let r = self.lower_expr(r_node, env, &mut w_r, atoms, None)?;
+                let r = if matches!(r_node, Node::Call { .. }) {
+                    self.lower_call(r_node, env, &mut w_r, atoms, true)?
+                } else {
+                    self.lower_expr(r_node, env, &mut w_r, atoms, None)?
+                };
                 let sop = if op == "andalso" { "&&" } else { "||" };
                 if w_r.lines.is_empty() {
                     return Ok(Val::new(

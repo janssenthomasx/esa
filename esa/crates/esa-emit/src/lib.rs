@@ -54,6 +54,7 @@ pub mod list_exact;
 pub mod list_hetero;
 mod list_map_literal;
 mod mixed_case_guard;
+mod private_bool_operand;
 pub mod listlit;
 pub mod listrec;
 pub mod lists;

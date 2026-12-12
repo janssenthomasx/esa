@@ -1,0 +1,7 @@
+-module(q_short_bool_non_boolean_boundary).
+-export([main/0]).
+identity(V) -> V.
+main() ->
+    A = false andalso identity(neither),
+    R = case A of true -> 1; _ -> 0 end,
+    io:format("skipped-nonbool=~p~n", [R]).
