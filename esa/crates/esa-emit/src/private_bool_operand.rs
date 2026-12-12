@@ -1,6 +1,7 @@
 //! Boolean consumer of an existing scalar atom return. The producer
 //! remains a regular local call returning its original parameter.
 use crate::Translator;
+use esa_ast::guarded_if::integer_if_print_args;
 use esa_ast::{FnInfo, Node, Ty};
 use std::collections::HashSet;
 
@@ -21,8 +22,8 @@ impl Translator {
             return None;
         }
         let [clause] = self.module.get_func(key)?.as_slice() else { return None; };
-        let [Node::Var(returned)] = clause.body.as_slice() else { return None; };
-        if clause.guard.is_some() || clause.args.len() != key.1 {
+        let (Node::Var(returned), prefix) = clause.body.split_last()? else { return None; };
+        if clause.guard.is_some() || clause.args.len() != key.1 || prefix.len() > 4 {
             return None;
         }
         let mut source_names = HashSet::new();
@@ -49,6 +50,21 @@ impl Translator {
             _ => return None,
         };
         if info.param_types[index] != Ty::Atom {
+            return None;
+        }
+        // An existing, literal newline print can run before the
+        // return without altering its immutable atom parameter.
+        // Require all formatting arguments to be direct integers,
+        // not computed values, projections or arbitrary effects.
+        if !prefix.iter().all(|stmt| integer_if_print_args(stmt).is_some_and(|items|
+            items.iter().all(|item| match item {
+                Node::Int(value) => *value != i64::MIN,
+                Node::Var(name) => clause.args.iter().position(|p|
+                    matches!(p, Node::Var(formal) if formal == name))
+                        .is_some_and(|j| j != index && info.param_types[j] == Ty::I64),
+                _ => false,
+            })))
+        {
             return None;
         }
         // With at most one integer sibling there is no competing

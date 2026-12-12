@@ -679,6 +679,21 @@ fn differently_typed_bound_guard_values_keep_evaluation_and_short_circuit_struct
 }
 
 #[test]
+fn bounded_print_prefix_keeps_existing_callee_and_short_circuit_effects() {
+    let sla = emit_fixture("ordinary-printed-bool-short", "q_short_bool_body_dynamic_case");
+    let (_, function) = sla.split_once("fn tap(n: i64, v: i64) -> i64 {").unwrap();
+    let function = function.split_once("\n}").unwrap().0;
+    assert_eq!(function.trim(), "println(\"body={}\", n);\n    println(\"tail={}\", n);\n    return v;");
+    let body = main_body(&sla);
+    assert!(body.contains("println(\"after={},{}\"") && !body.contains("println(\"after=0,1\""));
+    assert_eq!(body.matches("tap(").count(), 4);
+    assert!(body.find("if (").unwrap() < body.find("tap(2,").unwrap());
+
+    let historical = emit_fixture("ordinary-c02-scalar", "q_c02_short_circuit_effects");
+    assert!(historical.contains("fn tap(n: i64, v: i64) -> i64 {\n    println(\"tap={}\", n);\n    return v;"));
+}
+
+#[test]
 fn private_bool_short_circuit_reads_the_actual_scalar_return() {
     let sla = emit_fixture("ordinary-private-bool-short", "q_short_bool_pure_arg_effect");
     assert!(sla.contains("fn identity(_tag: i64, v: i64) -> i64 {\n    return v;"));
