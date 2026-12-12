@@ -1,0 +1,17 @@
+-module(linerename).
+-export([main/0]).
+main() ->
+    case io:get_line("") of
+        eof -> erlang:halt(1);
+        {error, _} -> erlang:halt(2);
+        Row when erlang:length(Row) =< 64 ->
+            case lists:all(fun(Code) -> Code > 0 andalso Code < 128 end, Row) of
+                true ->
+                    case string:str(Row, " N") of
+                        0 -> erlang:halt(1);
+                        _ -> erlang:halt(0)
+                    end;
+                false -> erlang:halt(2)
+            end;
+        _ -> erlang:halt(2)
+    end.

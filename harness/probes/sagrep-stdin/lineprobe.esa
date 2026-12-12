@@ -1,0 +1,17 @@
+-module(lineprobe).
+-export([main/0]).
+main() ->
+    case io:get_line("") of
+        eof -> erlang:halt(1);
+        {error, _} -> erlang:halt(2);
+        Line when erlang:length(Line) =< 64 ->
+            case lists:all(fun(B) -> B > 0 andalso B < 128 end, Line) of
+                true ->
+                    case string:str(Line, "needle") of
+                        0 -> erlang:halt(1);
+                        _ -> erlang:halt(0)
+                    end;
+                false -> erlang:halt(2)
+            end;
+        _ -> erlang:halt(2)
+    end.

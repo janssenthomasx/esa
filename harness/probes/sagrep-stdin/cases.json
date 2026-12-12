@@ -1,0 +1,157 @@
+{
+  "source_base": "8963115ff86550662c3bbd95c99ddc4d220d72d6",
+  "source_base_tree": "23790c8fd59b5ffb913822beac0e6be22d25abcd",
+  "sci": {
+    "commit": "ca28dc0f160e1bc2211a0badae6b26ecb5deff2c",
+    "tree": "a00eebee55f19736a9ed96fa5b8201cd7855501b"
+  },
+  "sa_plugin_sla": {
+    "commit": "a274cb8a2dbd431acf975f80865814011b26330a",
+    "tree": "f35b644fe221144349060bc3652e6b84052cd88e"
+  },
+  "host": "Linux/amd64; OTP 27; C locale; UTC; explicit process stdin only",
+  "sha256": {
+    "esa": "e3a2036bea53627c56615963314c16e541e144ed48288033fb6bc807be6a8272",
+    "rustc": "4b5fa0c9e8728ad557ac46724cfeee63b8e5849dd3c3e93f9f21ff32967730df",
+    "cargo": "f5feea24962b670205ff7e8d9d465e4a2444f8e5b741beb063d3060d09c40f7f",
+    "sa": "effaecfeb6652876629be46efab649efb3b6a5439724dfe4839603c9c154adf0",
+    "sla": "05f84b8d1ea8a11f2424ce08963e7856d1965fb25eafdab0b55d25b7130c1ecd",
+    "stdlib": "bc6905daf8527484c136e16bd99983cf4ce58216e8ebf25caef2b4c92a13d366",
+    "otp": "a3dc4a83bc9dc4126fc6e0333f0a6daf4a064b9ba4b1a46e04707a714ed04fa7",
+    "baseline": "73e5ad487fb2536744373bf6f46e0b13ad06c65b3b01ca16b903b77fc2d89706"
+  },
+  "options": ["--stdin-line-exit"],
+  "record": ["exit status", "stdout", "stderr"],
+  "modules": {
+    "lineprobe": {
+      "source": "59eda4b01f2785683de4f5c3e8f6b85798104589b6f1a7da9ef3489592eb41dd",
+      "sla": "22d18b52254265f490c800197683b54d20933d17c7dc398a14edb43975515605",
+      "sa": "bd28074d083d93ba29f2cf460ed21bab3c39606a2b9d559ed51eff537744f88c",
+      "elf": "d42be1bbba36a1adc9ae9438615d5cc41c493501d36114d483eb7c44b6b62e90",
+      "cases": {
+        "eof": {"stdin_hex": "", "otp": [1, "", ""], "native": [1, "", ""]},
+        "lf": {"stdin_hex": "0a", "otp": [1, "", ""], "native": [1, "", ""]},
+        "crlf": {"stdin_hex": "0d0a", "otp": [1, "", ""], "native": [1, "", ""]},
+        "cr": {"stdin_hex": "0d", "otp": [1, "", ""], "native": [1, "", ""]},
+        "hit": {"stdin_hex": "6e6565646c650a", "otp": [0, "", ""], "native": [0, "", ""]},
+        "hit-eof": {"stdin_hex": "6e6565646c65", "otp": [0, "", ""], "native": [0, "", ""]},
+        "miss": {"stdin_hex": "4e4545444c450a", "otp": [1, "", ""], "native": [1, "", ""]},
+        "hit-end": {"stdin_hex": "7072656669786e6565646c65", "otp": [0, "", ""], "native": [0, "", ""]},
+        "inside-hit": {"stdin_hex": "78206e6565646c6520686572650a", "otp": [0, "", ""], "native": [0, "", ""]},
+        "prefix-miss": {"stdin_hex": "6e6565646c", "otp": [1, "", ""], "native": [1, "", ""]},
+        "cr-in": {"stdin_hex": "6e65650d646c650a", "otp": [1, "", ""], "native": [1, "", ""]},
+        "last-cr": {"stdin_hex": "6e6565646c650d", "otp": [0, "", ""], "native": [0, "", ""]},
+        "hit-crlf": {"stdin_hex": "6e6565646c650d0a", "otp": [0, "", ""], "native": [0, "", ""]},
+        "first-yes": {"stdin_hex": "6e6565646c650a6f746865720a", "otp": [0, "", ""], "native": [0, "", ""]},
+        "first-no": {"stdin_hex": "6f746865720a6e6565646c650a", "otp": [1, "", ""], "native": [1, "", ""]},
+        "first-blank": {"stdin_hex": "0a6e6565646c65", "otp": [1, "", ""], "native": [1, "", ""]},
+        "second-invalid": {"stdin_hex": "6e6565646c650a00", "otp": [0, "", ""], "native": [0, "", ""]},
+        "end-64": {"stdin_hex": "616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616e6565646c65", "otp": [0, "", ""], "native": [0, "", ""]},
+        "last-65": {"stdin_hex": "61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616e6565646c65", "otp": [2, "", ""], "native": [2, "", ""]},
+        "lf-64": {"stdin_hex": "7878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878786e6565646c650a", "otp": [0, "", ""], "native": [0, "", ""]},
+        "lf-65": {"stdin_hex": "787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878786e6565646c650a", "otp": [2, "", ""], "native": [2, "", ""]},
+        "crlf-64": {"stdin_hex": "7878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878786e6565646c650d0a", "otp": [0, "", ""], "native": [0, "", ""]},
+        "exact-miss": {"stdin_hex": "61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161", "otp": [1, "", ""], "native": [1, "", ""]},
+        "over-miss": {"stdin_hex": "6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161", "otp": [2, "", ""], "native": [2, "", ""]},
+        "found-over": {"stdin_hex": "6e6565646c657878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878", "otp": [2, "", ""], "native": [2, "", ""]},
+        "nul-mid": {"stdin_hex": "6e656500646c65", "otp": [2, "", ""], "native": [2, "", ""]},
+        "nul-after": {"stdin_hex": "6e6565646c6500", "otp": [2, "", ""], "native": [2, "", ""]},
+        "utf8": {"stdin_hex": "6e6565646c65c3a9", "otp": [2, "", ""], "native": [2, "", ""]},
+        "tab": {"stdin_hex": "096e6565646c65090a", "otp": [0, "", ""], "native": [0, "", ""]}
+      }
+    },
+    "lineoverlap": {
+      "source": "d23eb397fac13bd0281fb7762eb937af6318bec7c328c0e1e8d5e90118047772",
+      "sla": "5a58990573cb94c1e1e1062f7a2d5633fecd97ac42999645a78250680ec34125",
+      "sa": "23c5217b7464ab75e5689ed3afcdad35af418bb39384880f806836406b03e788",
+      "elf": "24f7eb1aab474893f45d30072bfc63f6ac9b71452ff4308dd03b939a942c2b43",
+      "cases": {
+        "internal": {"stdin_hex": "616162610a", "otp": [0, "", ""], "native": [0, "", ""]},
+        "overlap": {"stdin_hex": "6162616261", "otp": [0, "", ""], "native": [0, "", ""]},
+        "miss": {"stdin_hex": "616262", "otp": [1, "", ""], "native": [1, "", ""]},
+        "split": {"stdin_hex": "61620d61", "otp": [1, "", ""], "native": [1, "", ""]},
+        "end": {"stdin_hex": "78787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878616261", "otp": [0, "", ""], "native": [0, "", ""]},
+        "blank": {"stdin_hex": "0a", "otp": [1, "", ""], "native": [1, "", ""]}
+      }
+    },
+    "lineone": {
+      "source": "72c060feffc75c5f894362bb47bf893bce9b7aa3d6250031da11fb4344ca4f1b",
+      "sla": "bc9d6d493846b26653f5b3827be335fd04a99186c94a196d4096c125a7b67580",
+      "sa": "2337705de99c6c8ef7b5fd20b99e4d1202fe74552528630eeeca6d9271fadf54",
+      "elf": "f38df1ac18b04d2288dab93591fcd49e07a3977ddcaab01bc4b05a9dd7e68bdc",
+      "cases": {
+        "exact": {"stdin_hex": "41", "otp": [0, "", ""], "native": [0, "", ""]},
+        "middle": {"stdin_hex": "42415a", "otp": [0, "", ""], "native": [0, "", ""]},
+        "eof": {"stdin_hex": "", "otp": [1, "", ""], "native": [1, "", ""]},
+        "miss": {"stdin_hex": "610a", "otp": [1, "", ""], "native": [1, "", ""]},
+        "nul-first": {"stdin_hex": "00410a", "otp": [2, "", ""], "native": [2, "", ""]},
+        "last": {"stdin_hex": "78787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787841", "otp": [0, "", ""], "native": [0, "", ""]}
+      }
+    },
+    "linewide": {
+      "source": "7253bb504f0b0107ac64ea53b223866a11328ffceda06864be5beffb2dfa1244",
+      "sla": "bbf89285261a3b879340cf9e053b6177dcb0d57d7183d691c1163a9d701c8b60",
+      "sa": "ceb967449da288d51f48b1d8ab7264750e24ef1cd309801d433922e85f6dcdfa",
+      "elf": "6aff8a7ce8031250ccec56bdff1114f6e808bce07191a8558f371d434b762789",
+      "cases": {
+        "exact": {"stdin_hex": "7e7b7c7d30313233", "otp": [0, "", ""], "native": [0, "", ""]},
+        "first": {"stdin_hex": "7e7b7c7d303132330a72657374", "otp": [0, "", ""], "native": [0, "", ""]},
+        "miss": {"stdin_hex": "7e7b7c7d30313232", "otp": [1, "", ""], "native": [1, "", ""]},
+        "too-short": {"stdin_hex": "7e7b7c7d303132", "otp": [1, "", ""], "native": [1, "", ""]},
+        "end": {"stdin_hex": "7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7b7c7d30313233", "otp": [0, "", ""], "native": [0, "", ""]},
+        "over": {"stdin_hex": "7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7b7c7d30313233", "otp": [2, "", ""], "native": [2, "", ""]}
+      }
+    },
+    "linequote": {
+      "source": "0a78d9f02d7763cd7a7485880d0575ea3e37022150350a00acefde86a42dbf6e",
+      "sla": "5ee83b4894276f51fb95c3dae4b774adba6b6557ecdb2b12e815d753f1a67ff1",
+      "sa": "76c1bde888c05965721c4da434cbf6e6e7eb897da9f32b4477fdd983f562eff3",
+      "elf": "c075abc21cbd71590ff1f1840007cbd02e3f5b2cda9de9c5f58c0c427da5ea35",
+      "cases": {
+        "hit": {"stdin_hex": "78225c79", "otp": [0, "", ""], "native": [0, "", ""]},
+        "partial": {"stdin_hex": "782279", "otp": [1, "", ""], "native": [1, "", ""]},
+        "miss": {"stdin_hex": "7879", "otp": [1, "", ""], "native": [1, "", ""]},
+        "crlf": {"stdin_hex": "2078225c790d0a", "otp": [0, "", ""], "native": [0, "", ""]},
+        "not-needle": {"stdin_hex": "785c2279", "otp": [1, "", ""], "native": [1, "", ""]}
+      }
+    },
+    "linerename": {
+      "source": "93d2f36f5aca488a4f2c037b29b0859bc71ae2cca16e83943765fcdec48c7f93",
+      "sla": "b097ec25b5ee96fc3428c22a9402191f6b88dd8892d2ed00d88d47547e404510",
+      "sa": "2d44becc613a70279ac31dc08a445c0aaa028cdd1510dbf3970cd4900d3603f7",
+      "elf": "0ad4229c95b81a1c31c20c5fc6515ef89b63ab8ca97e248f78eafb01365cc4e0",
+      "cases": {
+        "space": {"stdin_hex": "204e", "otp": [0, "", ""], "native": [0, "", ""]},
+        "empty": {"stdin_hex": "0a", "otp": [1, "", ""], "native": [1, "", ""]},
+        "tab": {"stdin_hex": "094e", "otp": [1, "", ""], "native": [1, "", ""]},
+        "end": {"stdin_hex": "7878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878204e", "otp": [0, "", ""], "native": [0, "", ""]},
+        "crlf": {"stdin_hex": "204e0d0a", "otp": [0, "", ""], "native": [0, "", ""]}
+      }
+    }
+  },
+  "status_counts": {"1": 22, "0": 26, "2": 9},
+  "native_only_unread_tail_checks": {
+    "hit": {"stdin_hex": "6e6565646c650a6e6f742d636f6e73756d65640a", "tail_hex": "6e6f742d636f6e73756d65640a", "read_bytes": 7, "observed": [0, "", ""]},
+    "blank": {"stdin_hex": "0a6e6565646c650a", "tail_hex": "6e6565646c650a", "read_bytes": 1, "observed": [1, "", ""]},
+    "crlf": {"stdin_hex": "6e6565646c650d0a0d42", "tail_hex": "0d42", "read_bytes": 8, "observed": [0, "", ""]},
+    "cr": {"stdin_hex": "6e65650d646c650a6e6565646c65", "tail_hex": "6e6565646c65", "read_bytes": 8, "observed": [1, "", ""]},
+    "invalid": {"stdin_hex": "6e6565646c65005a0a7365636f6e64", "tail_hex": "7365636f6e64", "read_bytes": 9, "observed": [2, "", ""]},
+    "early": {"stdin_hex": "006e6565646c650a42", "tail_hex": "42", "read_bytes": 8, "observed": [2, "", ""]},
+    "limit": {"stdin_hex": "6e6565646c656161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161610d0a42", "tail_hex": "42", "read_bytes": 65, "observed": [0, "", ""]},
+    "overflow": {"stdin_hex": "6e6565646c65616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616142", "tail_hex": "42", "read_bytes": 65, "observed": [2, "", ""]},
+    "too-long-lf": {"stdin_hex": "6e6565646c65616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161610a42", "tail_hex": "42", "read_bytes": 65, "observed": [2, "", ""]},
+    "eof": {"stdin_hex": "", "tail_hex": "", "read_bytes": 0, "observed": [1, "", ""]}
+  },
+  "guard_checks": {
+    "source_refusals_without_output": 44,
+    "flag_refusals": 7,
+    "unselected_diagnostics_unchanged": 3,
+    "injected_errors": false
+  },
+  "regression": {
+    "prior_source_files_with_identical_sla": 18,
+    "actual_otp_native_pairs_by_mode": {"--argc-exit": 31, "default": 10, "--argv-match-exit": 48},
+    "sa_test_files": 10,
+    "focused_rust_tests": 13
+  }
+}

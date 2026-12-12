@@ -26,24 +26,32 @@ enum EntryMode {
     Ordinary,
     Count,
     Match,
+    StdinLine,
 }
 
 fn emit(src_path: &str, out_path: &str, mode: EntryMode) -> Result<String, Refusal> {
     let src = fs::read_to_string(src_path)
         .map_err(|e| Refusal::new("4012", format!("cannot read {}: {}", src_path, e)))?;
-    if matches!(mode, EntryMode::Match) {
+    if matches!(mode, EntryMode::Match | EntryMode::StdinLine) {
         // The normal lexer simplifies some Erlang escapes. Do not let a
-        // lossy escape turn into a different CLI flag in this exact profile.
+        // lossy escape turn a CLI flag or a search needle into different bytes.
         let mut bytes = src.bytes();
         while let Some(b) = bytes.next() {
             if b == b'\\' && !matches!(bytes.next(), Some(b'\\' | b'"')) {
-                return Err(Refusal::new("4010", "--argv-match-exit: unsupported escape".into()));
+                let opt = if matches!(mode, EntryMode::StdinLine) {
+                    "--stdin-line-exit"
+                } else {
+                    "--argv-match-exit"
+                };
+                return Err(Refusal::new("4010", format!("{opt}: unsupported escape")));
             }
         }
     }
     let module = parse_source(&src)?;
     let basename = src_path.rsplit('/').next().unwrap_or(src_path);
-    let text = if matches!(mode, EntryMode::Match) {
+    let text = if matches!(mode, EntryMode::StdinLine) {
+        Translator::emit_stdin_line_exit(module, basename.to_string())?
+    } else if matches!(mode, EntryMode::Match) {
         Translator::emit_argv_match_exit(module, basename.to_string())?
     } else if matches!(mode, EntryMode::Count) {
         Translator::emit_argc_exit(module, basename.to_string())?
@@ -98,6 +106,9 @@ fn real_main() -> i32 {
             i += 1;
         } else if argv[i] == "--argv-match-exit" && matches!(mode, EntryMode::Ordinary) {
             mode = EntryMode::Match;
+            i += 1;
+        } else if argv[i] == "--stdin-line-exit" && matches!(mode, EntryMode::Ordinary) {
+            mode = EntryMode::StdinLine;
             i += 1;
         } else {
             eprintln!("unknown option {}", argv[i]);

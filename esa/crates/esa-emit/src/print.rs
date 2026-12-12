@@ -18,6 +18,7 @@ enum PrintStyle {
 pub(crate) enum TerminalEntry<'a> {
     Count(&'a crate::argc_exit::ArgcExit),
     Match(&'a crate::argv_match_exit::ArgvMatchExit),
+    StdinLine(&'a crate::stdin_line_exit::StdinLineExit),
 }
 
 impl Translator {
@@ -61,6 +62,7 @@ impl Translator {
         match entry {
             Some(TerminalEntry::Count(_)) => out.w("@import \"sa_std/env.sai\""),
             Some(TerminalEntry::Match(_)) => crate::argv_match_exit::imports(&mut out),
+            Some(TerminalEntry::StdinLine(_)) => out.w("@import \"sla_std/wrap/io.sla\""),
             None => {}
         }
         if self.uses_bytes() {
@@ -98,6 +100,7 @@ impl Translator {
             match plan {
                 TerminalEntry::Count(count) => count.emit_main(&mut body),
                 TerminalEntry::Match(argv) => argv.emit_main(&mut body),
+                TerminalEntry::StdinLine(scan) => scan.emit_main(&mut body),
             }
         } else {
             self.lower_main(&mut body)?;
