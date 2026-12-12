@@ -1,0 +1,6 @@
+-module(q_maps_eager_default_noninteger_boundary).
+-export([main/0]).
+main() ->
+    H = maps:get(k, #{k => ok}, observe(9)),
+    io:format("atom=~w~n", [H]).
+observe(N) -> io:format("default=~w~n", [N]), N.

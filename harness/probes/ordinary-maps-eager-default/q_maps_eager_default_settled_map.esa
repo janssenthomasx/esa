@@ -1,0 +1,8 @@
+-module(q_maps_eager_default_settled_map).
+-export([main/0]).
+main() ->
+    S = map_value(9007199254740993),
+    H = maps:get(k, #{k => S}, default_value(9007199254740992)),
+    io:format("wide=~w~n", [H]).
+map_value(N) -> io:format("settled=~w~n", [N]), N.
+default_value(N) -> io:format("default=~w~n", [N]), N.

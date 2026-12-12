@@ -1,0 +1,7 @@
+-module(q_maps_eager_default_key_boundary).
+-export([main/0]).
+main() ->
+    K = k,
+    H = maps:get(K, #{k => 23}, observe(9)),
+    io:format("key=~w~n", [H]).
+observe(N) -> io:format("default=~w~n", [N]), N.

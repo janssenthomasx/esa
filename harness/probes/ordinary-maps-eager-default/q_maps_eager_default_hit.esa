@@ -1,0 +1,7 @@
+-module(q_maps_eager_default_hit).
+-export([main/0]).
+main() ->
+    io:format("before~n", []),
+    H = maps:get(k, #{k => 23}, observe(9)),
+    io:format("hit=~w/~w~n", [H, H]).
+observe(N) -> io:format("default=~w~n", [N]), N.

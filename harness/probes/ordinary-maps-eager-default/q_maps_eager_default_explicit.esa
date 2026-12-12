@@ -1,0 +1,6 @@
+-module(q_maps_eager_default_explicit).
+-export([main/0]).
+main() ->
+    H = maps:get(other, maps:from_list([{k, 23}]), fixed(9)),
+    io:format("returned=~w~n", [H]).
+fixed(N) -> io:format("default-arg=~w~n", [N]), -4.

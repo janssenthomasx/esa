@@ -567,6 +567,11 @@ impl Translator {
                 format!("unsupported remote call maps:{}/{}", name, args.len()),
             ));
         }
+        if name == "get" && args.len() == 3 {
+            if let Some(result) = self.lower_eager_singleton_get(args, env, w, atoms) {
+                return result;
+            }
+        }
         let eenv = Self::venv_env(env);
         // G18 (K1): a maps call on a runtime map has no static value.
         let sv = match self.map_static(node, name, env) {

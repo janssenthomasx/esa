@@ -1,0 +1,7 @@
+-module(q_maps_eager_default_bound_map_boundary).
+-export([main/0]).
+main() ->
+    M = #{k => 23},
+    H = maps:get(k, M, observe(9)),
+    io:format("bound=~w~n", [H]).
+observe(N) -> io:format("default=~w~n", [N]), N.

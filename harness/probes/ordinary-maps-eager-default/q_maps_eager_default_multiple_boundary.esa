@@ -1,0 +1,6 @@
+-module(q_maps_eager_default_multiple_boundary).
+-export([main/0]).
+main() ->
+    H = maps:get(k, #{k => 23, other => 41}, observe(9)),
+    io:format("multiple=~w~n", [H]).
+observe(N) -> io:format("default=~w~n", [N]), N.

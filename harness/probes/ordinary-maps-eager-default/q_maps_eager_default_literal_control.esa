@@ -1,0 +1,5 @@
+-module(q_maps_eager_default_literal_control).
+-export([main/0]).
+main() ->
+    io:format("literal=~w,~w,~w~n", [
+        maps:get(k, #{k => 23}, 9), maps:get(other, #{k => 23}, 9), maps:get(k, #{k => 23})]).

@@ -1857,3 +1857,37 @@ main() ->
     assert_eq!(result.status.code(), Some(2), "{stderr}");
     assert!(stderr.contains("proven integer tuple mismatch") && !out.exists(), "{stderr}");
 }
+
+#[test]
+fn singleton_maps_get_evaluates_entry_then_default_once_and_uses_the_chosen_slot() {
+    for (case, n, fallback, is_hit) in [
+        ("q_maps_eager_default_hit_order", 7, 9, true),
+        ("q_maps_eager_default_miss_order", -7, -9, false),
+    ] {
+        let target = emit_fixture("ordinary-maps-eager-default", case);
+        let main = main_body(&target);
+        let slot = |call: &str| {
+            let line = main.lines().find(|l| l.trim_end().ends_with(&format!(" = {call};")))
+                .unwrap_or_else(|| panic!("{case}: missing call {call}: {main}"));
+            line.trim().strip_prefix("let ").unwrap().split_once(" = ").unwrap().0
+        };
+        let entry_call = format!("map_value({n})");
+        let arg_call = format!("default_arg({fallback})");
+        let entry = slot(&entry_call);
+        let arg = slot(&arg_call);
+        let default_call = format!("default_value({arg})");
+        let default = slot(&default_call);
+        assert_eq!(main.matches(&entry_call).count(), 1, "{main}");
+        assert_eq!(main.matches(&arg_call).count(), 1, "{main}");
+        assert_eq!(main.matches(&default_call).count(), 1, "{main}");
+        assert!(main.find(&entry_call) < main.find(&arg_call), "{main}");
+        assert!(main.find(&arg_call) < main.find(&default_call), "{main}");
+        let consumer = if is_hit {
+            format!("println(\"result={{}}\", {entry});")
+        } else {
+            format!("println(\"result={{}}/{{}}\", {default}, {default});")
+        };
+        assert!(main.find(&consumer).is_some_and(|i| i > main.find(&default_call).unwrap()), "{main}");
+        assert!(!main.contains("MapOut") && !main.contains(".vals"), "{main}");
+    }
+}

@@ -1,0 +1,7 @@
+-module(q_maps_eager_default_hit_order).
+-export([main/0]).
+main() ->
+    io:format("result=~w~n", [maps:get(k, #{k => map_value(7)}, default_value(default_arg(9)))]).
+map_value(N) -> io:format("map=~w~n", [N]), N.
+default_arg(N) -> io:format("arg=~w~n", [N]), N.
+default_value(N) -> io:format("default=~w~n", [N]), N.

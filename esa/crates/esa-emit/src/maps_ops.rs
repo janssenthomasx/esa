@@ -4,9 +4,10 @@
 //! static-first core (map_static, render_static_value, the
 //! MapOut/pair struct registry) stays in maps.rs.
 
+use esa_ast::guarded_if::integer_if_print_args;
 use esa_ast::ty::Ty;
 use esa_ast::value::Env;
-use esa_ast::{Code, Node, Refusal, Val, Value};
+use esa_ast::{Code, FnInfo, Node, Refusal, Val, Value};
 use crate::expr::VEnv;
 use crate::Writer;
 use crate::Translator;
@@ -347,6 +348,91 @@ impl Translator {
             Ty::Struct(mapout),
             Some(sv.clone()),
         ))
+    }
+
+    /// Evaluate a finite ordinary get/3 without materializing the
+    /// nonescaping singleton map. Source atoms settle membership;
+    /// both the integer entry and the default must still run once.
+    pub(crate) fn lower_eager_singleton_get(
+        &mut self, args: &[Node], env: &mut VEnv, w: &mut Writer,
+        atoms: Option<&[(String, i64)]>,
+    ) -> Option<Result<Val, Refusal>> {
+        let [Node::Atom(key), Node::Call { module: Some(module), name, args: map },
+            default @ Node::Call { module: None, .. }] = args else { return None; };
+        if module != "maps" || name != "from_list" || self.lowering_guard || self.mb_uses
+            || !self.spawn_pids.is_empty() || !self.spawn_map.is_empty() || self.module.has_opaque_attributes
+        {
+            return None;
+        }
+        let [Node::List { items, tail: None }] = map.as_slice() else { return None; };
+        let [Node::Tuple(pair)] = items.as_slice() else { return None; };
+        let [Node::Atom(entry_key), entry_value] = pair.as_slice() else { return None; };
+        let current = self.cur_fn.as_ref()?;
+        let caller = self.fns.iter().find_map(|(k, info)| (k == current).then_some(info))?;
+        if !matches!(caller.kind.as_str(), "main" | "scalar") || self.funref_only.contains(current)
+            || ![entry_value, default].iter().all(|node| self.eager_map_integer_source(node, env, caller, 2))
+        {
+            return None;
+        }
+        let hit = key == entry_key;
+        Some(self.with_eager_value_calls(|tr| {
+            // The two atom reads are inert. Complete the map entry
+            // before any default argument, even when the key misses.
+            let present = tr.store_eager_map_integer(entry_value, env, w, atoms)?;
+            let fallback = tr.store_eager_map_integer(default, env, w, atoms)?;
+            // Reuse the actual chosen native scalar, not its trace.
+            Ok(if hit { present } else { fallback })
+        }))
+    }
+
+    fn store_eager_map_integer(
+        &mut self, node: &Node, env: &mut VEnv, w: &mut Writer,
+        atoms: Option<&[(String, i64)]>,
+    ) -> Result<Val, Refusal> {
+        let mut val = self.lower_expr(node, env, w, atoms, None)?;
+        let (Ty::I64, Code::Str(code), Some(Value::Int(_))) =
+            (&val.ty, &mut val.code, &val.statik)
+        else {
+            return Err(Refusal::new("4012", "maps:get/3 lost a proved integer operand".into()));
+        };
+        *code = self.materialize(code, w);
+        Ok(val)
+    }
+
+    fn eager_map_integer_source(
+        &self, node: &Node, env: &VEnv, caller: &FnInfo, depth: u8,
+    ) -> bool {
+        let (name, arg) = match node {
+            Node::Int(n) => return *n != i64::MIN,
+            Node::Var(var) => return var != "_" && env.get(var).is_some_and(|v|
+                matches!(&v.statik, Some(Value::Int(_))) && self.proven_settled_integer(node, env, caller)),
+            Node::Call { module: None, name, args } if depth > 0 && !env.contains_key(name) => {
+                let [arg] = args.as_slice() else { return false; };
+                (name, arg)
+            }
+            _ => return false,
+        };
+        let key = (name.clone(), 1);
+        let Some(info) = self.fns.iter().find_map(|(k, info)| (k == &key).then_some(info)) else { return false; };
+        if info.kind != "scalar" || info.ret_type != Some(Ty::I64) || info.param_types != [Ty::I64]
+            || !matches!(info.out_scheme.as_deref(), None | Some("scalar")) || info.actor
+            || info.is_tri(0) || info.is_bl(0) || info.dual_kind(0).is_some() || !info.input_atom_codes.is_empty()
+            || self.funref_only.contains(&key) || self.module.exports.iter().any(|(n, a)| n == name && *a == 1)
+            || self.module.funcs.iter().filter(|(k, _)| k == &key).count() != 1
+        {
+            return false;
+        }
+        let Some([clause]) = self.module.get_func(&key).map(|clauses| clauses.as_slice()) else { return false; };
+        let [Node::Var(parameter)] = clause.args.as_slice() else { return false; };
+        let Some((result, prefix)) = clause.body.split_last() else { return false; };
+        let own_integer = |n: &Node| match n {
+            Node::Int(i) => *i != i64::MIN,
+            Node::Var(var) => var == parameter,
+            _ => false,
+        };
+        clause.guard.is_none() && parameter != "_" && own_integer(result) && prefix.len() <= 4
+            && prefix.iter().all(|stmt| integer_if_print_args(stmt).is_some_and(|args| args.iter().all(own_integer)))
+            && self.eager_map_integer_source(arg, env, caller, depth - 1)
     }
 
     /// maps:get/2 and maps:get/3: a nested map result is the pair's

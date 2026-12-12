@@ -1,0 +1,7 @@
+-module(q_maps_eager_default_miss).
+-export([main/0]).
+main() ->
+    io:format("before~n", []),
+    H = maps:get(other, #{k => 23}, observe(9)),
+    io:format("miss=~w/~w~n", [H, H]).
+observe(N) -> io:format("default=~w~n", [N]), N.
