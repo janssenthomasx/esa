@@ -14,6 +14,12 @@ enum PrintStyle {
     Text,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum TerminalEntry<'a> {
+    Count(&'a crate::argc_exit::ArgcExit),
+    Match(&'a crate::argv_match_exit::ArgvMatchExit),
+}
+
 impl Translator {
     pub fn lower(&mut self) -> Result<String, Refusal> {
         self.lower_program(None)
@@ -21,7 +27,7 @@ impl Translator {
 
     pub(crate) fn lower_program(
         &mut self,
-        argc_exit: Option<&crate::argc_exit::ArgcExit>,
+        entry: Option<TerminalEntry<'_>>,
     ) -> Result<String, Refusal> {
         self.collect_input_atoms();
         self.collect_spawns();
@@ -52,8 +58,10 @@ impl Translator {
         out.w("// are refused at translation time with ERLSA-xxxx codes.");
         out.w("@import \"sa_std/io/print.sai\"");
         out.w("@import \"sa_std/fmt.sai\"");
-        if argc_exit.is_some() {
-            out.w("@import \"sa_std/env.sai\"");
+        match entry {
+            Some(TerminalEntry::Count(_)) => out.w("@import \"sa_std/env.sai\""),
+            Some(TerminalEntry::Match(_)) => crate::argv_match_exit::imports(&mut out),
+            None => {}
         }
         if self.uses_bytes() {
             out.w("@import \"sla_std/bytes.sla\"");
@@ -84,10 +92,13 @@ impl Translator {
             self.lower_fn(key, &mut body)?;
         }
         self.lower_print_helpers(&mut body);
-        if let Some(plan) = argc_exit {
+        if let Some(plan) = entry {
             // The only expression is a process-dependent terminal case.
             // There is no static main value to replay as an @test.
-            plan.emit_main(&mut body);
+            match plan {
+                TerminalEntry::Count(count) => count.emit_main(&mut body),
+                TerminalEntry::Match(argv) => argv.emit_main(&mut body),
+            }
         } else {
             self.lower_main(&mut body)?;
             // Only the ordinary assertion replay uses this oracle. The

@@ -21,12 +21,31 @@ use std::env;
 use std::fs;
 use std::process::exit;
 
-fn emit(src_path: &str, out_path: &str, argc_exit: bool) -> Result<String, Refusal> {
+#[derive(Clone, Copy)]
+enum EntryMode {
+    Ordinary,
+    Count,
+    Match,
+}
+
+fn emit(src_path: &str, out_path: &str, mode: EntryMode) -> Result<String, Refusal> {
     let src = fs::read_to_string(src_path)
         .map_err(|e| Refusal::new("4012", format!("cannot read {}: {}", src_path, e)))?;
+    if matches!(mode, EntryMode::Match) {
+        // The normal lexer simplifies some Erlang escapes. Do not let a
+        // lossy escape turn into a different CLI flag in this exact profile.
+        let mut bytes = src.bytes();
+        while let Some(b) = bytes.next() {
+            if b == b'\\' && !matches!(bytes.next(), Some(b'\\' | b'"')) {
+                return Err(Refusal::new("4010", "--argv-match-exit: unsupported escape".into()));
+            }
+        }
+    }
     let module = parse_source(&src)?;
     let basename = src_path.rsplit('/').next().unwrap_or(src_path);
-    let text = if argc_exit {
+    let text = if matches!(mode, EntryMode::Match) {
+        Translator::emit_argv_match_exit(module, basename.to_string())?
+    } else if matches!(mode, EntryMode::Count) {
         Translator::emit_argc_exit(module, basename.to_string())?
     } else {
         let mut tr = Translator::new(module, basename.to_string())?;
@@ -68,14 +87,17 @@ fn real_main() -> i32 {
     }
     let src = argv[1].clone();
     let mut out: Option<String> = None;
-    let mut argc_exit = false;
+    let mut mode = EntryMode::Ordinary;
     let mut i = 2;
     while i < argv.len() {
         if argv[i] == "-o" && i + 1 < argv.len() {
             out = Some(argv[i + 1].clone());
             i += 2;
-        } else if argv[i] == "--argc-exit" && !argc_exit {
-            argc_exit = true;
+        } else if argv[i] == "--argc-exit" && matches!(mode, EntryMode::Ordinary) {
+            mode = EntryMode::Count;
+            i += 1;
+        } else if argv[i] == "--argv-match-exit" && matches!(mode, EntryMode::Ordinary) {
+            mode = EntryMode::Match;
             i += 1;
         } else {
             eprintln!("unknown option {}", argv[i]);
@@ -89,7 +111,7 @@ fn real_main() -> i32 {
             None => format!("{}.sla", src),
         },
     };
-    match emit(&src, &out, argc_exit) {
+    match emit(&src, &out, mode) {
         Ok(_) => {
             println!("wrote {}", out);
             0

@@ -1,0 +1,104 @@
+{
+  "source_base": "56c75ae44fe09db04f4850eb0025e0f526582309",
+  "sci": "ca28dc0f160e1bc2211a0badae6b26ecb5deff2c",
+  "sa_plugin_sla": "a274cb8a2dbd431acf975f80865814011b26330a",
+  "otp_major": 27,
+  "sha256": {
+    "compiler": "73e5ad487fb2536744373bf6f46e0b13ad06c65b3b01ca16b903b77fc2d89706",
+    "OTP": "a3dc4a83bc9dc4126fc6e0333f0a6daf4a064b9ba4b1a46e04707a714ed04fa7",
+    "sa": "effaecfeb6652876629be46efab649efb3b6a5439724dfe4839603c9c154adf0",
+    "sla": "05f84b8d1ea8a11f2424ce08963e7856d1965fb25eafdab0b55d25b7130c1ecd",
+    "cargo": "f5feea24962b670205ff7e8d9d465e4a2444f8e5b741beb063d3060d09c40f7f",
+    "rustc": "4b5fa0c9e8728ad557ac46724cfeee63b8e5849dd3c3e93f9f21ff32967730df"
+  },
+  "contract": "For each exact argv vector, OTP via -extra and the native program both produced the given exit code, with empty stdout and stderr. Empty arguments do not demonstrate full argv decoding.",
+  "controls": {
+    "no_output_on_source_refusal": 31,
+    "no_output_on_flag_refusal": 7,
+    "prior_count_cases": 31,
+    "ordinary_native_and_sa_test": 10,
+    "focused_rust_tests": 9
+  },
+  "modules": {
+    "sagrep_flags": {
+      "source": "466e625f20da2ade8fbb67354cb18c04515a3a401452084316b136e5a5b9a427",
+      "sla": "e6fa260aaadd104c43137a6ecdaed23e65a874d16bd322514a90e49c4f505f31",
+      "sa": "459702f7c200914abcd733976ddd411f4da554a1a5773dc5fe1dd4df0b17b6ef",
+      "native": "121740861fa9d6f1cf304a264098ba738a0f38e80dc611f6ccca0ecf117acfd1",
+      "cases": [
+        {"argv": [], "exit": 1},
+        {"argv": ["-F"], "exit": 0},
+        {"argv": ["-i"], "exit": 1},
+        {"argv": ["-n"], "exit": 0},
+        {"argv": ["--"], "exit": 1},
+        {"argv": ["-f"], "exit": 2},
+        {"argv": ["-Fi"], "exit": 2},
+        {"argv": ["-"], "exit": 2},
+        {"argv": ["-F", "needle"], "exit": 2},
+        {"argv": ["unknown"], "exit": 2},
+        {"argv": [""], "exit": 2},
+        {"argv": ["", "-F"], "exit": 2},
+        {"argv": ["-F", ""], "exit": 2}
+      ]
+    },
+    "sagrep_text": {
+      "source": "853e9198d3519391634ca382e90862d2e9586334b9693673a634236cf8c9ccf6",
+      "sla": "b3b817612bdd30a4a3a1d25fc2a21cf65b1b395ed95c93d2ea66573226415436",
+      "sa": "ad4629adeb34b45433d7172b7a5ca5f6abccef0a8932dbd6142c5f9d242033ed",
+      "native": "5aa681d17d440f56c716e2d6a7eeac7390394910ac6e183d7fb739a3017aaee2",
+      "cases": [
+        {"argv": [], "exit": 2},
+        {"argv": ["a b"], "exit": 0},
+        {"argv": ["a/b"], "exit": 1},
+        {"argv": ["q\"z"], "exit": 1},
+        {"argv": ["a\\b"], "exit": 0},
+        {"argv": ["A b"], "exit": 2},
+        {"argv": ["a/bb"], "exit": 2},
+        {"argv": ["a/"], "exit": 2},
+        {"argv": ["a", "b"], "exit": 2},
+        {"argv": ["qz"], "exit": 2},
+        {"argv": [""], "exit": 2},
+        {"argv": ["", "a b"], "exit": 2},
+        {"argv": ["a b", ""], "exit": 2}
+      ]
+    },
+    "sagrep_token_bounds": {
+      "source": "776ea424323fdd1688f5de28f7d0308f42bfa69fc75b121ff9f9d1929d3b4fcb",
+      "sla": "e58fda7b5cf11053e8bddffbf32a70b21a9a21480f5326530700b835432f110b",
+      "sa": "d590b342764794b0331862abdbc62688f254855c4b40f3f7c2570b999fa4f436",
+      "native": "43838112361604cd02dda8b59ca40ca2b3c4b28cb41d3d447317465128b9dbd9",
+      "cases": [
+        {"argv": [], "exit": 0},
+        {"argv": [" "], "exit": 1},
+        {"argv": ["12345678901234567890123456789012"], "exit": 0},
+        {"argv": ["{};"], "exit": 1},
+        {"argv": ["~"], "exit": 0},
+        {"argv": ["123456789012345678901234567890123"], "exit": 2},
+        {"argv": ["1234567890123456789012345678901"], "exit": 2},
+        {"argv": ["  "], "exit": 2},
+        {"argv": ["{}"], "exit": 2},
+        {"argv": ["!"], "exit": 2},
+        {"argv": [""], "exit": 2},
+        {"argv": ["", " "], "exit": 2},
+        {"argv": [" ", ""], "exit": 2}
+      ]
+    },
+    "sagrep_one": {
+      "source": "41ea52174a3e3019f8e8b0e87a20e8b859de9d8504876714237976888f0a1a1e",
+      "sla": "aba58c30c23e75d41ab2b2ecfa2722ea83b9b284e6826241f62ffb826b68a4c3",
+      "sa": "51a745199916b53c99311701868df40be7b8e1d521b42e91750730f6e24e7192",
+      "native": "0104030d0dc0f9d98512cd7bb28ba721fb1d44953354fcbaae4505126d9d5c13",
+      "cases": [
+        {"argv": [], "exit": 2},
+        {"argv": ["-l"], "exit": 0},
+        {"argv": ["-L"], "exit": 2},
+        {"argv": ["-l", "leaf"], "exit": 2},
+        {"argv": ["-lc"], "exit": 2},
+        {"argv": ["?"], "exit": 2},
+        {"argv": [""], "exit": 2},
+        {"argv": ["", "-l"], "exit": 2},
+        {"argv": ["-l", ""], "exit": 2}
+      ]
+    }
+  }
+}

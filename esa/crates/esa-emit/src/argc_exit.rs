@@ -93,6 +93,6 @@ impl Translator {
         let plan = ArgcExit::checked(&module)?;
         let mut translator = Self::new(module, src_name)?;
         translator.infer()?;
-        translator.lower_program(Some(&plan))
+        translator.lower_program(Some(crate::print::TerminalEntry::Count(&plan)))
     }
 }

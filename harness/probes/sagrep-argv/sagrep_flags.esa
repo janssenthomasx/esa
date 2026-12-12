@@ -1,0 +1,11 @@
+-module(sagrep_flags).
+-export([main/0]).
+main() ->
+    case init:get_plain_arguments() of
+        [] -> erlang:halt(1);
+        ["-F"] -> erlang:halt(0);
+        ["-i"] -> erlang:halt(1);
+        ["-n"] -> erlang:halt(0);
+        ["--"] -> erlang:halt(1);
+        _ -> erlang:halt(2)
+    end.

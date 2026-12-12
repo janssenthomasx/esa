@@ -1,0 +1,8 @@
+-module(sagrep_one).
+-export([main/0]).
+main() ->
+    case init:get_plain_arguments() of
+        [] -> erlang:halt(2);
+        ["-l"] -> erlang:halt(0);
+        _ -> erlang:halt(2)
+    end.
