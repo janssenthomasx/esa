@@ -1,0 +1,4 @@
+-module(sagrep_two).
+-export([main/0]).
+main() ->
+    case erlang:length(init:get_plain_arguments()) of 2 -> erlang:halt(1); 0 -> erlang:halt(0); _ -> erlang:halt(2) end.

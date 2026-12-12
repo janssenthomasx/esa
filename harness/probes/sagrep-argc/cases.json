@@ -1,0 +1,140 @@
+{
+  "scope": "Explicit ESA count-only terminal case; no grep, argument contents, file access or benchmark.",
+  "fork": "janssenthomasx/esa",
+  "parent": "6c291b0fbdbe4f97638f290def6516e5e87313ed",
+  "parent_tree": "01f366b231127c70da5c868b01073ce85c1c7817",
+  "sci": "ca28dc0f160e1bc2211a0badae6b26ecb5deff2c",
+  "sa_plugin_sla": "a274cb8a2dbd431acf975f80865814011b26330a",
+  "sha256": {
+    "cargo": "f5feea24962b670205ff7e8d9d465e4a2444f8e5b741beb063d3060d09c40f7f",
+    "rustc": "4b5fa0c9e8728ad557ac46724cfeee63b8e5849dd3c3e93f9f21ff32967730df",
+    "beam": "a3dc4a83bc9dc4126fc6e0333f0a6daf4a064b9ba4b1a46e04707a714ed04fa7",
+    "sa": "effaecfeb6652876629be46efab649efb3b6a5439724dfe4839603c9c154adf0",
+    "sla": "05f84b8d1ea8a11f2424ce08963e7856d1965fb25eafdab0b55d25b7130c1ecd",
+    "esa": "94a6240c50ed01ff90e8c133d60c054561e1a57c9ee255aa10c654d23dbf8f28",
+    "erlc": "4b3601032597768b8e133668ba5df2aa2f421841edaf8e6e1a9730ae8d6d39df",
+    "libsa_std": "bc6905daf8527484c136e16bd99983cf4ce58216e8ebf25caef2b4c92a13d366"
+  },
+  "prior_driver_sha256": "55f15151f2f55c96ab8628621ce5a315e48c01bf203ebb3d3a659be300098b13",
+  "otp_major": "27",
+  "streams": "All OTP and CLI targets: no output on stdout or stderr. Status compared separately.",
+  "cases": {
+    "sagrep_count": {
+      "sha256": "0e615621fbdbd6ccb16cfae6b853d541b2dd560520661e97c137bcbb575cc3b2",
+      "binary": "9a8d89ff80706c6ef59b3d1d7fd9cb0fa98d1149c91f777cc1feba06e78c78ea",
+      "sla": "a1a59cb22bf8a9c085526429363e2cb5a1912680a3dff1a8e1b6e48aedd11fa3",
+      "sa": "1e97f3fff58bfc474648eb9c984e3e558a3c4a14c22b35abc08000b6552727f4",
+      "exit_status": {
+        "zero": 2,
+        "one": 1,
+        "pair": 0,
+        "many": 0,
+        "empty": 1,
+        "middle": 0,
+        "multi": 0
+      }
+    },
+    "sagrep_two": {
+      "sha256": "cdeb9f3406cecdafc0f8c342d5ca93080ba2edce3b9f27ee940b71e5bb0d1b46",
+      "binary": "57aa31cea701e98e630cae91f1e8ef782635d0252c081bab6ac90202202549ed",
+      "sla": "8e11bf0e73b0978589c8987f5c0cb8c446807019778757b16e24ad1d63d82963",
+      "sa": "f86dd996b244963c888bb4e493b135b6f561daef3ed9503068084d8cf3ca2168",
+      "exit_status": {
+        "zero": 0,
+        "one": 2,
+        "pair": 1,
+        "many": 2,
+        "empty": 2,
+        "middle": 2,
+        "multi": 2
+      }
+    },
+    "sagrep_order": {
+      "sha256": "5844cd463b326eda7e59d17ddae8e0128f92f4d393a2a4f3cf942d5adab898d4",
+      "binary": "de9aab4c1b235cea45e1a87b00b5fe534818cf8ba8132c79dbc83ef31d47448b",
+      "sla": "fa5fb7b05071785c8b5f17ca004ba1b126c4e68c923f8a495a4a4674f6b805e0",
+      "sa": "e31e22534f4676f5d32a4fba09f6e0e54128e7c50c7dd9400711206a8a316a86",
+      "exit_status": {
+        "zero": 1,
+        "one": 2,
+        "pair": 1,
+        "many": 0,
+        "empty": 2,
+        "middle": 0,
+        "multi": 1
+      }
+    }
+  },
+  "argv": {
+    "zero": [],
+    "one": [
+      "needle"
+    ],
+    "pair": [
+      "needle",
+      "leaf"
+    ],
+    "many": [
+      "-F",
+      "needle",
+      "file"
+    ],
+    "empty": [
+      ""
+    ],
+    "middle": [
+      "needle",
+      "",
+      "file"
+    ],
+    "multi": [
+      "x",
+      "y",
+      "z",
+      "q"
+    ]
+  },
+  "boundary": {
+    "case": "sagrep_boundary",
+    "sha256": "1109db8b8e2c6804a848174ecd604fbe0df7e0c63bd6252018c08806d480cf13",
+    "binary": "e9c137a8144730af9f1bdfb951c7e1e3b0751933c8961ccc4799136e68814042",
+    "sla": "25c6258326685ddad3aeeeac2b355173f976548e23b8187f8e016a59fb02ea11",
+    "sa": "0d2518213bf2e43dd556f91e552f4926eddb847f3a25d4873b8c5ec947cdc25e",
+    "argv": "item repeated the indicated number of times",
+    "exit_status": {
+      "63": 2,
+      "64": 0,
+      "0": 0,
+      "1": 1,
+      "2": 2,
+      "3": 0,
+      "4": 1,
+      "5": 2,
+      "6": 1,
+      "7": 0
+    }
+  },
+  "ordinary_default": {
+    "same_sla_as_base_and_native_matches_otp_and_sa_test_passes": [
+      "core2",
+      "head_pairs",
+      "head_guard",
+      "head_effect",
+      "head_overlap",
+      "head_distinct",
+      "q_c02_signed_arithmetic",
+      "q_oracle_div_rem_helper",
+      "q_oracle_div_rem_signs",
+      "q_oracle_div_rem_small_quotient"
+    ],
+    "receipt_sha256": "2ba52a2b7564466efadb01413ce474b239d47543593f1c0f1807dc7907ef8254"
+  },
+  "checks": {
+    "arguments": 21,
+    "count_boundaries": 10,
+    "compile_only_rejections": 12,
+    "option_and_default_controls": 12,
+    "new_rust_tests": 3,
+    "prior_rust_tests": 3
+  }
+}

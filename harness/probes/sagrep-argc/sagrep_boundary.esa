@@ -1,0 +1,14 @@
+-module(sagrep_boundary).
+-export([main/0]).
+main() ->
+    case length(init:get_plain_arguments()) of
+        63 -> erlang:halt(2);
+        0 -> erlang:halt(0);
+        1 -> erlang:halt(1);
+        2 -> erlang:halt(2);
+        3 -> erlang:halt(0);
+        4 -> erlang:halt(1);
+        5 -> erlang:halt(2);
+        6 -> erlang:halt(1);
+        _ -> erlang:halt(0)
+    end.

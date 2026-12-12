@@ -16,6 +16,13 @@ enum PrintStyle {
 
 impl Translator {
     pub fn lower(&mut self) -> Result<String, Refusal> {
+        self.lower_program(None)
+    }
+
+    pub(crate) fn lower_program(
+        &mut self,
+        argc_exit: Option<&crate::argc_exit::ArgcExit>,
+    ) -> Result<String, Refusal> {
         self.collect_input_atoms();
         self.collect_spawns();
         self.collect_mb()?;
@@ -45,6 +52,9 @@ impl Translator {
         out.w("// are refused at translation time with ERLSA-xxxx codes.");
         out.w("@import \"sa_std/io/print.sai\"");
         out.w("@import \"sa_std/fmt.sai\"");
+        if argc_exit.is_some() {
+            out.w("@import \"sa_std/env.sai\"");
+        }
         if self.uses_bytes() {
             out.w("@import \"sla_std/bytes.sla\"");
         }
@@ -74,15 +84,21 @@ impl Translator {
             self.lower_fn(key, &mut body)?;
         }
         self.lower_print_helpers(&mut body);
-        self.lower_main(&mut body)?;
-        // Only the ordinary assertion replay uses this oracle. The
-        // emitted functions/main and inference have already run with
-        // the existing evaluator mode.
-        let ordinary = !self.mb_uses && self.spawn_pids.is_empty() && self.spawn_map.is_empty();
-        let prior = self.ev.set_assertion_integer_div_rem(ordinary);
-        let tests = self.lower_tests(&mut body);
-        self.ev.set_assertion_integer_div_rem(prior);
-        tests?;
+        if let Some(plan) = argc_exit {
+            // The only expression is a process-dependent terminal case.
+            // There is no static main value to replay as an @test.
+            plan.emit_main(&mut body);
+        } else {
+            self.lower_main(&mut body)?;
+            // Only the ordinary assertion replay uses this oracle. The
+            // emitted functions/main and inference have already run with
+            // the existing evaluator mode.
+            let ordinary = !self.mb_uses && self.spawn_pids.is_empty() && self.spawn_map.is_empty();
+            let prior = self.ev.set_assertion_integer_div_rem(ordinary);
+            let tests = self.lower_tests(&mut body);
+            self.ev.set_assertion_integer_div_rem(prior);
+            tests?;
+        }
         // G44 (A): guard string-comparison helpers synthesized
         // while lowering (see guard_str.rs). They are emitted after
         // every lowering step that can register one, so no helper

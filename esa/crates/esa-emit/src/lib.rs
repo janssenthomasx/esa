@@ -7,6 +7,7 @@ use esa_eval::eval::TraceEntry;
 pub use esa_eval::eval::EVAL_STACK_SIZE;
 use esa_eval::Evaluator;
 
+mod argc_exit;
 pub mod actor;
 pub mod actor_mb;
 pub mod actor_mb_collect;

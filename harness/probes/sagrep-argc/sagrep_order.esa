@@ -1,0 +1,4 @@
+-module(sagrep_order).
+-export([main/0]).
+main() ->
+    case length(init:get_plain_arguments()) of 3 -> erlang:halt(0); 1 -> erlang:halt(2); _ -> erlang:halt(1) end.

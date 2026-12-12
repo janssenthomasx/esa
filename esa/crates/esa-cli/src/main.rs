@@ -21,15 +21,19 @@ use std::env;
 use std::fs;
 use std::process::exit;
 
-fn emit(src_path: &str, out_path: &str) -> Result<String, Refusal> {
+fn emit(src_path: &str, out_path: &str, argc_exit: bool) -> Result<String, Refusal> {
     let src = fs::read_to_string(src_path)
         .map_err(|e| Refusal::new("4012", format!("cannot read {}: {}", src_path, e)))?;
     let module = parse_source(&src)?;
     let basename = src_path.rsplit('/').next().unwrap_or(src_path);
-    let mut tr = Translator::new(module, basename.to_string())?;
-    // Python emit() calls tr._infer() a second time; mirror it.
-    tr.infer()?;
-    let text = tr.lower()?;
+    let text = if argc_exit {
+        Translator::emit_argc_exit(module, basename.to_string())?
+    } else {
+        let mut tr = Translator::new(module, basename.to_string())?;
+        // Python emit() calls tr._infer() a second time; mirror it.
+        tr.infer()?;
+        tr.lower()?
+    };
     fs::write(out_path, &text)
         .map_err(|e| Refusal::new("4012", format!("cannot write {}: {}", out_path, e)))?;
     Ok(text)
@@ -64,11 +68,15 @@ fn real_main() -> i32 {
     }
     let src = argv[1].clone();
     let mut out: Option<String> = None;
+    let mut argc_exit = false;
     let mut i = 2;
     while i < argv.len() {
         if argv[i] == "-o" && i + 1 < argv.len() {
             out = Some(argv[i + 1].clone());
             i += 2;
+        } else if argv[i] == "--argc-exit" && !argc_exit {
+            argc_exit = true;
+            i += 1;
         } else {
             eprintln!("unknown option {}", argv[i]);
             return 1;
@@ -81,7 +89,7 @@ fn real_main() -> i32 {
             None => format!("{}.sla", src),
         },
     };
-    match emit(&src, &out) {
+    match emit(&src, &out, argc_exit) {
         Ok(_) => {
             println!("wrote {}", out);
             0
